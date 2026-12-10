@@ -1,121 +1,112 @@
-# CRM v2 — Modifications apportées
+# CRM v3 — Modifications apportées
 
-Version 2.0.0 du CRM (base : crm-appYACINE-main). Toutes les fonctions existantes sont conservées : pipeline, contacts, tâches, marketing, reporting, commerce, webhooks sortants, Assistant IA (n8n / LibreChat), Mémoire IA, Sites et apps.
-
----
-
-## 1. Partie n8n — les 5 demandes
-
-### 1.1 Sélection du workflow
-Dans l'assistant « Nouveau suivi » (Dashboard n8n → Nouveau suivi), la liste déroulante **Workflow** liste tous les workflows de votre instance n8n (les inactifs sont marqués).
-
-### 1.2 Liste déroulante pour choisir le nœud à surveiller
-Le champ « Nœud à suivre » (simple saisie libre avant) est remplacé par une **vraie liste déroulante** :
-- elle liste les nœuds détectés dans les dernières exécutions du workflow choisi, avec le **nombre d'éléments produits par chaque nœud** (ex. `Send email · 3 élément(s)`) ;
-- un lien « Saisir un nom manuellement » permet quand même de taper un nom exact (nœud pas encore passé dans une exécution) ;
-- dans le détail d'une exécution et dans la nouvelle table des nœuds, chaque ligne a un bouton « + Suivre » qui pré-remplit l'assistant.
-
-### 1.3 Affichage du nombre d'éléments détectés pour chaque nœud
-- **Nouveau endpoint** : `GET /api/n8n/nodes?workflowId=…` — analyse les 25 dernières exécutions avec données et renvoie, par nœud : éléments de la dernière exécution, maximum, moyenne, nombre d'exécutions vues, nombre d'erreurs et le dernier message d'erreur.
-- **Nouvelle carte** « Nœuds et éléments détectés » dans la page de chaque workflow (Dashboard n8n → cliquer sur un workflow).
-- Les puces de nœuds dans le détail d'une exécution affichaient déjà le compteur : c'est conservé.
-
-### 1.4 Sélection des données à extraire
-Conservée et légèrement améliorée : cases à cocher par champ (avec libellé et agrégat : Afficher / Répartition / Somme / Moyenne / Compter), filtre de recherche, raccourci « Emailing », ajout manuel de chemin (`data.status`…). Les compteurs d'éléments aident maintenant à choisir le bon nœud avant de sélectionner les champs.
-
-### 1.5 Conservation des statistiques d'exécution et des résultats du nœud
-**Nouveau système d'archivage en base** (table `tracker_snapshots`) :
-- à chaque consultation d'un onglet de suivi, les statistiques (exécutions, succès, erreurs, éléments), le graphe 14 jours, les agrégats et jusqu'à **500 lignes de résultats** sont archivés automatiquement (limité à 1 archivage / minute pour éviter les doublons) ;
-- bouton **« Archiver »** sur chaque onglet de suivi pour forcer une capture immédiate ;
-- **« Historique archivé »** en bas de la page : liste des captures avec leurs stats, bouton **Voir** (KPIs + graphe + tableau des résultats conservés) et suppression ;
-- rétention : les **40 derniers archivages** par suivi sont conservés ;
-- endpoint : `GET /api/trackers/:id/snapshots`, `GET /api/trackers/:id/snapshots/:sid`, `DELETE /api/trackers/:id/snapshots/:sid` ;
-- les archivages sont inclus dans la sauvegarde `GET /api/export` (section `snapshots`, métadonnées).
-
-> Rappel : pour que les données par nœud existent, le workflow doit avoir **Settings → Save execution data = Save all data** (sinon n8n n'enregistre rien).
+Version 3.0.0. Toutes les fonctions v2 sont conservées : contacts, tâches, dashboard n8n (workflows, exécutions, nœuds), suivis avec archivage, webhooks sortants, Assistant IA, Mémoire IA, Sites et apps, logo, mode sombre, PostgreSQL/Redis.
 
 ---
 
-## 2. Base de données permanente — PostgreSQL (mémoire durable)
+## 1. Opportunités supprimées → remplacées par Alertes et notifications
 
-L'application utilise par défaut SQLite (fichier `/data/crm.db`, conservé par le volume Docker). Pour une **mémoire permanente et partagée** (contacts, conversations IA des agents, suivis n8n, archivages, réglages), définissez une variable d'environnement :
+L'onglet « Opportunités » (pipeline) disparaît. À sa place :
 
-| Variable | Exemple |
-|---|---|
-| `POSTGRES_URL` (ou `DATABASE_URL`) | `postgres://user:pass@hote:5432/crm` |
+- **Onglet Alertes** dans la navigation (section « Vigilance ») : filtres Non lues / Critiques / Toutes / Résolues, cartes colorées par sévérité (Critique = rouge, Avertissement = orange, Info = bleu), actions Marquer comme lu / Résoudre / Supprimer, bouton « Tout marquer comme lu ».
+- **Cloche de notifications 🔔** en haut de chaque page : compteur de non-lues en badge (sidebar + cloche), liste déroulante des dernières alertes, toast qui apparaît dès qu'une nouvelle alerte arrive, rafraîchissement automatique toutes les 30 s.
+- **Sources d'alertes** :
+  1. **Workflows n8n** — vos workflows poussent une alerte via `POST /api/hooks/alert` (voir §6). Exemple : workflow en échec, relance impossible, email en bounce.
+  2. **Retards de paiement** — détectés automatiquement (échéance dépassée, non payé).
+  3. **Contrats / assurances à expiration** — détectés automatiquement dans les `ALERT_DAYS` jours (défaut 15) avant l'échéance, puis « expiré ».
+  4. **Tâches à échéance** — une tâche dont la date arrive (ou est dépassée) déclenche une notification.
+- Chaque alerte peut être **liée à un client** (recherche automatique par email ou téléphone dans le webhook n8n).
 
-- Au démarrage, l'app crée automatiquement toutes les tables dans PostgreSQL (`CREATE TABLE IF NOT EXISTS`) — aucune migration manuelle.
-- La connexion est réessayée 10 fois (30 s) avant d'échouer avec un message clair dans les logs.
-- SSL activé automatiquement si l'URL contient `sslmode=require` (Neon, Supabase, Railway…).
-- Sans `POSTGRES_URL`, tout fonctionne comme avant sur SQLite.
-- **Attention** : si vous passez de SQLite à PostgreSQL, les anciennes données du fichier SQLite ne sont pas copiées automatiquement. Exportez-les d'abord via `GET /api/export` si besoin de les réinjecter.
-- L'état réel est visible dans **Paramètres → Mémoire permanente** (badge « PostgreSQL connecté » / « SQLite (volume /data) »).
+## 2. Fiche client « bien fournie » : historique complet
 
-### Cache Redis (optionnel, accélère le dashboard n8n)
-| Variable | Exemple | Rôle |
-|---|---|---|
-| `REDIS_URL` | `redis://hote:6379` | cache les réponses n8n (vue d'ensemble, workflows, exécutions) |
-| `REDIS_TTL` | `30` (secondes) | durée du cache (défaut 30) |
+En cliquant sur un client : dossier complet avec avatar (initiales), tags, coordonnées, « En bref » (compteurs tâches/alertes/contrats/paiements), conversations IA liées (par session, email ou téléphone), et 5 onglets :
 
-Redis n'est utilisé que comme cache : la persistance reste en PostgreSQL/SQLite. Si Redis est injoignable au démarrage, l'app démarre quand même (message dans les logs).
+- **Historique complet** — chronologie unifiée de TOUTES les actions : créations, modifications, suppressions (journal `audit_log` automatique), notes, appels, alertes reçues, contrats, paiements, tâches. Chaque ligne : icône par type, détail, date.
+- **Tâches** — cochables directement.
+- **Alertes** — celles du client.
+- **Contrats** — avec statut calculé (Actif / Expire dans X j / Expiré).
+- **Paiements** — avec statut et montants.
 
----
+Le journal d'actions est enregistré automatiquement à chaque création/modification/suppression via l'API (y compris les leads venant de n8n).
 
-## 3. Logo — où le mettre ?
+## 3. Tâches programmées + notification
 
-Le logo est affiché à **3 endroits** :
-1. **barre latérale**, en haut à gauche (à côté du nom de l'entreprise) ;
-2. **favicon** de l'onglet navigateur ;
-3. **en-tête des devis/factures** imprimées.
+- Bouton « Programmer » : titre, client, **date d'échéance**.
+- Quand la date arrive (ou est dépassée), une notification 🔔 est créée automatiquement (une seule fois par tâche et par date, pas de doublons).
+- La page Tâches affiche un bandeau rouge si des tâches sont en retard.
 
-Deux façons de le définir :
-- **Paramètres → « Logo et identité »** : collez une URL (`https://…/logo.png`) ou **téléversez une image** (redimensionnée à 180 px et stockée en base de données, table `settings`) puis « Enregistrer ». Bouton « Retirer » pour supprimer.
-- ou variable d'environnement **`LOGO_URL`** (utilisée si aucun logo n'est réglé dans Paramètres).
+## 4. Marketing, Reporting, Commerce supprimés
 
-Le nom d'entreprise affiché (`COMPANY`) reste prioritaire sur la variable d'env si réglé dans Paramètres.
+Les onglets Marketing (campagnes), Reporting et Commerce (devis/factures) sont retirés de la navigation, des vues et de l'API. Les tables correspondantes restent dans la base (aucune perte de données) mais ne sont plus utilisées. Le tableau de bord d'accueil les remplace : KPIs (contacts, tâches à traiter, alertes non lues, retards/échéances), alertes récentes, à faire aujourd'hui, état n8n, activité récente, et actions rapides (Contact, Tâche, Contrat, Paiement).
 
----
+## 5. Automatisation : nouveau design professionnel
 
-## 4. Design et animations
+- **Tableau de bord n8n** : pastille d'état de connexion (« ● Connecté » + hôte), KPIs (workflows actifs, exécutions, taux de succès, erreurs), graphe 14 jours, carte « Mes suivis », table des workflows avec points d'état, barres de réussite, durée moyenne, recherche instantanée.
+- **Assistant de suivi en 3 étapes** (au lieu d'un long formulaire) :
+  1. **Workflow & nœud** — workflow, nœud (avec compteurs d'éléments), « une ligne par élément/exécution » en cartes radio, exécutions analysées ;
+  2. **Champs à extraire** — liste des chemins détectés avec exemple de valeur, libellé et agrégat (pré-sélection intelligente : un champ « montant » → Somme, un champ « status » → Répartition), filtre, préréglage « Emailing », ajout manuel ;
+  3. **Finaliser** — récapitulatif complet avant enregistrement.
 
-- **Transitions de page** : les cartes et KPIs apparaissent en cascade (fondu + glissement).
-- **Compteurs animés** : les valeurs des KPI montent en douceur à l'ouverture d'une page.
-- **Survol** : les cartes et KPI se soulèvent légèrement ; les boutons s'écrasent subtilement au clic.
-- **Boutons primaires** en dégradé indigo.
-- **Toasts** de confirmation (coin bas-droit) : archivage, logo enregistré.
-- **Thème clair/sombre** avec transition douce des couleurs.
-- **Barres de défilement** fines et arrondies (sidebar, tableaux, dialogs, chat).
-- Respect de `prefers-reduced-motion` : toutes les animations sont désactivées si l'utilisateur les a désactivées dans son OS.
-- **Correctif bonus** : dans l'assistant de suivi, la liste des champs était déformée (chaque champ occupait toute la largeur à cause de la règle `#dc input{width:100%}` qui écrasait les largeurs prévues) — corrigé.
+## 6. Chat IA redessiné (façon Claude) + STREAMING
 
----
+- **Design** : messages centrés (820 px), bulles utilisateur à droite en violet, réponses de l'assistant avec avatar dégradé, rendu markdown (gras, listes, code, titres), bouton « Copier » sur chaque réponse, écran d'accueil avec suggestions, champ de saisie arrondi avec focus violet, Entrée pour envoyer / Maj+Entrée pour un saut de ligne.
+- **Streaming (le gros changement vitesse)** : avec LibreChat, la réponse s'affiche **mot par mot au fil de la génération** (SSE) au lieu d'attendre la fin — la latence perçue chute de « tout le temps de génération » à « quelques centaines de millisecondes ». Le curseur clignotant montre la progression. Avec le webhook n8n, la réponse reste en un bloc (le workflow répond à la fin de sa logique).
+- La conversation reste sauvegardée en base (mémoire IA) et l'historique est rechargé à l'ouverture.
 
-## 5. Déploiement (Coolify)
+## 7. Optimisations de vitesse n8n / API (suite v2.0.1)
 
-1. Remplacez `server.mjs`, `index.html`, `package.json`, `Dockerfile`, `.dockerignore` par ceux de ce dossier (le zip est prêt à l'emploi).
-2. Le Dockerfile installe maintenant les dépendances (`pg`, `redis`) au build — rien à faire de plus.
-3. Variables d'environnement **nouvelles (toutes optionnelles)** : `POSTGRES_URL`, `REDIS_URL`, `REDIS_TTL`, `LOGO_URL`. Les anciennes (`API_KEY`, `N8N_URL`, `N8N_API_KEY`, `N8N_WEBHOOK_URL`, `CHAT_WEBHOOK_URL`, `LIBRECHAT_URL`, `LIBRECHAT_API_KEY`, `AGENTS`, `COMPANY`, `MEMORY_LIMIT`, `PUBLIC_URL`) n'ont pas changé.
-4. Redéployez. Vérifiez `/health` qui renvoie `{"ok":1,"db":"postgres|sqlite","redis":true|false}`.
+- **Agent HTTP keep-alive** (`undici`) : les connexions TCP/TLS vers n8n et LibreChat sont réutilisées entre les requêtes (fini le handshake à chaque appel, surtout pendant la pagination).
+- **Compression gzip** : index.html (102 Ko → ~31 Ko) et toutes les réponses API > 1 Ko sont compressées.
+- **Cache mémoire + Redis** (v2, conservé) : le dashboard n8n ne re-télécharge pas les workflows/exécutions à chaque clic.
+- **Rappel configuration** : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (`http://n8n:5678`) dans `N8N_URL` — pas de DNS public ni de TLS = beaucoup plus rapide.
 
-## 6. Fichiers modifiés
+## 8. Nouveautés CRM
+
+- **Contrats et assurances** : client, type (Auto, Habitation, Santé, Vie, RC Pro, Voyage), assureur, référence, prime annuelle, dates début/échéance, statut. Badge intelligent : « Expire dans 8 j » (orange) ou « Expiré le … » (rouge) → alerte automatique.
+- **Paiements** : libellé, client, contrat lié, montant, échéance, méthode, changement de statut en un clic (le « Payé » enregistre la date). Retard → alerte automatique critique.
+- **Tableau de bord d'accueil** tout-en-un (voir §4).
+- **Endpoint statistiques** `GET /api/stats` : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement (utilisable par n8n et LibreChat).
+
+## 9. Webhook alertes : comment pousser une alerte depuis n8n
+
+Nœud **HTTP Request** dans votre workflow :
+
+```
+Méthode : POST
+URL      : https://VOTRE-CRM/api/hooks/alert
+En-tête  : Authorization: Bearer VOTRE_CLE_API
+Corps    :
+{
+  "title": "Paiement en retard",
+  "message": "Facture FAC-2026-001 — 25 000 DA",
+  "severity": "critical",          // info | warning | critical
+  "type": "payment",               // workflow | payment | contract | task | lead
+  "contact_email": "client@mail.com"  // optionnel : lie l'alerte au client
+}
+```
+
+- Sans en-tête : `?key=VOTRE_CLE_API` en query.
+- Plusieurs alertes d'un coup : envoyez un tableau `[{...},{...}]`.
+- Anti-doublons : champ `dedupe` optionnel (ex. `"wf-12-err"` : la même clé non résolue ne crée pas de 2e alerte).
+- Événement sortant correspondant : `alert.created` est émis vers `N8N_WEBHOOK_URL`.
+
+## 10. Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (Dockerfile et .dockerignore inchangés).
+2. **Nouvelle variable optionnelle** : `ALERT_DAYS` (défaut 15) — fenêtre d'alerte des contrats.
+3. Nouvelle dépendance : `undici` (installée automatiquement au build Docker).
+4. Redéployez. Vérifiez `/health` : `{"ok":1,"db":"postgres|sqlite","redis":true|false}`.
+5. **Migration** : aucune action requise — les nouvelles tables (`alerts`, `audit_log`, `contracts`, `payments`) sont créées automatiquement au démarrage, vos contacts/tâches/conversations/suivis existants sont conservés. Les anciennes tables opportunités/campagnes/factures restent en place sans gêner.
+
+## 11. Variables Coolify (référence)
+
+`API_KEY` · `N8N_URL` · `N8N_API_KEY` · `N8N_WEBHOOK_URL` · `CHAT_WEBHOOK_URL` · `LIBRECHAT_URL` · `LIBRECHAT_API_KEY` · `AGENTS` (Nom=agent_id;…) · `ALERT_DAYS` · `POSTGRES_URL` · `REDIS_URL` · `REDIS_TTL` · `LOGO_URL` · `PUBLIC_URL` · `COMPANY` · `MEMORY_LIMIT`
+
+## 12. Fichiers
 
 | Fichier | Changements |
 |---|---|
-| `server.mjs` | couche de base de données SQLite **et** PostgreSQL, cache Redis, endpoint `/api/n8n/nodes`, archivages `tracker_snapshots`, branding `settings`, requêtes 100 % compatibles des deux dialectes |
-| `index.html` | liste déroulante des nœuds, table « Nœuds et éléments détectés », historique archivé + dialogs, logo/favicon/facture, cartes Paramètres, animations, correctif CSS |
-| `package.json` | version 2.0.0, dépendances `pg` et `redis` |
-| `Dockerfile` | installation des dépendances npm au build |
-| `.dockerignore` | inclut `package.json` / `package-lock.json` au contexte de build |
-
-## 7. Optimisations de performance — corrections du 10 décembre
-
-Cinq corrections pour accélérer les échanges avec les API n8n et LibreChat (lentes en production) :
-
-1. **Cache mémoire toujours actif** — avant, sans Redis configuré, il n'y avait **aucun cache** : chaque affichage du dashboard n8n re-téléchargeait jusqu'à 1 000 workflows + 750 exécutions. Désormais un cache mémoire (avec ou sans Redis) sert les réponses pendant leur durée de vie : 2e appel mesuré à 3 ms au lieu de 49 ms, et zéro requête vers n8n.
-2. **Trackers : plus de re-consultation de n8n inutile** — à chaque ouverture d'un onglet de suivi, le serveur re-interrogeait n8n (jusqu'à 100 exécutions avec données complètes) **avant même** de vérifier que l'archive était fraîche. Maintenant : si le dernier archivage date de moins de 60 s, il est servi directement depuis la base ; bouton « Archiver » (force=1) pour rafraîchir à la demande.
-3. **Volumes réduits** — l'aperçu n8n limite à 250 workflows / 300 exécutions (suffisant pour les graphes 14 jours), la table des nœuds analyse 12 exécutions au lieu de 25 : payloads divisés par 2 à 3.
-4. **Timeout 10 s sur le webhook sortant** — si n8n ne répond pas, les logs de webhook n'attendent plus indéfiniment.
-5. **Recommandations de configuration Coolify** (aucun code) :
-   - si n8n tourne **sur le même serveur Coolify**, mettez `N8N_URL=http://n8n:5678` (ou le nom du conteneur n8n sur le réseau Docker `coolify`) au lieu de l'URL publique : pas de DNS public, pas de TLS, pas de trajet internet ;
-   - ajoutez Redis (`REDIS_URL`) pour partager le cache entre redémarrages ;
-   - la lenteur « ressentie » de l'Assistant IA est le temps de génération du modèle (réponses non streamées) : c'est normal que la réponse arrive d'un bloc à la fin.
+| `server.mjs` | alertes + notifications + scan automatique (tâches/contrats/paiements), webhook entrant `/api/hooks/alert`, journal `audit_log`, historique contact, tables `contracts`/`payments`, streaming SSE LibreChat, agent keep-alive undici, gzip, stats v3, leads simplifiés (sans opportunités), suppression routes marketing/reporting/commerce/opportunités |
+| `index.html` | navigation refonte (Alertes/Contrats/Paiements), cloche + badge + toasts, page Alertes, fiche client 5 onglets + chronologie, contrats/paiements, accueil v3, dashboard n8n redessiné, wizard 3 étapes, chat façon Claude avec streaming + markdown, responsive vérifié (375 px → desktop) |
+| `package.json` | version 3.0.0, dépendance `undici` |
+| `Dockerfile` / `.dockerignore` | inchangés (v2) |
