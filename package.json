@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "3.0.0",
-  "description": "CRM v3 : alertes et notifications (n8n + contrats + paiements + tâches), fiches clients avec historique complet, contrats d'assurance, paiements, chat IA streaming, dashboard n8n redessiné",
+  "version": "3.1.0",
+  "description": "CRM v3.1 : bugs corrigés, « Nouveau suivi » instantané (cache + endpoint summary), design simplifié — clic sur un workflow = exécutions + output",
   "private": true,
   "type": "module",
   "main": "server.mjs",

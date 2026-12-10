@@ -246,6 +246,33 @@ const nodeStats = async wid => {
   return { nodes: list, sampled: ex.length };
 };
 
+// Résumé rapide d'un workflow pour le choix de suivi : compteurs + output de la dernière exécution réussie
+const wfSummary = async wid => {
+  const ov = await cached('n8n:ov:' + N8N_BASE, TTL, overview);
+  const w = (ov.workflows || []).find(x => String(x.id) === String(wid)) || {};
+  const exs = (await n8n('/executions', { workflowId: wid, limit: 10 })).data || [];
+  let withData = [];
+  try { withData = (await n8n('/executions', { workflowId: wid, includeData: 'true', limit: 3 })).data || []; } catch {}
+  const last = withData.find(x => status(x) === 'success') || withData[0] || null;
+  let output = null;
+  if (last) {
+    const rd = runData(last);
+    if (rd) {
+      let node = null, items = [];
+      for (const name of Object.keys(rd)) { const it = nodeItems(rd, name); if (it.length) { node = name; items = it; } }
+      const fields = {};
+      for (const it of items.slice(0, 25)) { const f = flat(it); for (const p of Object.keys(f)) { if (Object.keys(fields).length >= 40 && !(p in fields)) continue; if (!(p in fields) || fields[p] === '') fields[p] = show(f[p]); } }
+      const topPaths = Object.keys(fields).slice(0, 6);
+      output = {
+        node, executionId: last.id, status: status(last), startedAt: last.startedAt, error: execError(last), count: items.length,
+        fields: Object.entries(fields).slice(0, 40).map(([path, sample]) => ({ path, sample: String(sample).slice(0, 60) })),
+        rows: items.slice(0, 5).map(it => { const f2 = flat(it); const o2 = {}; for (const p of topPaths) o2[p] = String(show(f2[p])).slice(0, 60); return o2; })
+      };
+    }
+  }
+  return { workflow: { id: String(w.id ?? wid), name: w.name || '', active: !!w.active }, total: w.total || 0, success: w.success || 0, errors: w.error || 0, avgMs: w.avgMs ?? null, last: w.last || null, executions: exs.slice(0, 10).map(meta), output };
+};
+
 const trackerData = async t => {
   const cols = JSON.parse(t.cols || '[]');
   const ex = (await n8n('/executions', { workflowId: t.workflow_id, includeData: 'true', limit: Math.min(100, t.lim || 50) })).data || [];
@@ -369,8 +396,9 @@ http.createServer(async (req, res) => {
         }
         if (id === 'overview') return send(200, await cached('n8n:ov:' + N8N_BASE, TTL, overview));
         if (id === 'workflows') return send(200, await cached('n8n:wf:' + N8N_BASE, 60, async () => (await pages('/workflows', { limit: 250 }, 1000)).map(w => ({ id: w.id, name: w.name, active: !!w.active })).sort((a, c) => a.name.localeCompare(c.name))));
-        if (id === 'schema') return send(200, await schema(q.get('workflowId')));
-        if (id === 'nodes') return send(200, await nodeStats(q.get('workflowId')));
+        if (id === 'schema') return send(200, await cached('n8n:sc:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => schema(q.get('workflowId'))));
+        if (id === 'nodes') return send(200, await cached('n8n:nd:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => nodeStats(q.get('workflowId'))));
+        if (id === 'summary') return send(200, await cached('n8n:sum:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => wfSummary(q.get('workflowId'))));
         if (id === 'executions' && !sub) {
           const lim = Math.min(250, +q.get('limit') || 50);
           const ex = await cached('n8n:ex:' + N8N_BASE + ':' + q.get('workflowId') + ':' + q.get('status') + ':' + lim, 15, () => pages('/executions', { workflowId: q.get('workflowId'), status: q.get('status'), limit: lim }, lim));
@@ -531,6 +559,11 @@ http.createServer(async (req, res) => {
       const a = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC } });
+    }
+    // Liste des conversations IA (fiche client + onglet Mémoire IA)
+    if (r === 'chat' && id === 'sessions' && req.method === 'GET') {
+      const rows = await all("SELECT agent, session, COUNT(*) AS n, MAX(id) AS mx, MAX(created) AS last, (SELECT content FROM chat_messages p WHERE p.agent=c.agent AND p.session=c.session ORDER BY p.id DESC LIMIT 1) AS preview FROM chat_messages c GROUP BY agent, session ORDER BY mx DESC LIMIT 200");
+      return send(200, rows);
     }
     if (r === 'chat' && id === 'history') {
       const agent = q.get('agent') || b.agent || 'default';
