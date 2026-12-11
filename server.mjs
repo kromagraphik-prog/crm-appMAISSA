@@ -627,7 +627,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.3.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.4.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -889,7 +889,9 @@ http.createServer(async (req, res) => {
     // ----- dossiers de contacts : classement des clients par dossier (créer / renommer / supprimer) -----
     // Supprimer un dossier ne supprime JAMAIS les contacts : ils repassent simplement « sans dossier ».
     if (r === 'folders') {
-      if (req.method === 'GET' && !id) return send(200, await all('SELECT f.*, (SELECT COUNT(*) FROM contacts c WHERE c.folder_id=f.id) n FROM folders f ORDER BY lower(f.name)'));
+      // GROUP BY standard : identique sur SQLite et PostgreSQL (la sous-requête corrélée posait
+      // problème sur certains moteurs) ; compte les contacts de chaque dossier.
+      if (req.method === 'GET' && !id) return send(200, await all('SELECT f.id, f.name, f.created, COUNT(c.id) n FROM folders f LEFT JOIN contacts c ON c.folder_id=f.id GROUP BY f.id, f.name, f.created ORDER BY lower(f.name)'));
       if (req.method === 'POST' && !id) {
         const nm = String(b.name || '').trim();
         if (!nm) return send(400, { error: 'Nom du dossier requis' });
@@ -914,6 +916,24 @@ http.createServer(async (req, res) => {
       }
     }
 
+    // ----- déplacement groupé de contacts : cocher 1, 10 ou tous, puis les ranger dans un dossier -----
+    // POST /api/contacts/move  { ids: [1,2,3], folder_id: 5 }  — folder_id null (ou absent) = « Sans dossier »
+    if (r === 'contacts' && id === 'move' && req.method === 'POST') {
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0);
+      if (!ids.length) return send(400, { error: 'Aucun contact coché — cochez au moins un contact dans le tableau.' });
+      const f = b.folder_id ? parseInt(b.folder_id, 10) || null : null;
+      let detail = ids.length + ' contact(s) → sans dossier';
+      if (f) {
+        const fo = await one('SELECT name FROM folders WHERE id=?', f);
+        if (!fo) return send(400, { error: 'Dossier introuvable — actualisez la page.' });
+        detail = ids.length + ' contact(s) → dossier « ' + fo.name + ' »';
+      }
+      await run(`UPDATE contacts SET folder_id=? WHERE id IN (${ids.map(() => '?').join(',')})`, f, ...ids);
+      await audit(null, 'contacts', f || 0, 'déplacement groupé', detail);
+      emit('contacts.moved', { ids, folder_id: f });
+      return send(200, { ok: 1, moved: ids.length });
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -925,11 +945,21 @@ http.createServer(async (req, res) => {
             w.push('(name LIKE ? OR prenom LIKE ? OR email LIKE ? OR phone LIKE ? OR whatsapp LIKE ? OR profile LIKE ? OR vous_etes LIKE ? OR company LIKE ? OR formation LIKE ? OR commentaire LIKE ?)');
             for (let i = 0; i < 10; i++) A2.push('%' + s2 + '%');
           }
-          if (q.get('folder_id')) { w.push('folder_id=?'); A2.push(q.get('folder_id')); }
+          const fNum = parseInt(q.get('folder_id'), 10);
+          if (fNum > 0) { w.push('folder_id=?'); A2.push(fNum); }
           return send(200, await all('SELECT * FROM contacts' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY id DESC', ...A2));
         }
         if (id) return send(200, (await one(`SELECT * FROM ${r} WHERE id=?`, id)) || {});
-        if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (?1 IS NULL OR t.contact_id=?1) ORDER BY t.id DESC`, q.get('contact_id')));
+        // Liste Tâches / Contrats / Paiements : requête sans paramètre numéroté et id filtre
+        // strictement numérique — une valeur vide ou non numérique (ex. ?contact_id=) ne fait
+        // plus planter PostgreSQL (« invalid input syntax for integer ») ni l'affichage côté CRM.
+        if (HAS.includes(r)) {
+          const cNum = parseInt(q.get('contact_id'), 10);
+          const rows = cNum > 0
+            ? await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE t.contact_id=? ORDER BY t.id DESC`, cNum)
+            : await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id ORDER BY t.id DESC`);
+          return send(200, rows);
+        }
         return send(200, await all(`SELECT * FROM ${r} ORDER BY id DESC`));
       }
       if (req.method === 'POST') {
@@ -1081,7 +1111,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.3 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.4 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

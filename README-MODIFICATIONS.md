@@ -1,63 +1,62 @@
-# CRM v4.3 — Modifications apportées
+# CRM v4.4 — Modifications apportées
 
-Version 4.3.0, construite sur la v4.2 (barre latérale réductible, menu mobile, animations IA, sortie des workflows). Toutes les fonctions sont conservées.
+Version 4.4.0, construite sur la v4.3 (dossiers de contacts, tableau réorganisé, corbeille des suivis). Toutes les fonctions sont conservées.
 
-Cette version apporte : **des dossiers pour classer vos contacts**, **un tableau de contacts entièrement réorganisé** avec vos colonnes et la **modification en un clic**, et **une petite corbeille à côté de chaque suivi** dans le menu pour le supprimer quand vous voulez.
+Cette version apporte : **la correction des bugs « t.filter is not a function » (Tâches) et « l.map is not a function » (Contrats, Paiements)**, **la sélection multiple des contacts** — tout cocher, ou cocher 1, 10… puis **les déplacer vers un dossier en un clic** —, **des dossiers bien rangés** avec leurs comptes de contacts, et **des colonnes masquables** pour gagner de la place. La carte « Formulaire connecté » disparaît au profit de cette barre de sélection.
 
 ---
 
-## 1. Contacts : des dossiers pour tout classer
+## 1. Bugs corrigés : Tâches, Contrats et Paiements ne plantent plus
 
-En haut de l'onglet Contacts, une rangée de dossiers :
+- **Cause trouvée** : sur votre serveur (mode PostgreSQL), la liste Tâches/Contrats/Paiements utilisait une requête avec paramètre numéroté (`?1`) et un filtre non protégé : une valeur vide ou non numérique (`?contact_id=`, `?contact_id=abc`) faisait renvoyer une **erreur 500** au lieu de la liste. Le navigateur recevait alors un objet au lieu d'un tableau → « t.filter is not a function » / « l.map is not a function ». Le même genre d'erreur pouvait toucher la liste des dossiers.
+- **Corrigé des deux côtés, pour que ça ne puisse plus arriver, quel que soit votre hébergement** :
+  - `server.mjs` : requêtes réécrites sans paramètre numéroté, avec l'identifiant **strictement numérique** (une valeur vide ou invalide est ignorée au lieu de faire planter PostgreSQL). La liste des dossiers utilise un `GROUP BY` standard identique sur SQLite et PostgreSQL.
+  - `index.html` : nouvelle fonction **`apiList`** — chaque liste affichée (Tâches, Contrats, Paiements, Contacts, Dossiers, suivis, workflows n8n…) renvoie **toujours un tableau**. Si le serveur renvoyait quand même une erreur, elle est affichée en **notification** et la page reste utilisable : plus jamais de page cassée par ce type de bug.
+- Vérifié sur SQLite **et** sur PostgreSQL avec tous les cas limites (`?contact_id=`, `?contact_id=abc`, `?folder_id=xyz`…) : tout renvoie une liste valide.
 
-- **« Tous les contacts »** + un dossier par groupe que vous créez, chacun avec son **nombre de contacts**.
-- Bouton **« + Nouveau dossier »** : donnez un nom (par exemple « Prospects Formation », « Clients Entreprise »), le dossier apparaît aussitôt.
-- **Clic sur un dossier** : seuls les contacts de ce dossier s'affichent. La pastille active est surlignée.
-- Au survol d'un dossier : deux petites icônes — **crayon** (renommer) et **corbeille** (supprimer). Supprimer un dossier **ne supprime jamais les contacts** : ils repassent simplement « sans dossier ».
-- Le dossier de chaque contact apparaît sous son nom dans le tableau (petite étiquette avec l'icône dossier).
-- Nouveau contact depuis le formulaire : si votre formulaire envoie un champ `dossier` (ou `folder`, `liste`, `groupe`…), le contact est **rangé automatiquement** dans ce dossier — créé au besoin. Un nouveau contact créé pendant que vous consultez un dossier y est rangé directement.
-- Nouveau champ dans les formulaires « Nouveau contact » et « Modifier le contact » : **Dossier** (liste déroulante).
+## 2. Contacts : sélection multiple et déplacement groupé vers un dossier
 
-## 2. Le tableau de contacts : vos colonnes, bien organisées, modifiables
+À la place de l'ancienne carte « Formulaire connecté », une **barre de sélection** s'affiche en permanence au-dessus du tableau :
 
-Le tableau affiche maintenant exactement vos colonnes, dans cet ordre :
+- **Colonne de cases à cocher** devant chaque contact, et **« Tout cocher »** dans la barre (et dans l'en-tête du tableau) : cochez **1, 10 ou tous** les contacts.
+- La barre affiche en direct **« 2 sélectionnés »** (ou 5, 20…) et le bouton **« Déplacer »** qui s'active.
+- **« Déplacer vers : »** — choisissez le dossier dans la liste (ou « — Sans dossier — » pour retirer les contacts de leur dossier), cliquez **Déplacer** : c'est fait en **une seule requête** (nouveau endpoint `POST /api/contacts/move`), même pour des dizaines de contacts.
+- La sélection s'applique à ce qui est affiché : si vous êtes dans un dossier ou après une recherche, « Tout cocher » coche exactement les contacts visibles.
+- L'ancien bouton « Adresse & options dans Paramètres » a disparu ; l'adresse du webhook du formulaire reste dans **Paramètres → 1 · Webhook Contact**, et les inscriptions continuent d'arriver automatiquement, rangées dans le dossier indiqué par le formulaire (champ `dossier`).
 
-**Nom · Prénom · Adresse email · Profile · Numéro WhatsApp · Vous êtes · Entreprise · Formation souhaitée · Date inscription · Envois · Statut · actions**
+## 3. Dossiers bien rangés pour chaque groupe de contacts
 
-- **Modifier en un clic** : cliquez sur une cellule (prénom, email, profile, WhatsApp, vous êtes, entreprise, formation, date d'inscription, envois…) — elle devient un champ de saisie. **Entrée** (ou clic ailleurs) enregistre tout de suite, **Échap** annule. Le **Nom** se modifie avec le petit crayon au survol.
-- **« Vous êtes »** : champ avec suggestions (Particulier, Entreprise, Indépendant, Étudiant, Salarié, Fonctionnaire, Autre) — ou tapez ce que vous voulez.
-- **Statut** : menu déroulant comme avant (Nouveau, Contacté, Qualifié, Client, Perdu).
-- **Tri** : cliquez sur un titre de colonne pour trier (flèche ↑ / ↓), recliquez pour inverser.
-- **Date inscription** : sélecteur de date. **Envois** : nombre (0, 1, 2…).
-- La fiche complète d'un client (clic sur son nom) montre aussi tous les nouveaux champs : Prénom, WhatsApp, Profile, Vous êtes, Entreprise, Formation, Statut, Date d'inscription, Envois, Commentaire.
-- Le **formulaire complet** (« Nouveau contact » / « Modifier ») contient tous ces champs, en deux fois plus lisibles que l'ancien.
+- Les dossiers s'affichent **triés par nom**, chacun avec **le nombre réel de contacts qu'il contient** (compté sur votre liste, pas une estimation) : « Tous les contacts (N) », chaque dossier, **« Sans dossier (N) »**, puis « + Nouveau dossier ».
+- **Filtre instantané** : cliquer un dossier affiche aussitôt son groupe de contacts (calculé dans le navigateur, sans recharger la page).
+- Sur un dossier vide, le message vous guide : « allez dans Tous les contacts, cochez des contacts puis déplacez-les ici ».
+- Renommer et supprimer un dossier (au survol) fonctionnent comme avant — supprimer un dossier **ne supprime jamais les contacts**, ils repassent « sans dossier ».
 
-## 3. Suivis : une corbeille à côté de chaque suivi dans le menu
+## 4. Colonnes masquables : gardez la place que vous voulez
 
-- Dans la barre latérale, **chaque suivi n8n affiche une petite corbeille** à droite de son nom (au survol ; toujours légèrement visible sur smartphone).
-- Un clic → confirmation → le suivi est supprimé, **avec ses archivages**. Si vous étiez sur ce suivi, vous êtes ramené au Dashboard n8n.
-- La corbeille est cachée quand la barre latérale est réduite en icônes (pour ne pas gêner), et sur la carte « Mes suivis » de l'accueil un bouton corbeille complète le bouton d'ouverture.
+- Nouveau bouton **« Colonnes »** à côté de la recherche : un menu liste **toutes les colonnes** du tableau (Nom, Prénom, Adresse email, Profile, Numéro WhatsApp, Vous êtes, Entreprise, Formation souhaitée, Date inscription, Envois, Statut).
+- **Décochez** une colonne → elle disparaît du tableau et il reste plus de place pour les autres. **Recochez-la** → elle revient. La colonne **Nom** reste toujours affichée (c'est le lien vers la fiche client).
+- Le réglage est **mémorisé dans le navigateur** : vos choix restent après une déconnexion ou un rechargement.
+- La modification en un clic, le tri et le Statut fonctionnent sur toutes les colonnes visibles, comme avant.
 
-## 4. Conservé de la v4.2 (rappel)
+## 5. Conservé de la v4.3 (rappel)
 
-- **Barre latérale réductible** (bouton « Réduire le menu », 66 px en icônes, mémorisé) et **menu mobile interactif** (tiroir, balayage, fermeture automatique).
-- **Assistant IA** : animations professionnelles (cascade à l'ouverture, messages en montée douce, points de réflexion, bouton d'envoi animé).
-- **Sortie (output) des workflows** : carte « Sortie du workflow » sur le tableau de bord et sur chaque suivi, avec sélecteur de nœud — `GET /api/n8n/output`.
-- **Paramètres** : toutes les connexions au même endroit (1 · Webhook Contact, 2 · Webhook Alertes n8n, 3 · API CRM, 4 · MCP agents IA, 5 · Chatbot), avec Copier / Régénérer / tests.
-- **MCP CRM** : `POST /mcp?token=VOTRE_CLE` — **17 outils** désormais : les 15 de la v4.1 + **`list_folders`** (lister les dossiers) et **`create_folder`** (créer un dossier). `create_contact` et `update_contact` acceptent aussi `folder_id` ou `folder` (nom, créé au besoin) et tous les nouveaux champs (prenom, whatsapp, profile, vous_etes, date_inscription, envois).
-- **API CRM** (Bearer API_KEY) et **webhook alertes n8n** inchangés.
+- **Dossiers de contacts** : classement par dossier, rangement automatique des inscriptions du formulaire (champ `dossier`), formulaire contact complet (Prénom, WhatsApp, Profile, Vous êtes, Entreprise, Formation souhaitée, Date inscription, Envois, Statut, Commentaire, Dossier).
+- **Corbeille** à côté de chaque suivi dans le menu latéral (+ carte « Mes suivis »), suppression avec ses archivages.
+- **Barre latérale réductible** et **menu mobile interactif** (tiroir, balayage), animations IA, sortie (output) des workflows n8n.
+- **Paramètres** : toutes les connexions au même endroit (Webhook Contact, Webhook Alertes n8n, API CRM, MCP agents IA, Chatbot) avec Copier / Régénérer / tests.
+- **MCP CRM** (`POST /mcp?token=VOTRE_CLE`, 17 outils) et **API CRM** (Bearer API_KEY) inchangés.
 
-## 5. Déploiement (Coolify)
+## 6. Déploiement (Coolify)
 
 1. Remplacez `server.mjs`, `index.html`, `package.json` par ceux de ce dossier (`package-lock.json`, `Dockerfile`, `.dockerignore` inchangés).
 2. **Variables** : aucune nouvelle variable obligatoire.
-3. Redéployez. **Aucune migration manuelle** : les nouveaux champs et la table `folders` sont créés au démarrage, sur SQLite comme sur PostgreSQL. Vos contacts et suivis existants sont conservés.
+3. Redéployez. **Aucune migration manuelle** : rien à changer en base, vos contacts, dossiers, tâches, contrats et paiements existants sont conservés.
 
-## 6. Fichiers
+## 7. Fichiers
 
-| Fichier | Changements v4.3 |
+| Fichier | Changements v4.4 |
 |---|---|
-| `server.mjs` | table `folders` + colonnes contacts (`prenom`, `whatsapp`, `profile`, `vous_etes`, `date_inscription`, `envois`, `folder_id`) ; routes dossiers (`GET/POST/PUT/DELETE /api/folders`, suppression qui garde les contacts) ; filtre `folder_id` + recherche étendue sur `GET /api/contacts` ; webhook formulaire enrichi (nouveaux champs + champ `dossier` qui crée/réutilise le dossier) ; suppression d'un suivi qui efface ses archivages ; MCP : 2 nouveaux outils, filtre par dossier, champs étendus, version 4.3.0 |
-| `index.html` | rangée de dossiers avec compteurs, création/renommage/suppression ; tableau réorganisé (11 colonnes) avec édition en un clic + tri par colonne ; formulaires contact complets (dont Dossier, Vous êtes avec suggestions, Date, Envois) ; corbeille sur chaque suivi du menu + carte « Mes suivis » ; fiche client avec nouveaux champs ; textes Paramètres mis à jour ; styles dédiés (corbeille masquée si barre réduite, visible en léger sur mobile) |
-| `package.json` | version 4.3.0 |
+| `server.mjs` | listes Tâches/Contrats/Paiements réécrites sans paramètre numéroté + filtre `contact_id` strictement numérique (fini les 500 PostgreSQL) ; dossiers en `GROUP BY` standard ; **`POST /api/contacts/move`** : déplacement groupé des contacts cochés vers un dossier (ou « sans dossier ») avec journalisation ; filtre `folder_id` de `GET /api/contacts` sécurisé ; version 4.4.0 |
+| `index.html` | **`apiList`** : toutes les listes blindées (tableau garanti, erreur en notification) ; colonne de cases à cocher + **barre de sélection** (« Tout cocher », compteur live, « Déplacer vers ») à la place de « Formulaire connecté » ; dossiers triés avec comptes réels + chip « Sans dossier » + filtre instantané ; menu **« Colonnes »** (masquer/afficher, mémorisé) ; bouton Déplacer et boutons désactivés stylés ; vues n8n durcées ; textes et aides mis à jour |
+| `package.json` | version 4.4.0 |
 | `Dockerfile` / `.dockerignore` / `package-lock.json` | inchangés |

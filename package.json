@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.3.0",
-  "description": "CRM v4.3 : dossiers de contacts (classement par dossier), colonnes du tableau organisées et modifiables en un clic (Nom, Prénom, Adresse email, Profile, Numéro WhatsApp, Vous êtes, Formation souhaitée, Date inscription, Envois), corbeille pour supprimer chaque suivi directement dans le menu",
+  "version": "4.4.0",
+  "description": "CRM v4.4 : bugs Tâches/Contrats/Paiements corrigés (t.filter / l.map is not a function — compatible PostgreSQL), sélection multiple des contacts (tout cocher, 1 ou 10) et déplacement groupé vers un dossier, dossiers bien rangés avec compteurs, colonnes masquables pour gagner de la place, barre de sélection à la place de « Formulaire connecté »",
   "private": true,
   "type": "module",
   "main": "server.mjs",

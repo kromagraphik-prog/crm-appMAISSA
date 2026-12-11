@@ -327,6 +327,14 @@
         background: var(--ac3);
         border-color: var(--ac3);
       }
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      button:disabled:hover {
+        background: var(--ac);
+        border-color: var(--ac);
+      }
       .s {
         padding: 6px 10px;
         font-size: 12px;
@@ -2427,6 +2435,92 @@
       .chips button.addf:hover {
         background: var(--ac2);
       }
+      /* v4.4 : barre de sélection multiple + menu « Colonnes » */
+      .card.selbar {
+        display: flex;
+        flex-direction: row;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        padding: 12px 18px;
+        margin-bottom: 14px;
+      }
+      .selbar label.selall {
+        display: inline-flex;
+        gap: 7px;
+        align-items: center;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .selbar select {
+        max-width: 220px;
+      }
+      .selbar .cnt {
+        font-size: 12.5px;
+      }
+      td.chk,
+      th.chk {
+        width: 34px;
+        text-align: center;
+        padding-right: 0;
+      }
+      td.chk input,
+      th.chk input {
+        accent-color: var(--ac);
+        cursor: pointer;
+        width: 15px;
+        height: 15px;
+        vertical-align: middle;
+      }
+      .coldd {
+        position: relative;
+        display: inline-flex;
+      }
+      .colpop {
+        display: none;
+        position: absolute;
+        right: 0;
+        top: calc(100% + 6px);
+        z-index: 40;
+        min-width: 250px;
+        max-height: 340px;
+        overflow: auto;
+        padding: 10px 14px 12px;
+        box-shadow: 0 18px 50px rgba(10, 15, 40, 0.28);
+      }
+      .colpop.open {
+        display: block;
+      }
+      .colpop label {
+        display: flex;
+        gap: 9px;
+        align-items: center;
+        padding: 6px 4px;
+        font-size: 13px;
+        cursor: pointer;
+        border-radius: 7px;
+        white-space: nowrap;
+      }
+      .colpop label:hover {
+        background: var(--ac2);
+      }
+      .colpop .ct {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mu);
+        margin: 2px 2px 7px;
+      }
+      .colpop .fx {
+        color: var(--mu);
+        font-size: 11.5px;
+        margin-top: 8px;
+        border-top: 1px solid var(--line);
+        padding-top: 8px;
+      }
       .rowe {
         opacity: 0;
         margin-left: 6px;
@@ -2556,6 +2650,16 @@
         const j = await r.json().catch(() => ({ error: "Réponse invalide" }));
         if (!r.ok && !j.error) j.error = "Erreur " + r.status;
         return j;
+      };
+      // Liste blindée : renvoie TOUJOURS un tableau. Si le serveur renvoie une erreur (objet
+      // {error}), elle est affichée en notification au lieu de faire planter la page — corrige
+      // définitivement « t.filter is not a function » (Tâches) et « l.map is not a function »
+      // (Contrats, Paiements) observés quand la base renvoyait une erreur au lieu d'une liste.
+      const apiList = async (p, m = "GET", b) => {
+        const j = await api(p, m, b);
+        if (Array.isArray(j)) return j;
+        if (j && j.error) toast("Erreur : " + j.error);
+        return [];
       };
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       const money = (v) => new Intl.NumberFormat("fr-DZ").format(Math.round(v || 0)) + " DA";
@@ -2929,67 +3033,111 @@
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
         },
-        // ===== Contacts : dossiers + colonnes organisées, modifiables en un clic =====
+        // ===== Contacts : dossiers bien rangés, sélection multiple, colonnes masquables =====
         async contacts(q = "") {
-          const fid = window._CF || "";
-          const [c, fd] = await Promise.all([
-            api("contacts?q=" + encodeURIComponent(q || "") + (fid ? "&folder_id=" + fid : "")),
-            api("folders").catch(() => []),
-          ]);
-          if (!Array.isArray(c)) return M("Erreur", "", alertBox("Erreur", e((c && c.error) || "Erreur de chargement"), "er"));
+          // Liste complète : les compteurs de dossiers et le filtre sont calculés côté navigateur
+          // (classement instantané, « Sans dossier » compté précisément)
+          const [c, fd] = await Promise.all([apiList("contacts?q=" + encodeURIComponent(q || "")), apiList("folders")]);
           window._CROWS = c;
-          window._CFOLDERS = Array.isArray(fd) ? fd : [];
+          window._CFOLDERS = fd;
           window._CQ = q || "";
           this.cView();
+        },
+        cCols() {
+          // Colonnes du tableau : chaque colonne peut être masquée pour gagner de la place,
+          // le réglage est mémorisé dans le navigateur (Nom reste toujours affichée)
+          const ALL = [
+            ["prenom", "Prénom"],
+            ["email", "Adresse email"],
+            ["profile", "Profile"],
+            ["whatsapp", "Numéro WhatsApp"],
+            ["vous_etes", "Vous êtes"],
+            ["company", "Entreprise"],
+            ["formation", "Formation souhaitée"],
+            ["date_inscription", "Date inscription"],
+            ["envois", "Envois"],
+            ["statut", "Statut"],
+          ];
+          let on = null;
+          try { on = JSON.parse(localStorage.ccols || "null"); } catch { on = null; }
+          if (!Array.isArray(on)) return [["name", "Nom"], ...ALL]; // première visite : toutes les colonnes
+          return [["name", "Nom"], ...ALL.filter(([k]) => on.includes(k))];
         },
         cView() {
           const q = window._CQ || "";
           const S = (window._CS = window._CS || { k: "id", d: -1 });
           const fd = window._CFOLDERS || [];
+          const sel = (window._CSEL = window._CSEL || new Set());
           const fid = String(window._CF || "");
-          const rows = (window._CROWS || []).slice().sort((a, b) => {
+          const all = (window._CROWS || []).slice().sort((a, b) => {
             const va = a[S.k], vb = b[S.k];
             if (S.k === "envois" || S.k === "id") return ((va || 0) - (vb || 0)) * S.d;
             return String(va ?? "").localeCompare(String(vb ?? ""), "fr", { numeric: true }) * S.d;
           });
-          const tot = fd.reduce((s2, f) => s2 + (f.n || 0), 0);
+          // Chaque dossier = son groupe de contacts : compteurs réels calculés sur la liste complète
+          const cnt = {};
+          let nNone = 0;
+          for (const x of all) {
+            if (x.folder_id) cnt[x.folder_id] = (cnt[x.folder_id] || 0) + 1;
+            else nNone++;
+          }
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          const allOn = rows.length > 0 && rows.every((x) => sel.has(x.id));
           const dsh = (v) => (v === "" || v === undefined || v === null ? '<span class="mut">—</span>' : e(v));
           const rail =
             '<div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="chips" style="align-items:center">' +
-            `<button class="${!fid ? "on" : ""}" onclick="V.cf('')">${ic("users")} Tous les contacts<small style="margin-left:7px;opacity:.6">${tot}</small></button>` +
+            `<button class="${!fid ? "on" : ""}" onclick="V.cf('')">${ic("users")} Tous les contacts<small style="margin-left:7px;opacity:.6">${all.length}</small></button>` +
             fd
               .map(
                 (f) =>
-                  `<span class="fp"><button class="${fid === String(f.id) ? "on" : ""}" onclick="V.cf(${f.id})">${ic("folder")} ${e(f.name)}<small style="margin-left:7px;opacity:.6">${f.n || 0}</small></button><span class="fop"><button class="mb" title="Renommer le dossier" onclick="V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="V.delFolder(${f.id})">${ic("trash")}</button></span></span>`,
+                  `<span class="fp"><button class="${fid === String(f.id) ? "on" : ""}" onclick="V.cf(${f.id})">${ic("folder")} ${e(f.name)}<small style="margin-left:7px;opacity:.6">${cnt[f.id] || 0}</small></button><span class="fop"><button class="mb" title="Renommer le dossier" onclick="V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="V.delFolder(${f.id})">${ic("trash")}</button></span></span>`,
               )
               .join("") +
+            `<button class="${fid === "none" ? "on" : ""}" onclick="V.cf('none')">${ic("list")} Sans dossier<small style="margin-left:7px;opacity:.6">${nNone}</small></button>` +
             `<button class="addf" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>` +
-            `</div><small class="mut" style="display:block;margin-top:9px">Classez vos clients par dossier. Cliquez sur une cellule du tableau pour la modifier directement (Entrée pour valider) ; cliquez sur un titre de colonne pour trier.</small></div>`;
+            `</div><small class="mut" style="display:block;margin-top:9px">Chaque dossier regroupe ses contacts. Cochez un ou plusieurs contacts (ou « Tout cocher ») puis « Déplacer » pour les ranger. Cliquez sur une cellule pour la modifier, sur un titre de colonne pour trier, sur « Colonnes » pour masquer celles dont vous n'avez pas besoin.</small></div>`;
+          // Barre de sélection groupée — remplace l'ancienne carte « Formulaire connecté » :
+          // cocher 1, 10 ou tous les contacts, choisir le dossier, déplacer en un clic
+          const selbar =
+            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><span class="mut cnt" style="flex:1;text-align:right">Les inscriptions du formulaire continuent d'arriver automatiquement — l'adresse est dans Paramètres.</span></div>`;
+          const vis = this.cCols();
           const th = (k, l) => `<th class="sor" onclick="V.cSort('${k}')">${l}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</th>`;
           const ced = (x, f, t) => `<td class="ced" data-v="${e(x[f] ?? "")}" onclick="V.cEdit(event,${x.id},'${f}','${t}')" title="Cliquer pour modifier">${dsh(x[f])}</td>`;
-          const body = rows
-            .map((x) => {
+          const cell = (x, k) => {
+            if (k === "name") {
               const fol = fd.find((f) => String(f.id) === String(x.folder_id));
-              return (
-                `<tr><td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>` +
-                ced(x, "prenom", "text") +
-                ced(x, "email", "email") +
-                ced(x, "profile", "text") +
-                ced(x, "whatsapp", "tel") +
-                `<td class="ced" data-v="${e(x.vous_etes ?? "")}" onclick="V.cEdit(event,${x.id},'vous_etes','dl')" title="Cliquer pour modifier">${dsh(x.vous_etes)}</td>` +
-                ced(x, "company", "text") +
-                ced(x, "formation", "text") +
-                `<td class="ced" data-v="${e(String(x.date_inscription || "").slice(0, 10))}" onclick="V.cEdit(event,${x.id},'date_inscription','date')" title="Cliquer pour modifier">${x.date_inscription ? dsh(String(x.date_inscription).slice(0, 10)) : '<span class="mut">—</span>'}</td>` +
-                `<td class="ced" data-v="${e(x.envois ?? 0)}" onclick="V.cEdit(event,${x.id},'envois','number')" title="Cliquer pour modifier">${e(x.envois ?? 0)}</td>` +
-                `<td><select class="cst" onchange="V.cSt(${x.id},this.value)" title="Statut">${CST.map((st) => `<option value="${st}"${st == (x.statut || "Nouveau") ? " selected" : ""}>${st}</option>`).join("")}</select></td>` +
-                `<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`
-              );
-            })
+              return `<td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>`;
+            }
+            if (k === "statut")
+              return `<td><select class="cst" onchange="V.cSt(${x.id},this.value)" title="Statut">${CST.map((st) => `<option value="${st}"${st == (x.statut || "Nouveau") ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
+            if (k === "date_inscription")
+              return `<td class="ced" data-v="${e(String(x.date_inscription || "").slice(0, 10))}" onclick="V.cEdit(event,${x.id},'date_inscription','date')" title="Cliquer pour modifier">${x.date_inscription ? dsh(String(x.date_inscription).slice(0, 10)) : '<span class="mut">—</span>'}</td>`;
+            if (k === "envois")
+              return `<td class="ced" data-v="${e(x.envois ?? 0)}" onclick="V.cEdit(event,${x.id},'envois','number')" title="Cliquer pour modifier">${e(x.envois ?? 0)}</td>`;
+            if (k === "vous_etes")
+              return `<td class="ced" data-v="${e(x.vous_etes ?? "")}" onclick="V.cEdit(event,${x.id},'vous_etes','dl')" title="Cliquer pour modifier">${dsh(x.vous_etes)}</td>`;
+            return ced(x, k, k === "email" ? "email" : k === "whatsapp" ? "tel" : "text");
+          };
+          const head = `<tr><th class="chk"><input type="checkbox" title="Tout cocher / tout décocher" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)"></th>${vis.map(([k, l]) => th(k, l)).join("")}<th></th></tr>`;
+          const body = rows
+            .map(
+              (x) =>
+                `<tr><td class="chk"><input type="checkbox" ${sel.has(x.id) ? "checked" : ""} onchange="V.cSel(${x.id},this.checked)"></td>${vis.map(([k]) => cell(x, k)).join("")}<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`,
+            )
             .join("");
+          const colpop =
+            `<span class="coldd"><button class="s" onclick="V.colPop(event)">${ic("set")} Colonnes</button><div class="card colpop" id="colpop" onclick="event.stopPropagation()"><div class="ct">Colonnes affichées</div>` +
+            [["name", "Nom"], ["prenom", "Prénom"], ["email", "Adresse email"], ["profile", "Profile"], ["whatsapp", "Numéro WhatsApp"], ["vous_etes", "Vous êtes"], ["company", "Entreprise"], ["formation", "Formation souhaitée"], ["date_inscription", "Date inscription"], ["envois", "Envois"], ["statut", "Statut"]]
+              .map(
+                ([k, l]) =>
+                  `<label><input type="checkbox" ${k === "name" ? "checked disabled" : vis.some(([vk]) => vk === k) ? "checked" : ""} onchange="${k === "name" ? "" : `V.colTog('${k}',this.checked)`}"> ${l}${k === "name" ? ' <small class="mut">(toujours affichée)</small>' : ""}</label>`,
+              )
+              .join("") +
+            `<div class="fx">Décochez une colonne pour la retirer du tableau et gagner de la place — le réglage est mémorisé.</div></div></span>`;
           M(
             "Contacts",
-            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `${rail}${CFG.contactHookUrl ? `<div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:13px 20px"><span class="bd ok">Formulaire connecté</span><span class="mut" style="flex:1;min-width:240px">Les inscriptions arrivent ici automatiquement (nom, prénom, email, WhatsApp, profile, « vous êtes », formation, entreprise, date d'inscription, envois, commentaire) et sont rangées dans le dossier indiqué par le formulaire.</span><a href="#set" style="text-decoration:none"><button class="s">${ic("set")} Adresse & options dans Paramètres</button></a></div>` : ""}<div class="card flush"><div class="tw"><table><thead><tr>${th("name", "Nom")}${th("prenom", "Prénom")}${th("email", "Adresse email")}${th("profile", "Profile")}${th("whatsapp", "Numéro WhatsApp")}${th("vous_etes", "Vous êtes")}${th("company", "Entreprise")}${th("formation", "Formation souhaitée")}${th("date_inscription", "Date inscription")}${th("envois", "Envois")}${th("statut", "Statut")}<th></th></tr></thead><tbody>${body || `<tr><td colspan="12" class="empty">${fid ? "Ce dossier est vide — ajoutez un contact, ou faites envoyer le formulaire dans ce dossier (champ « dossier »)." : "Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus."}</td></tr>`}</tbody></table></div></div>`,
+            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div>${colpop}<button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `${rail}${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier — tout est déjà classé." : fid ? "Ce dossier est vide — allez dans « Tous les contacts », cochez des contacts puis déplacez-les ici." : "Aucun contact. Ajoutez-en un avec le bouton Nouveau, ou connectez votre formulaire (adresse dans Paramètres)."}</td></tr>`}</tbody></table></div></div>`,
           );
         },
         cf(f) {
@@ -3005,6 +3153,73 @@
           }
           if (window._CROWS) this.cView();
           else route();
+        },
+        // Sélection multiple : cocher 1, 10 ou tous les contacts puis les déplacer vers un dossier
+        cSel(id, on) {
+          const sel = (window._CSEL = window._CSEL || new Set());
+          if (on) sel.add(id);
+          else sel.delete(id);
+          this.selSync();
+        },
+        cSelAll(on) {
+          const sel = (window._CSEL = window._CSEL || new Set());
+          const fid = String(window._CF || "");
+          const all = window._CROWS || [];
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          for (const x of rows) {
+            if (on) sel.add(x.id);
+            else sel.delete(x.id);
+          }
+          this.selSync();
+        },
+        selSync() {
+          // Met à jour la barre sans recharger la page (reste fluide même sur une longue liste)
+          const sel = window._CSEL || new Set();
+          const n = sel.size;
+          const bd = document.querySelector(".selbar .bd");
+          if (bd) {
+            bd.className = "bd" + (n ? " in" : "");
+            bd.textContent = n + " sélectionné" + (n > 1 ? "s" : "");
+          }
+          const b = document.querySelector(".selbar button.p");
+          if (b) {
+            b.disabled = !n;
+            b.innerHTML = ic("folder") + " Déplacer" + (n ? " (" + n + ")" : "");
+          }
+          const fid = String(window._CF || "");
+          const all = window._CROWS || [];
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          const allOn = rows.length > 0 && rows.every((x) => sel.has(x.id));
+          const head = document.querySelector("thead input[type=checkbox]");
+          const lab = document.querySelector(".selbar .selall input");
+          if (head) head.checked = allOn;
+          if (lab) lab.checked = allOn;
+        },
+        async cMove() {
+          const sel = window._CSEL || new Set();
+          const ids = [...sel];
+          if (!ids.length) return toast("Cochez d'abord des contacts dans le tableau");
+          const el = $("#selfd");
+          const v = el ? el.value : "";
+          const r = await api("contacts/move", "POST", { ids, folder_id: v === "" ? null : +v });
+          if (r && r.error) return toast("Échec : " + r.error);
+          toast(r.moved + " contact(s) déplacé(s)");
+          window._CSEL = new Set();
+          route();
+        },
+        colPop(ev) {
+          ev.stopPropagation();
+          const p = $("#colpop");
+          if (p) p.classList.toggle("open");
+        },
+        colTog(k, on) {
+          const set = new Set(this.cCols().map(([vk]) => vk).filter((vk) => vk !== "name"));
+          if (on) set.add(k);
+          else set.delete(k);
+          try { localStorage.ccols = JSON.stringify([...set]); } catch {}
+          this.cView();
+          const p = $("#colpop");
+          if (p) p.classList.add("open"); // le menu reste ouvert pour cocher/décocher plusieurs colonnes
         },
         cEdit(ev, id, f, t) {
           ev.preventDefault();
@@ -3314,7 +3529,7 @@
           route();
         },
         async newTask(cid) {
-          const c = await api("contacts");
+          const c = await apiList("contacts");
           form(
             "Programmer une tâche",
             [
@@ -3327,7 +3542,7 @@
           );
         },
         async tasks(f = "today") {
-          const t = await api("tasks"),
+          const t = await apiList("tasks"),
             T = today(),
             F = { today: (x) => !x.done && (!x.due || x.due <= T), soon: (x) => !x.done && x.due > T, done: (x) => x.done };
           const late = t.filter((x) => !x.done && x.due && x.due < T).length;
@@ -3358,7 +3573,7 @@
           return ["Actif", "ok"];
         },
         async contracts() {
-          const [l, c] = await Promise.all([api("contracts"), api("contacts")]);
+          const [l, c] = await Promise.all([apiList("contracts"), apiList("contacts")]);
           M(
             "Contrats et assurances",
             '<button class="p" onclick="V.newContract()">' + ic("plus") + " Nouveau contrat</button>",
@@ -3376,7 +3591,7 @@
           );
         },
         async contractForm(title, b2, cb) {
-          const [c, ct] = await Promise.all([api("contacts"), api("contracts")]);
+          const [c, ct] = await Promise.all([apiList("contacts"), apiList("contracts")]);
           form(
             title,
             [
@@ -3415,7 +3630,7 @@
         },
         // ===== Paiements =====
         async payments() {
-          const [l, c] = await Promise.all([api("payments"), api("contacts")]);
+          const [l, c] = await Promise.all([apiList("payments"), apiList("contacts")]);
           const T = today();
           M(
             "Paiements",
@@ -3445,7 +3660,7 @@
           route();
         },
         async paymentForm(title, b2, cb) {
-          const [c, ct] = await Promise.all([api("contacts"), api("contracts")]);
+          const [c, ct] = await Promise.all([apiList("contacts"), apiList("contracts")]);
           form(
             title,
             [
@@ -3487,7 +3702,7 @@
               ),
             );
           }
-          const W = o.workflows,
+          const W = Array.isArray(o.workflows) ? o.workflows : [],
             tot = W.reduce((a, x) => a + x.total, 0),
             ok = W.reduce((a, x) => a + x.success, 0),
             er = W.reduce((a, x) => a + x.error, 0),
