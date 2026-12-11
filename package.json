@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "3.2.0",
-  "description": "CRM v3.2 : connexion admin (identifiant + mot de passe), chat IA minimaliste, wizard suivi lisible en mode sombre, n8n instantané (cache SWR + préchauffage)",
+  "version": "4.0.0",
+  "description": "CRM v4.0 : fenêtres de création centrées et redessinées, chat IA type GLM (sidebar conversations + sélecteur d'agent), contacts enrichis (formation, entreprise, statut, commentaire) + webhook formulaire public, consignes du chatbot à la place des webhooks sortants",
   "private": true,
   "type": "module",
   "main": "server.mjs",

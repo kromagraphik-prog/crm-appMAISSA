@@ -107,7 +107,7 @@ if (PGURL) {
 }
 // opportunities / campaigns / invoices : tables historiques conservées pour compatibilité (plus utilisées par l'UI v3)
 const DDL_COMMON = (T, TS, ID, R) => `
-CREATE TABLE IF NOT EXISTS contacts(id ${ID}, name TEXT, email TEXT, phone TEXT, company TEXT, source TEXT, tags TEXT, notes TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS contacts(id ${ID}, name TEXT, email TEXT, phone TEXT, company TEXT, formation TEXT, statut TEXT DEFAULT 'Nouveau', commentaire TEXT, source TEXT, tags TEXT, notes TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS opportunities(id ${ID}, contact_id INTEGER, title TEXT, value ${R} DEFAULT 0, stage TEXT DEFAULT 'Nouveau', status TEXT DEFAULT 'open', created ${TS}, updated ${TS});
 CREATE TABLE IF NOT EXISTS activities(id ${ID}, contact_id INTEGER, type TEXT, text TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS tasks(id ${ID}, contact_id INTEGER, title TEXT, due TEXT, done INTEGER DEFAULT 0, created ${TS});
@@ -138,6 +138,10 @@ if (pool) {
 }
 try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
 try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
+// Nouveaux champs contact v4 : formation souhaitée, statut de suivi, commentaire libre
+for (const [col, def] of [['formation', 'TEXT'], ['statut', "TEXT DEFAULT 'Nouveau'"], ['commentaire', 'TEXT']]) {
+  try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
+}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -157,7 +161,7 @@ const run = async (s, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : null };
 };
 const F = {
-  contacts: ['name', 'email', 'phone', 'company', 'source', 'tags', 'notes'],
+  contacts: ['name', 'email', 'phone', 'company', 'formation', 'statut', 'commentaire', 'source', 'tags', 'notes'],
   activities: ['contact_id', 'type', 'text'],
   tasks: ['contact_id', 'title', 'due', 'done'],
   contracts: ['contact_id', 'name', 'type', 'insurer', 'reference', 'premium', 'start', 'expiry', 'status', 'notes'],
@@ -215,6 +219,10 @@ const emit = async (event, data) => {
 const act = async (cid, type, text) => { if (cid) await run('INSERT INTO activities(contact_id,type,text) VALUES(?,?,?)', cid, type, text); };
 // Journal d'actions : alimente l'historique complet de la fiche contact
 const audit = (contact_id, entity, entity_id, action, detail) => run('INSERT INTO audit_log(contact_id,entity,entity_id,action,detail) VALUES(?,?,?,?,?)', contact_id, entity, entity_id, action, String(detail || '').slice(0, 200));
+// Réglages sauvegardés en base (consignes du chatbot, adresse du chatbot, token du webhook formulaire)
+const setSetting = (k, v) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v ?? ''));
+const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?', k))?.value;
+const hookToken = async () => { let t = await getSetting('contact_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); } return t; };
 const prep = b => { const o = { ...b }; if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
 const insert = async (t, b) => {
   b = prep(b);
@@ -473,6 +481,41 @@ http.createServer(async (req, res) => {
       return send(200, { ok: 1 });
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(200, { ok: 1 }); }
+    // ----- webhook public : réception des contacts depuis un formulaire externe (site web, Google Forms, n8n…) -----
+    // Le lien complet est affiché dans l'onglet Contacts ; le token dans l'URL tient lieu d'authentification.
+    if (p.startsWith('/api/hooks/contact/')) {
+      if (!['POST', 'GET'].includes(req.method)) return send(405, { error: 'POST attendu' });
+      const tok = await hookToken();
+      if (p !== '/api/hooks/contact/' + tok) return send(401, { error: 'Lien invalide (token incorrect) — recopiez le lien affiché dans Contacts.' });
+      let d2 = {};
+      if (req.method === 'GET') { for (const [k, v] of q) d2[k] = v; }
+      else {
+        let raw = ''; for await (const c of req) raw += c;
+        try { d2 = JSON.parse(raw || '{}'); } catch { try { d2 = Object.fromEntries(new URLSearchParams(raw)); } catch { d2 = {}; } }
+      }
+      const nz = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+      const D2 = {}; for (const [k, v] of Object.entries(d2 || {})) D2[nz(k)] = typeof v === 'string' ? v.trim() : v;
+      const pick = (...names) => { for (const n of names) if (D2[n] !== undefined && D2[n] !== '') return D2[n]; return ''; };
+      let name = pick('name', 'full_name', 'fullname', 'nom_complet', 'client', 'prenom_nom');
+      if (!name) { const pr = pick('prenom', 'first_name', 'firstname'), no = pick('last_name', 'lastname', 'nom_de_famille', 'nom'); if ((pr || no) && pr) name = (pr + ' ' + no).trim(); }
+      if (!name) name = pick('nom');
+      if (!name && !pick('email', 'mail', 'phone', 'telephone')) return send(400, { error: 'Champs requis manquants : envoyez au moins un nom, un email ou un telephone.' });
+      const nc = await insert('contacts', {
+        name: name || 'Contact formulaire',
+        email: pick('email', 'mail', 'courriel', 'adresse_email'),
+        phone: pick('phone', 'telephone', 'tel', 'mobile', 'portable', 'gsm', 'whatsapp', 'numero'),
+        company: pick('company', 'entreprise', 'societe', 'nom_entreprise', 'organisation', 'raison_sociale'),
+        formation: pick('formation', 'formation_souhaitee', 'formation_souhaite', 'formation_desiree', 'formation_voulue', 'formation_choisie', 'cursus', 'programme', 'training'),
+        statut: pick('statut', 'status') || 'Nouveau',
+        commentaire: pick('commentaire', 'comment', 'comments', 'message', 'description', 'precision', 'remarque', 'info_complementaire', 'informations'),
+        source: pick('source', 'origine', 'canal', 'campagne', 'campaign', 'utm_source', 'formulaire') || 'Formulaire web',
+        tags: pick('tags', 'tag'),
+      });
+      await act(nc.id, 'Système', 'Contact reçu via le formulaire web' + (nc.source ? ' (' + nc.source + ')' : ''));
+      await audit(nc.id, 'contacts', nc.id, 'lead', 'Contact reçu depuis le webhook formulaire');
+      await notify({ contact_id: nc.id, source: 'webhook', type: 'lead', severity: 'info', title: 'Nouveau contact : ' + (nc.name || nc.email || nc.phone), message: [nc.formation ? 'Formation : ' + nc.formation : '', nc.company ? 'Entreprise : ' + nc.company : ''].filter(Boolean).join(' · '), meta: { contact_id: nc.id }, dedupe: 'lead:' + nc.id + ':' + Date.now() });
+      return send(200, { ok: 1, id: nc.id });
+    }
     // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
 
@@ -594,7 +637,7 @@ http.createServer(async (req, res) => {
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
-        if (r === 'contacts') return send(200, id ? (await one('SELECT * FROM contacts WHERE id=?', id)) || {} : await all('SELECT * FROM contacts WHERE name LIKE ?1 OR email LIKE ?1 OR phone LIKE ?1 OR company LIKE ?1 ORDER BY id DESC', `%${q.get('q') || ''}%`));
+        if (r === 'contacts') return send(200, id ? (await one('SELECT * FROM contacts WHERE id=?', id)) || {} : await all('SELECT * FROM contacts WHERE name LIKE ?1 OR email LIKE ?1 OR phone LIKE ?1 OR company LIKE ?1 OR formation LIKE ?1 OR commentaire LIKE ?1 ORDER BY id DESC', `%${q.get('q') || ''}%`));
         if (id) return send(200, (await one(`SELECT * FROM ${r} WHERE id=?`, id)) || {});
         if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (?1 IS NULL OR t.contact_id=?1) ORDER BY t.id DESC`, q.get('contact_id')));
         return send(200, await all(`SELECT * FROM ${r} ORDER BY id DESC`));
@@ -635,6 +678,25 @@ http.createServer(async (req, res) => {
       if (id === 'test') { await emit('test', { ok: 1 }); return send(200, { ok: 1 }); }
       if (sub === 'retry') { const w = await one('SELECT * FROM webhook_log WHERE id=?', id); if (!w) return send(404, {}); const st = HOOK ? await post(w.payload) : 'non configuré'; await run('UPDATE webhook_log SET status=? WHERE id=?', st, id); return send(200, { status: st }); }
     }
+    // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
+    if (r === 'settings') {
+      if (req.method === 'GET') return send(200, Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])));
+      if (id === 'hook-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); return send(200, { ok: 1, token: t }); }
+      if (req.method === 'POST') {
+        for (const [k, v] of Object.entries(b)) if (['bot_consignes', 'bot_webhook_url'].includes(k)) await setSetting(k, String(v ?? '').slice(0, 30000));
+        return send(200, { ok: 1 });
+      }
+    }
+    // Envoyer les consignes au chatbot (webhook configuré ici ou variable CHAT_WEBHOOK_URL)
+    if (r === 'chatbot' && id === 'push' && req.method === 'POST') {
+      const url = (await getSetting('bot_webhook_url')) || process.env.CHAT_WEBHOOK_URL || '';
+      if (!url) return send(400, { error: 'Aucune adresse de chatbot : renseignez le champ « Connexion du chatbot » ou la variable CHAT_WEBHOOK_URL dans Coolify' });
+      const consignes = (await getSetting('bot_consignes')) || '';
+      let st = 'ok';
+      try { const x2 = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'consignes', consignes, at: new Date().toISOString() }), signal: AbortSignal.timeout(15000), ...DISPATCH }); st = x2.ok ? 'ok' : 'erreur ' + x2.status; } catch { st = 'échec'; }
+      await run('INSERT INTO webhook_log(event,status,payload) VALUES(?,?,?)', 'chatbot.consignes', st, JSON.stringify({ consignes: consignes.slice(0, 500) }));
+      return send(200, { ok: st === 'ok', status: st });
+    }
     if (r === 'stats' && req.method === 'GET') {
       await maybeScan();
       const [tc, td, au, ce, pl] = await Promise.all([
@@ -655,7 +717,9 @@ http.createServer(async (req, res) => {
       const agents = (env.AGENTS || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return i < 0 ? { name: 'Assistant', id: x } : { name: x.slice(0, i).trim() || 'Assistant', id: x.slice(i + 1).trim() }; });
       const a = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
-      return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC } });
+      const tok = await hookToken();
+      const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
+      return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, contactHookUrl: origin + '/api/hooks/contact/' + tok, botUrl: S.bot_webhook_url || hook || '' });
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
     if (r === 'chat' && id === 'sessions' && req.method === 'GET') {
@@ -677,10 +741,11 @@ http.createServer(async (req, res) => {
       const msgs = Array.isArray(b.messages) ? b.messages : []; const lm = msgs[msgs.length - 1];
       if (lm && lm.role === 'user' && lm.content) await addMsg(agent, session, 'user', lm.content);
       const ctx = (await hist(agent, session, LIMIT)).map(({ role, content }) => ({ role, content }));
+      const consignes = (await getSetting('bot_consignes')) || '';
       const wh = process.env.CHAT_WEBHOOK_URL;
       if (wh) {
         // Webhook n8n : réponse complète en un bloc (le workflow exécute sa logique puis répond)
-        const x = await fetch(wh, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent, session, messages: ctx, message: lm?.content }), signal: AbortSignal.timeout(180000), ...DISPATCH });
+        const x = await fetch(wh, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent, session, messages: ctx, message: lm?.content, consignes }), signal: AbortSignal.timeout(180000), ...DISPATCH });
         const t = await x.text(); let j; try { j = JSON.parse(t); } catch { j = { reply: t }; }
         if (!x.ok) return send(502, { error: 'n8n ' + x.status + ' — vérifie que le workflow est actif (URL Production)' });
         const reply = String(j.reply ?? j.output ?? j.text ?? j.message ?? '');
@@ -690,8 +755,9 @@ http.createServer(async (req, res) => {
       const base = (env.LIBRECHAT_URL || '').replace(/\/$/, ''), k = env.LIBRECHAT_API_KEY;
       if (!base || !k) return send(400, { error: 'CHAT_WEBHOOK_URL (ou LIBRECHAT_URL et LIBRECHAT_API_KEY) manquant' });
       // LibreChat : streaming SSE — le texte arrive au fil de la génération (latence perçue minimale)
+      const ctx2 = consignes ? [{ role: 'system', content: consignes }, ...ctx] : ctx;
       let x;
-      try { x = await fetch(base + '/api/agents/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify({ model: agent, messages: ctx, stream: true }), signal: AbortSignal.timeout(180000), ...DISPATCH }); }
+      try { x = await fetch(base + '/api/agents/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify({ model: agent, messages: ctx2, stream: true }), signal: AbortSignal.timeout(180000), ...DISPATCH }); }
       catch (e) { return send(502, { error: 'LibreChat injoignable (' + (e.cause?.code || e.message) + ')' }); }
       if (!x.ok) { const j = await x.json().catch(() => ({})); return send(502, { error: (j.error && (j.error.message || j.error)) || 'LibreChat ' + x.status }); }
       const ct = x.headers.get('content-type') || '';
@@ -722,7 +788,8 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, () => console.log('CRM v3.2 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | alertes: tâches, contrats (' + ALERT_DAYS + 'j), paiements'));
+}).listen(PORT, async () => console.log('CRM v4.0 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '…'));
+
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
 if (N8N_BASE && N8N_KEY) {

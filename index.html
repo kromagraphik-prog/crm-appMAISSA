@@ -832,27 +832,62 @@
       }
       dialog#d {
         border: 0;
-        border-radius: var(--r3);
         padding: 0;
         background: transparent;
+        margin: auto;
+        inset: 0;
         max-width: 560px;
         width: calc(100% - 32px);
-        max-height: 90vh;
-        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.25);
+        max-height: min(90vh, 820px);
+        box-shadow: 0 32px 90px rgba(2, 6, 23, 0.4);
       }
       dialog#d::backdrop {
-        background: rgba(15, 23, 42, 0.5);
-        backdrop-filter: blur(3px);
+        background: rgba(11, 15, 26, 0.55);
+        backdrop-filter: blur(4px);
       }
       dialog#d.wide {
-        max-width: 980px;
+        max-width: 860px;
       }
       #dc {
         background: var(--sf);
-        border-radius: var(--r3);
+        border-radius: 16px;
         border: 1px solid var(--line);
-        max-height: 90vh;
+        max-height: min(90vh, 820px);
         overflow-y: auto;
+        animation: dpop 0.22s cubic-bezier(0.2, 0.9, 0.3, 1.1);
+      }
+      @keyframes dpop {
+        from {
+          opacity: 0;
+          transform: translateY(14px) scale(0.985);
+        }
+      }
+      .dhead {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 18px 20px 14px;
+        border-bottom: 1px solid var(--line);
+        position: sticky;
+        top: 0;
+        background: var(--sf);
+        z-index: 2;
+      }
+      .dhead h3 {
+        padding: 0;
+        font-size: 15.5px;
+        font-weight: 650;
+      }
+      .dhead .sub {
+        padding: 2px 0 0;
+        font-size: 12.5px;
+      }
+      .dbody {
+        padding: 18px 20px 2px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
       }
       #dc > .sk {
         margin: 20px;
@@ -884,29 +919,29 @@
         margin: 0;
       }
       #dc form {
-        padding: 22px;
-        display: flex;
-        flex-direction: column;
-        gap: 11px;
+        padding: 0;
+        display: block;
       }
       #dc label {
         font-size: 12px;
         font-weight: 600;
         color: var(--tx);
-        margin-bottom: -5px;
+        margin-bottom: -7px;
       }
       #dc input,
       #dc select,
       #dc textarea {
         width: 100%;
-        padding: 9px 12px;
+        padding: 10px 13px;
         border: 1px solid var(--line2);
-        border-radius: 8px;
+        border-radius: 10px;
         font-family: inherit;
-        font-size: 13px;
+        font-size: 13.5px;
         background: var(--sf);
         color: var(--tx);
-        transition: border 0.15s;
+        transition:
+          border 0.15s,
+          box-shadow 0.15s;
       }
       #dc input:focus,
       #dc select:focus,
@@ -918,6 +953,7 @@
       #dc textarea {
         resize: vertical;
         font-family: inherit;
+        line-height: 1.55;
       }
       .fa {
         display: flex;
@@ -1339,15 +1375,164 @@
         gap: 8px;
         flex-wrap: wrap;
       }
-      .chat2 {
+      .card textarea,
+      .card input[type="text"],
+      .card input[type="url"] {
+        width: 100%;
+        padding: 10px 13px;
+        border: 1px solid var(--line2);
+        border-radius: 10px;
+        font-family: inherit;
+        font-size: 13.5px;
+        background: var(--sf);
+        color: var(--tx);
+        line-height: 1.55;
+      }
+      .card textarea:focus,
+      .card input[type="text"]:focus,
+      .card input[type="url"]:focus {
+        outline: none;
+        border-color: var(--ac);
+        box-shadow: 0 0 0 3px var(--ac2);
+      }
+      .hkurl {
+        border: 1px dashed var(--line2);
+        background: var(--sf2);
+        border-radius: 10px;
+        padding: 11px 14px;
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 12px;
+        color: var(--tx);
+        overflow-x: auto;
+        white-space: nowrap;
+        user-select: all;
+      }
+      .cst {
+        padding: 5px 9px;
+        border-radius: 8px;
+        border: 1px solid var(--line2);
+        background: var(--sf);
+        color: var(--tx);
+        font-family: inherit;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .aiwrap {
         display: flex;
-        flex-direction: column;
+        gap: 14px;
         height: calc(100vh - 140px);
         min-height: 480px;
+      }
+      .aiside {
+        width: 248px;
+        flex-shrink: 0;
         background: var(--sf);
         border: 1px solid var(--line);
         border-radius: var(--r2);
+        display: flex;
+        flex-direction: column;
         overflow: hidden;
+      }
+      .ainew {
+        margin: 12px 12px 8px;
+        padding: 10px 12px;
+        border: 0;
+        border-radius: 10px;
+        background: var(--ac);
+        color: #fff;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        transition: background 0.15s;
+      }
+      .ainew:hover {
+        background: var(--ac3);
+      }
+      .ainew .ic {
+        width: 15px;
+        height: 15px;
+      }
+      .ailist {
+        flex: 1;
+        overflow-y: auto;
+        padding: 2px 8px 10px;
+      }
+      .ailab {
+        font-size: 10.5px;
+        font-weight: 700;
+        letter-spacing: 0.08em;
+        color: var(--mu2);
+        text-transform: uppercase;
+        padding: 8px 10px 6px;
+      }
+      .aisess {
+        padding: 8px 10px;
+        border-radius: 9px;
+        cursor: pointer;
+        margin-bottom: 2px;
+        transition: background 0.12s;
+      }
+      .aisess:hover {
+        background: var(--sf2);
+      }
+      .aisess.on {
+        background: var(--ac2);
+      }
+      .aisess b {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .aisess small {
+        color: var(--mu2);
+        font-size: 11px;
+      }
+      .aichat {
+        flex: 1;
+        min-width: 0;
+        background: var(--sf);
+        border: 1px solid var(--line);
+        border-radius: var(--r2);
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .aihead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--line);
+        flex-wrap: wrap;
+      }
+      .aisel {
+        max-width: 260px;
+        padding: 7px 11px;
+        border: 1px solid var(--line2);
+        border-radius: 9px;
+        background: var(--sf);
+        color: var(--tx);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .aisel:focus {
+        outline: none;
+        border-color: var(--ac);
+      }
+      .ainote {
+        font-size: 11.5px;
+        color: var(--mu2);
       }
       #msgs2 {
         flex: 1;
@@ -1373,9 +1558,9 @@
       }
       .am.user .ab {
         max-width: 76%;
-        background: var(--ac2);
-        color: var(--tx);
-        border-radius: 14px;
+        background: var(--ac);
+        color: #fff;
+        border-radius: 16px 16px 4px 16px;
         padding: 10px 15px;
         font-size: 14px;
         line-height: 1.6;
@@ -1627,6 +1812,9 @@
         }
         .rcards {
           grid-template-columns: 1fr;
+        }
+        .aiside {
+          display: none;
         }
         #bellpop {
           right: 8px;
@@ -2015,6 +2203,7 @@
         x: '<path d="M18 6 6 18M6 6l12 12"/>',
         file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
         zap: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>',
+        bot: '<rect x="4" y="9" width="16" height="11" rx="3"/><path d="M12 9V4M9 4h6"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M9.5 17.5h5"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -2102,7 +2291,7 @@
       // ---- formulaire générique ----
       function form(title, fields, cb, v = {}) {
         dlg(
-          `<form id="f"><h3>${title}</h3>` +
+          `<form id="f"><div class="dhead"><div><h3>${title}</h3><div class="sub">Complétez les informations puis enregistrez.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">` +
             fields
               .map(([n, l, t, o]) => {
                 const x = v[n] ?? "";
@@ -2111,12 +2300,12 @@
                   (t == "select"
                     ? `<select name="${n}">${o.map((y) => `<option value="${e(y[0])}"${String(y[0]) == String(x) ? " selected" : ""}>${e(y[1])}</option>`).join("")}</select>`
                     : t == "area"
-                      ? `<textarea name="${n}" rows="4">${e(x)}</textarea>`
+                      ? `<textarea name="${n}" rows="3">${e(x)}</textarea>`
                       : `<input name="${n}" type="${t || "text"}" value="${e(x)}">`)
                 );
               })
               .join("") +
-            `<div class="fa"><button type="button" onclick="cl()">Annuler</button><button class="p">Enregistrer</button></div></form>`,
+            `</div><div class="fa"><button type="button" class="s" onclick="cl()">Annuler</button><button class="p">${ic("check")} Enregistrer</button></div></form>`,
         );
         $("#f").onsubmit = async (ev) => {
           ev.preventDefault();
@@ -2135,14 +2324,18 @@
         }
       };
       const cl_ = (c) => [["", "—"], ...c.map((x) => [x.id, x.name])];
+      const CST = ["Nouveau", "Contacté", "Qualifié", "Client", "Perdu"];
       const CF = [
         ["name", "Nom"],
         ["email", "Email", "email"],
         ["phone", "Téléphone"],
-        ["company", "Société"],
+        ["company", "Entreprise"],
+        ["formation", "Formation souhaitée"],
+        ["statut", "Statut", "select", CST.map((x) => [x, x])],
         ["source", "Source / campagne"],
         ["tags", "Tags"],
-        ["notes", "Notes", "area"],
+        ["commentaire", "Commentaire", "area"],
+        ["notes", "Notes internes", "area"],
       ];
 
       // ---- graphiques ----
@@ -2201,7 +2394,7 @@
           "Automatisation",
           [
             ["n8n", "bolt", "Dashboard n8n"],
-            ["hooks", "play", "Webhooks sortants"],
+            ["hooks", "bot", "Consignes du chatbot"],
           ],
         ],
         [
@@ -2394,12 +2587,32 @@
           const c = await api("contacts?q=" + encodeURIComponent(q));
           M(
             "Contacts",
-            `<div class="srch">${ic("search")}<input placeholder="Rechercher…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `<div class="card flush"><div class="tw"><table><thead><tr><th>Nom</th><th>Email</th><th>Téléphone</th><th>Société</th><th>Source</th><th></th></tr></thead><tbody>${c.map((x) => `<tr><td><b>${cn(x.id, x.name)}</b></td><td>${e(x.email)}</td><td>${e(x.phone)}</td><td>${e(x.company)}</td><td>${x.source ? `<span class="tag">${e(x.source)}</span>` : ""}</td><td class="num"><button class="g d s" onclick="del('contacts',${x.id})">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=6 class="empty">Aucun contact. Ajoutes-en un ou envoie un lead depuis n8n.</td></tr>'}</tbody></table></div></div>`,
+            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `${CFG.contactHookUrl ? V.hookBar(CFG.contactHookUrl) : ""}<div class="card flush"><div class="tw"><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Entreprise</th><th>Formation</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead><tbody>${c.map((x) => `<tr><td><b>${cn(x.id, x.name)}</b>${x.source ? `<br><span class="tag" style="margin-top:3px">${e(x.source)}</span>` : ""}</td><td>${e(x.phone)}</td><td>${e(x.email)}</td><td>${e(x.company)}</td><td class="wrap" style="max-width:150px">${e(x.formation)}</td><td><select class="cst" onchange="V.cSt(${x.id},this.value)">${CST.map((s) => `<option value="${s}"${s == (x.statut || "Nouveau") ? " selected" : ""}>${s}</option>`).join("")}</select></td><td class="wrap" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(x.commentaire || "")}">${e(x.commentaire || "")}</td><td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=8 class="empty">Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus.</td></tr>'}</tbody></table></div></div>`,
           );
         },
+        hookBar: (u) =>
+          `<div class="card" style="margin-bottom:14px"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms…). Chaque inscription crée automatiquement le contact ici : nom, email, téléphone, formation souhaitée, entreprise, commentaire.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="V.hkCopy()">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div><div style="padding:2px 20px 16px"><div class="hkurl" id="hkurl">${e(u)}</div></div></div>`,
+        hkCopy() {
+          try {
+            navigator.clipboard.writeText($("#hkurl").textContent.trim());
+            toast("Adresse copiée");
+          } catch {}
+        },
+        async hkRegen() {
+          const r = await api("settings/hook-token", "POST");
+          if (r && r.token) {
+            CFG.contactHookUrl = location.origin + "/api/hooks/contact/" + r.token;
+            toast("Nouvelle adresse générée");
+            route();
+          }
+        },
+        async cSt(i, s) {
+          await api("contacts/" + i, "PUT", { statut: s });
+          toast("Statut mis à jour : " + s);
+        },
         newC() {
-          form("Nouveau contact", CF, (b) => api("contacts", "POST", b));
+          form("Nouveau contact", CF, (b) => api("contacts", "POST", { ...b, statut: b.statut || "Nouveau" }));
         },
         initC: (c) => {
           const n = (c.name || c.company || "?").trim();
@@ -2435,7 +2648,7 @@
     .split(",")
     .map((t) => (t.trim() ? `<span class="bd">${e(t)}</span>` : ""))
     .join("")}</div></div></div>
-  ${["email", "phone", "company"].map((k) => (c[k] ? `<div class="row"><span class="mut" style="min-width:80px">${{ email: "Email", phone: "Téléphone", company: "Société" }[k]}</span><span>${e(c[k])}</span></div>` : "")).join("")}
+  ${["email", "phone", "company", "formation", "statut", "commentaire"].map((k) => (c[k] ? `<div class="row"><span class="mut" style="min-width:120px">${{ email: "Email", phone: "Téléphone", company: "Entreprise", formation: "Formation souhaitée", statut: "Statut", commentaire: "Commentaire" }[k]}</span>${k == "statut" ? `<span class="bd in">${e(c[k])}</span>` : `<span>${e(c[k])}</span>`}</div>` : "")).join("")}
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
@@ -2976,17 +3189,34 @@
           trackerWizard({ ...t, cols: JSON.parse(t.cols || "[]") }, 0, id);
         },
 
-        // ===== Webhooks sortants =====
+        // ===== Consignes du chatbot (remplace « Webhooks sortants ») =====
         async hooks() {
-          const l = await api("webhook_log");
+          const [s, l] = await Promise.all([api("settings"), api("webhook_log")]);
+          const cons = s.bot_consignes || "";
+          const url = s.bot_webhook_url || "";
           M(
-            "Webhooks sortants",
-            `<button class="p" onclick="api('webhook_log/test','POST').then(route)">${ic("play")} Envoyer un test</button>`,
-            `${CFG.hook ? "" : alertBox("N8N_WEBHOOK_URL non défini", "Les événements du CRM (création de lead, nouvelle tâche, alerte…) sont journalisés mais pas envoyés.")}<div class="card flush"><div class="hd" style="padding:16px 20px"><div><h3>Événements envoyés à n8n</h3><div class="sub" style="margin:0">À chaque création, modification ou suppression dans le CRM. « Relancer » si n8n était hors ligne.</div></div></div><div class="tw"><table><thead><tr><th>Date</th><th>Événement</th><th>Statut</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fd(x.created)}</td><td class="mono">${e(x.event)}</td><td>${sbd(x.status == "ok" ? "success" : x.status == "non configuré" ? "waiting" : "error")} <small class="mut">${e(x.status)}</small></td><td class="num"><button class="s" onclick="api('webhook_log/${x.id}/retry','POST').then(route)">Relancer</button></td></tr>`).join("") || '<tr><td colspan=4 class="empty">Aucun événement.</td></tr>'}</tbody></table></div></div>`,
+            "Consignes du chatbot",
+            `<button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button>`,
+            `<div class="card"><h3>${ic("bot")} Comment le chatbot doit parler à vos clients</h3><div class="sub">Écrivez ici les consignes : ton à utiliser, politesse, informations sur vos formations et vos prix, réponses aux questions fréquentes, quoi faire quand un client veut s'inscrire… Enregistrez, puis cliquez sur « Envoyer au chatbot » pour les appliquer immédiatement. Le chat les utilise aussi automatiquement à chaque message.</div>
+  <textarea id="botc" rows="10" placeholder="Exemple : Tu es l'assistant de [nom de l'entreprise]. Tu réponds toujours en français, avec politesse et professionnalisme. Tu présentes nos formations : nom, durée, prix. Si un client veut s'inscrire, demande son nom, son email et son téléphone. Ne promets jamais de remise sans accord…">${e(cons)}</textarea>
+  <div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave()">${ic("check")} Enregistrer les consignes</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button></div></div>
+  <div class="card"><h3>Connexion du chatbot</h3><div class="sub">Adresse du webhook qui reçoit les consignes (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>.</div><input id="botu" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(url)}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave(true)">Enregistrer l'adresse</button></div></div>
+  <div class="card flush"><div class="hd" style="padding:16px 20px"><div><h3>Journal des envois</h3><div class="sub" style="margin:0">Événements du CRM envoyés vers <code>N8N_WEBHOOK_URL</code> (créations, modifications, consignes…). « Relancer » si n8n était hors ligne.</div></div><button onclick="api('webhook_log/test','POST').then(route)">${ic("play")} Test</button></div><div class="tw"><table><thead><tr><th>Date</th><th>Événement</th><th>Statut</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fd(x.created)}</td><td class="mono">${e(x.event)}</td><td>${sbd(x.status == "ok" ? "success" : x.status == "non configuré" ? "waiting" : "error")} <small class="mut">${e(x.status)}</small></td><td class="num"><button class="s" onclick="api('webhook_log/${x.id}/retry','POST').then(route)">Relancer</button></td></tr>`).join("") || '<tr><td colspan=4 class="empty">Aucun envoi pour le moment.</td></tr>'}</tbody></table></div></div>`,
           );
         },
+        async botSave(silent) {
+          await api("settings", "POST", { bot_consignes: $("#botc").value, bot_webhook_url: $("#botu").value.trim() });
+          if (!silent) toast("Consignes enregistrées");
+        },
+        async botPush() {
+          await V.botSave(true);
+          const r = await api("chatbot/push", "POST");
+          if (r.ok) toast("Consignes envoyées au chatbot");
+          else toast("Échec d'envoi : " + (r.error || r.status || "chatbot injoignable"));
+          route();
+        },
 
-        // ===== Assistant IA (minimaliste : bulle discrète côté client, texte libre côté assistant) =====
+        // ===== Assistant IA — interface type GLM : barre latérale des conversations + sélecteur d'agent =====
         sess: (a) => localStorage["sess_" + a] || "main",
         async logout() {
           try {
@@ -3022,12 +3252,45 @@
           window._MSG = H.map((x) => x.content);
           M(
             "Assistant IA",
-            `${A.length > 1 ? `<select onchange="CUR=this.value;V.ai()">${A.map((x) => `<option value="${e(x.id)}"${x.id == a ? " selected" : ""}>${e(x.name)}</option>`).join("")}</select>` : `<span class="mut" style="font-size:13px">${e(A[0].name)}</span>`}<button class="s" title="Nouvelle conversation" onclick="CH['${e(a)}']=[];localStorage['sess_${e(a)}']='s'+Date.now();V.ai()">${ic("plus")} Nouvelle conversation</button>`,
-            `<div class="chat2"><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div>`,
+            "",
+            `<div class="aiwrap"><aside class="aiside"><button class="ainew" onclick="V.newSess()">${ic("plus")} Nouvelle conversation</button><div class="ailist" id="ailist"><div class="ailab">Conversations</div><div class="mut" style="padding:4px 10px;font-size:12px">Chargement…</div></div><div style="border-top:1px solid var(--line);padding:10px 14px"><small class="mut" style="font-size:11px;display:block;line-height:1.6">Les conversations sont enregistrées automatiquement dans le CRM.</small></div></aside><div class="aichat"><div class="aihead"><select class="aisel" onchange="V.setAgent(this.value)">${A.map((x) => `<option value="${e(x.id)}"${x.id == a ? " selected" : ""}>${e(x.name)}</option>`).join("")}</select><span class="ainote">L'assistant peut faire des erreurs — vérifiez les informations importantes.</span></div><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div></div>`,
           );
           const m = $("#msgs2");
           m.scrollTop = m.scrollHeight;
           $("#q").focus();
+          V.aiSess();
+        },
+        setAgent(id) {
+          CUR = id;
+          V.ai();
+        },
+        newSess() {
+          CH[CUR] = [];
+          localStorage["sess_" + CUR] = "s" + Date.now();
+          V.ai();
+        },
+        openSess(s) {
+          delete CH[CUR];
+          localStorage["sess_" + CUR] = s;
+          V.ai();
+        },
+        async aiSess() {
+          try {
+            const l = await api("chat/sessions");
+            const el = $("#ailist");
+            if (!el) return;
+            const list = (Array.isArray(l) ? l : []).filter((x) => x.agent == CUR);
+            el.innerHTML =
+              `<div class="ailab">Conversations</div>` +
+              (list.length
+                ? list
+                    .map(
+                      (x) =>
+                        `<div class="aisess${String(x.session) == V.sess(CUR) ? " on" : ""}" onclick="V.openSess('${e(String(x.session))}')"><b>${e(String(x.preview || "").slice(0, 42) || "Sans titre")}</b><small>${x.n} message(s) · ${ago(x.last)}</small></div>`,
+                    )
+                    .join("")
+                : '<div class="mut" style="padding:4px 10px;font-size:12px">Aucune conversation enregistrée.</div>');
+          } catch {}
         },
         grow(t) {
           t.style.height = "auto";
@@ -3377,6 +3640,7 @@
       th();
       Promise.all([api("config"), loadTabs()]).then(([c]) => {
         CFG = c;
+        if (c.n8n) api("n8n/workflows").catch(() => {}); // préchauffe : la fenêtre « Nouveau suivi » s'ouvre instantanément
         $("#co").textContent = c.company;
         $("#lg").innerHTML = c.logo ? `<img src="${e(c.logo)}" alt="logo">` : (c.company || "C").trim()[0].toUpperCase();
         if (c.logo) {
