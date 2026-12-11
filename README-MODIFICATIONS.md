@@ -1,52 +1,61 @@
-# CRM v4.0 — Modifications apportées
+# CRM v4.1 — Modifications apportées
 
-Version 4.0.0, construite sur la v3.2. Toutes les fonctions sont conservées (connexion admin, contacts, tâches, alertes, contrats, paiements, dashboard n8n, suivis avec archivage, Assistant IA, Mémoire IA, PostgreSQL/Redis).
+Version 4.1.0, construite sur la v4.0 (fenêtres centrées, chat IA type GLM, contacts enrichis, connexion admin). Toutes les fonctions sont conservées.
 
-Cette version apporte : **fenêtres de création centrées au milieu de l'écran avec un nouveau design**, **chat IA refait entièrement (type GLM) avec changement d'agent**, **contacts enrichis (formation, entreprise, statut, commentaire) + lien webhook pour connecter votre formulaire**, et **« Consignes du chatbot »** à la place de « Webhooks sortants ».
+Cette version apporte : **toutes les connexions regroupées dans Paramètres**, un **Webhook Alertes** pour recevoir vos alertes créées dans n8n, la **clé API CRM visible et copiable** pour connecter n8n, et un **serveur MCP** pour brancher vos agents IA directement sur le CRM.
 
 ---
 
-## 1. Fenêtres de création : centrées et redessinées
+## 1. Paramètres : toutes les connexions au même endroit
 
-- **Corrigé le vrai bug** : le reset CSS global (`* { margin: 0 }`) supprimait le centrage automatique des fenêtres — elles s'ouvraient donc **en haut à gauche**. La règle `margin: auto` + `inset: 0` est maintenant explicite : **toutes les fenêtres (contact, tâche, contrat, paiement, suivi workflow, exécution, archivage) s'ouvrent au milieu de l'écran**, avec un fond assombri flouté derrière.
-- **Nouveau design des formulaires** : en-tête avec titre, sous-titre et bouton fermer (X), champs plus grands et arrondis, en-tête qui reste visible quand la fenêtre défile, boutons « Annuler / Enregistrer » propres, légère animation d'ouverture.
-- La fenêtre « Nouveau suivi » (wizard 2 étapes) hérite du même centrage et du même design.
+Fini les adresses éparpillées dans plusieurs onglets. La page **Paramètres** liste maintenant tout, avec un sommaire cliquable (1 → 5), un bouton **Copier** sur chaque adresse, un exemple prêt à l'emploi et un bouton de test là où c'est utile :
 
-## 2. Chat IA refait entièrement — type GLM
+1. **Webhook Contact** — l'adresse à coller dans votre formulaire (site web, n8n, Google Forms, Make…) pour recevoir les contacts automatiquement : nom, email, téléphone, **formation**, **entreprise**, **statut**, **commentaire**, source. Boutons Copier / Régénérer. (Déplacé depuis l'onglet Contacts, qui affiche maintenant un simple bandeau renvoyant vers Paramètres.)
+2. **Webhook Alertes (n8n)** — voir ci-dessous.
+3. **API CRM** — adresse de base + **clé API masquée avec bouton « Afficher la clé » et Copier**, tableau des endpoints (`/api/contacts`, `/api/leads`, `/api/tasks`, `/api/hooks/alert`, `/api/export`…) et exemple `curl`. Vous pouvez enfin voir la clé sans ouvrir Coolify.
+4. **MCP agents IA** — voir ci-dessous.
+5. **Connexion du chatbot** — l'adresse du webhook qui reçoit les consignes (déplacée depuis l'onglet « Consignes du chatbot », qui garde l'édition des consignes et le journal des envois).
 
-- **Barre latérale gauche** : bouton « + Nouvelle conversation » puis la liste des conversations enregistrées de l'agent actuel (aperçu du dernier message, nombre de messages, date). Cliquez sur une conversation pour la rouvrir.
-- **Sélecteur d'agent en haut du chat** (comme le sélecteur de modèle de GLM) : changez d'agent d'un clic, l'historique et les conversations de cet agent s'affichent.
-- **Messages** : vos messages en bulle colorée à droite, réponses de l'assistant en texte libre à gauche avec bouton « Copier », indicateur d'attente animé + chronomètre, Markdown conservé (gras, listes, code).
-- **Zone de saisie arrondie** en bas avec bouton d'envoi, Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne.
-- Mode clair et mode sombre vérifiés. Sur mobile, la barre latérale se masque et le sélecteur d'agent reste accessible en haut.
+Restent en bas de page : connexion n8n (tableau de bord), LibreChat, sécurité, alertes automatiques du CRM et variables Coolify.
 
-## 3. Contacts enrichis + connexion de votre formulaire
+## 2. Vos alertes créées dans n8n → CRM
 
-- **Nouveaux champs** : `Formation souhaitée`, `Entreprise` (ancien champ Société), `Statut` et `Commentaire`. Le formulaire de création/modification les propose tous.
-- **Statut visible et modifiable directement dans le tableau** (menu déroulant : Nouveau / Contacté / Qualifié / Client / Perdu) et affiché sur la fiche du contact.
-- **Barre « Connecter mon formulaire »** en haut de l'onglet Contacts :
-  - une **adresse URL unique** (ex. `https://votre-crm.com/api/hooks/contact/abc123…`) s'affiche, avec boutons **Copier** et **Régénérer** ;
-  - collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms, Make…) : **chaque inscription crée automatiquement le contact** dans le CRM, avec une notification et une entrée dans la chronologie du client ;
-  - le webhook accepte le JSON et les formulaires web classiques, et comprend les noms de champs les plus courants, en français et sans souci d'accents/majuscules : `nom / prénom / name`, `email / mail`, `téléphone / tel / mobile`, `formation / formation_souhaitee / cursus`, `entreprise / société / company`, `statut`, `commentaire / message`, `source / campagne`. Il suffit d'envoyer un nom, un email ou un téléphone.
-  - « Régénérer » fabrique une nouvelle adresse et rend l'ancienne inutilisable (utile si l'adresse a fuité).
-- La recherche dans Contacts trouve aussi dans la formation et le commentaire.
+Vous créez vos workflows d'alertes dans n8n ; le CRM les reçoit via une **adresse à token** (aucune clé à configurer dans n8n) :
 
-## 4. « Consignes du chatbot » remplace « Webhooks sortants »
+- `POST https://votre-crm.com/api/hooks/alerts/<token>` — l'adresse est affichée dans **Paramètres → 2 · Webhook Alertes**, avec boutons **Copier**, **Régénérer** (nouveau token, l'ancien est désactivé) et **Envoyer un test**.
+- Corps JSON accepté : `{ "title", "message", "severity": "info|warning|critical", "type", "workflow", "contact_email", "contact_phone", "contact_id", "dedupe" }` — noms français acceptés (titre, niveau, priorité, téléphone…), accents et majuscules ignorés. Un **tableau** `[{…},{…}]` crée plusieurs alertes d'un coup.
+- Si l'email ou le téléphone correspond à un client, l'alerte est **liée automatiquement à sa fiche** ; elle apparaît dans la cloche 🔔 et l'onglet Alertes avec le badge « n8n ».
+- `GET` accepté aussi (test rapide depuis le navigateur), et l'ancienne variante avec clé Bearer `POST /api/hooks/alert` reste disponible.
 
-La rubrique « Webhooks sortants » (journal technique des événements CRM vers n8n) n'était pas compréhensible. Elle devient **« Consignes du chatbot »**, l'endroit où vous pilotez votre assistant :
+## 3. API CRM : connecter n8n (et tout le reste)
 
-- **Grande zone de texte « Comment le chatbot doit parler à vos clients »** : ton, politesse, présentation de vos formations et prix, réponses aux questions fréquentes, quoi faire quand un client veut s'inscrire…
-- **« Enregistrer les consignes »** : elles sont stockées dans le CRM et **envoyées automatiquement avec chaque message du chat** (payload `consignes` vers le webhook n8n, ou message `system` vers LibreChat) — le chatbot respecte vos règles sans toucher au workflow.
-- **« Envoyer au chatbot »** : pousse immédiatement les consignes vers votre chatbot (webhook de la section « Connexion du chatbot », ou la variable `CHAT_WEBHOOK_URL`). Idéal pour les bots hébergés ailleurs (n8n, Make, WhatsApp…).
-- **« Connexion du chatbot »** : champ URL du webhook qui reçoit les consignes (laisser vide pour utiliser `CHAT_WEBHOOK_URL`).
-- **Journal des envois** conservé en bas de page (historique technique des événements sortants, avec bouton « Relancer » et « Test »).
+La page Paramètres affiche l'**URL de base** et la **clé API** (`API_KEY` de Coolify) avec bouton « Afficher la clé ». Dans un nœud HTTP Request de n8n : URL de base + en-tête `Authorization: Bearer VOTRE_CLE` — la même clé lit et écrit tout (contacts, tâches, contrats, paiements, alertes, stats, export).
+
+## 4. MCP CRM : vos agents IA travaillent dans le CRM
+
+Nouveau serveur **MCP (Model Context Protocol)** intégré : `POST /mcp?token=VOTRE_CLE` (JSON-RPC 2.0, transport « streamable HTTP » sans état ; notifications → 202 ; GET → 405). L'adresse complète est copiable dans Paramètres — elle contient déjà la clé. Dans n8n : nœud **MCP Client** avec cette Server URL. Dans Claude / ChatGPT / LibreChat : connecteur personnalisé « MCP / HTTP ».
+
+**15 outils** disponibles pour vos agents :
+
+| Outil | Action |
+|---|---|
+| `list_contacts` / `get_contact` | chercher les clients, lire une fiche complète |
+| `create_contact` / `update_contact` | créer / modifier un client (formation, entreprise, statut, commentaire…) |
+| `add_note` | ajouter une note / activité (appel, WhatsApp, RDV…) |
+| `list_tasks` / `create_task` / `update_task` | tâches : lister, créer, terminer |
+| `list_contracts` / `list_payments` | contrats et paiements |
+| `create_alert` / `list_alerts` | créer une alerte, lister les alertes |
+| `get_stats` | compteurs du CRM (contacts, tâches dues, alertes non lues…) |
+| `list_trackers` / `get_tracker_data` | suivis n8n et dernières statistiques archivées |
+
+Chaque création/modification par un agent est tracée (chronologie du client + audit) et déclenche les notifications habituelles.
 
 ## 5. Déploiement (Coolify)
 
 1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile` et `.dockerignore` inchangés).
-2. **Variables** : `ADMIN_USER` et `ADMIN_PASS` (connexion), et si besoin `CHAT_WEBHOOK_URL` (consignes par défaut du chatbot). Aucune nouvelle variable obligatoire.
+2. **Variables** : aucune nouvelle variable obligatoire. `ADMIN_USER`/`ADMIN_PASS` (connexion), `API_KEY` (clé API + token MCP, copiable depuis Paramètres).
 3. Redéployez. Vérifiez `/health` : `{"ok":1,"db":"postgres|sqlite","redis":true|false}`.
-4. **Aucune migration manuelle** : les colonnes `formation`, `statut`, `commentaire` sont ajoutées automatiquement aux contacts existants, et le lien du formulaire est généré au premier lancement.
+4. **Aucune migration manuelle** : le token du webhook alertes est généré automatiquement au premier lancement et affiché dans Paramètres.
 
 ## 6. Variables Coolify (référence)
 
@@ -54,9 +63,9 @@ La rubrique « Webhooks sortants » (journal technique des événements CRM vers
 
 ## 7. Fichiers
 
-| Fichier | Changements v4.0 |
+| Fichier | Changements v4.1 |
 |---|---|
-| `server.mjs` | colonnes contacts `formation/statut/commentaire` (+ migration auto), webhook public `/api/hooks/contact/<token>` (JSON ou formulaire, mapping souple des champs), routes `/api/settings` (consignes + URL chatbot + régénération token), `/api/chatbot/push` (envoi des consignes), consignes injectées dans le chat (webhook n8n + LibreChat), `/api/config` renvoie `contactHookUrl` absolu et `botUrl` |
-| `index.html` | fenêtres centrées (`margin:auto`) + modales redessinées (`dhead`/`dbody`), chat type GLM (sidebar conversations, sélecteur d'agent, nouvelle conversation), contacts : barre « Connecter mon formulaire », tableau avec formation/entreprise/statut/commentaire, statut modifiable en ligne, section « Consignes du chatbot », formulaire contact complet, préchauffe de la liste des workflows au démarrage |
-| `package.json` | version 4.0.0 |
+| `server.mjs` | webhook public `/api/hooks/alerts/<token>` (objet ou tableau, noms de champs souples, liaison au client par email/téléphone), route `settings/alert-token` (régénération), serveur **MCP** `/mcp` (JSON-RPC 2.0 : initialize, tools/list, tools/call, 15 outils lecture/écriture, auth par token/Bearer/x-api-key), `/api/config` renvoie `alertsHookUrl`, `mcpUrl`, `apiBase`, `apiKey` |
+| `index.html` | page **Paramètres** refaite : sommaire cliquable + 5 rubriques de connexion avec Copier/Régénérer/Test, clé API masquée avec « Afficher la clé », tableau des endpoints, liste des outils MCP ; onglet Contacts : bandeau renvoyant vers Paramètres ; onglet Consignes : champ URL déplacé vers Paramètres ; nouvelles fonctions `copyTxt`, `alTest`, `alRegen`, `akTog`, `botUrlSave` |
+| `package.json` | version 4.1.0 |
 | `Dockerfile` / `.dockerignore` / `package-lock.json` | inchangés |

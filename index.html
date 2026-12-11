@@ -2287,6 +2287,12 @@
         if (ev.target.id == "d") cl();
       });
       const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n);
+      const copyTxt = (t, m) => {
+        try {
+          navigator.clipboard.writeText(String(t ?? "").trim());
+          toast(m || "Copié");
+        } catch {}
+      };
 
       // ---- formulaire générique ----
       function form(title, fields, cb, v = {}) {
@@ -2588,16 +2594,8 @@
           M(
             "Contacts",
             `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `${CFG.contactHookUrl ? V.hookBar(CFG.contactHookUrl) : ""}<div class="card flush"><div class="tw"><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Entreprise</th><th>Formation</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead><tbody>${c.map((x) => `<tr><td><b>${cn(x.id, x.name)}</b>${x.source ? `<br><span class="tag" style="margin-top:3px">${e(x.source)}</span>` : ""}</td><td>${e(x.phone)}</td><td>${e(x.email)}</td><td>${e(x.company)}</td><td class="wrap" style="max-width:150px">${e(x.formation)}</td><td><select class="cst" onchange="V.cSt(${x.id},this.value)">${CST.map((s) => `<option value="${s}"${s == (x.statut || "Nouveau") ? " selected" : ""}>${s}</option>`).join("")}</select></td><td class="wrap" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(x.commentaire || "")}">${e(x.commentaire || "")}</td><td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=8 class="empty">Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus.</td></tr>'}</tbody></table></div></div>`,
+            `${CFG.contactHookUrl ? `<div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:13px 20px"><span class="bd ok">Formulaire connecté</span><span class="mut" style="flex:1;min-width:240px">Les inscriptions de votre formulaire arrivent ici automatiquement (nom, email, téléphone, formation, entreprise, statut, commentaire).</span><a href="#set" style="text-decoration:none"><button class="s">${ic("set")} Adresse & options dans Paramètres</button></a></div>` : ""}<div class="card flush"><div class="tw"><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Entreprise</th><th>Formation</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead><tbody>${c.map((x) => `<tr><td><b>${cn(x.id, x.name)}</b>${x.source ? `<br><span class="tag" style="margin-top:3px">${e(x.source)}</span>` : ""}</td><td>${e(x.phone)}</td><td>${e(x.email)}</td><td>${e(x.company)}</td><td class="wrap" style="max-width:150px">${e(x.formation)}</td><td><select class="cst" onchange="V.cSt(${x.id},this.value)">${CST.map((s) => `<option value="${s}"${s == (x.statut || "Nouveau") ? " selected" : ""}>${s}</option>`).join("")}</select></td><td class="wrap" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(x.commentaire || "")}">${e(x.commentaire || "")}</td><td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=8 class="empty">Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus.</td></tr>'}</tbody></table></div></div>`,
           );
-        },
-        hookBar: (u) =>
-          `<div class="card" style="margin-bottom:14px"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms…). Chaque inscription crée automatiquement le contact ici : nom, email, téléphone, formation souhaitée, entreprise, commentaire.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="V.hkCopy()">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div><div style="padding:2px 20px 16px"><div class="hkurl" id="hkurl">${e(u)}</div></div></div>`,
-        hkCopy() {
-          try {
-            navigator.clipboard.writeText($("#hkurl").textContent.trim());
-            toast("Adresse copiée");
-          } catch {}
         },
         async hkRegen() {
           const r = await api("settings/hook-token", "POST");
@@ -2606,6 +2604,48 @@
             toast("Nouvelle adresse générée");
             route();
           }
+        },
+        async alRegen() {
+          const r = await api("settings/alert-token", "POST");
+          if (r && r.token) {
+            CFG.alertsHookUrl = location.origin + "/api/hooks/alerts/" + r.token;
+            toast("Nouvelle adresse générée");
+            route();
+          }
+        },
+        async alTest() {
+          try {
+            const r = await fetch(CFG.alertsHookUrl, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                title: "Alerte de test",
+                message: "Test envoyé depuis Paramètres — si cette alerte apparaît dans l'onglet Alertes, la connexion n8n → CRM fonctionne.",
+                severity: "warning",
+                type: "workflow",
+                workflow: "Workflow de test",
+              }),
+            });
+            const j = await r.json().catch(() => ({}));
+            if (r.ok && j.ok) {
+              toast("Alerte de test créée — ouvrez l'onglet Alertes");
+              route();
+            } else toast("Échec du test : " + (j.error || "HTTP " + r.status));
+          } catch (e2) {
+            toast("Échec du test : " + e2.message);
+          }
+        },
+        akTog() {
+          const el = $("#akv");
+          const on = el.dataset.on == "1";
+          el.textContent = on ? "••••••••••••••••" : CFG.apiKey || "";
+          el.dataset.on = on ? "0" : "1";
+          const b2 = $("#akb");
+          if (b2) b2.textContent = on ? "Afficher la clé" : "Masquer";
+        },
+        async botUrlSave() {
+          await api("settings", "POST", { bot_webhook_url: $("#botu2").value.trim() });
+          toast("Adresse du chatbot enregistrée");
         },
         async cSt(i, s) {
           await api("contacts/" + i, "PUT", { statut: s });
@@ -3193,19 +3233,22 @@
         async hooks() {
           const [s, l] = await Promise.all([api("settings"), api("webhook_log")]);
           const cons = s.bot_consignes || "";
-          const url = s.bot_webhook_url || "";
           M(
             "Consignes du chatbot",
             `<button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button>`,
             `<div class="card"><h3>${ic("bot")} Comment le chatbot doit parler à vos clients</h3><div class="sub">Écrivez ici les consignes : ton à utiliser, politesse, informations sur vos formations et vos prix, réponses aux questions fréquentes, quoi faire quand un client veut s'inscrire… Enregistrez, puis cliquez sur « Envoyer au chatbot » pour les appliquer immédiatement. Le chat les utilise aussi automatiquement à chaque message.</div>
   <textarea id="botc" rows="10" placeholder="Exemple : Tu es l'assistant de [nom de l'entreprise]. Tu réponds toujours en français, avec politesse et professionnalisme. Tu présentes nos formations : nom, durée, prix. Si un client veut s'inscrire, demande son nom, son email et son téléphone. Ne promets jamais de remise sans accord…">${e(cons)}</textarea>
-  <div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave()">${ic("check")} Enregistrer les consignes</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button></div></div>
-  <div class="card"><h3>Connexion du chatbot</h3><div class="sub">Adresse du webhook qui reçoit les consignes (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>.</div><input id="botu" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(url)}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave(true)">Enregistrer l'adresse</button></div></div>
+  <div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave()">${ic("check")} Enregistrer les consignes</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button></div>
+  <p class="mut" style="margin-top:10px">L'adresse du chatbot (le webhook qui reçoit les consignes) se configure dans <a href="#set" style="color:var(--ac);text-decoration:none">Paramètres → Connexion du chatbot</a>.</p></div>
   <div class="card flush"><div class="hd" style="padding:16px 20px"><div><h3>Journal des envois</h3><div class="sub" style="margin:0">Événements du CRM envoyés vers <code>N8N_WEBHOOK_URL</code> (créations, modifications, consignes…). « Relancer » si n8n était hors ligne.</div></div><button onclick="api('webhook_log/test','POST').then(route)">${ic("play")} Test</button></div><div class="tw"><table><thead><tr><th>Date</th><th>Événement</th><th>Statut</th><th></th></tr></thead><tbody>${l.map((x) => `<tr><td>${fd(x.created)}</td><td class="mono">${e(x.event)}</td><td>${sbd(x.status == "ok" ? "success" : x.status == "non configuré" ? "waiting" : "error")} <small class="mut">${e(x.status)}</small></td><td class="num"><button class="s" onclick="api('webhook_log/${x.id}/retry','POST').then(route)">Relancer</button></td></tr>`).join("") || '<tr><td colspan=4 class="empty">Aucun envoi pour le moment.</td></tr>'}</tbody></table></div></div>`,
           );
         },
         async botSave(silent) {
-          await api("settings", "POST", { bot_consignes: $("#botc").value, bot_webhook_url: $("#botu").value.trim() });
+          const cur = await api("settings");
+          const b = { bot_consignes: $("#botc") ? $("#botc").value : (cur && cur.bot_consignes) || "" };
+          const bu = $("#botu") || $("#botu2");
+          if (bu) b.bot_webhook_url = bu.value.trim();
+          await api("settings", "POST", b);
           if (!silent) toast("Consignes enregistrées");
         },
         async botPush() {
@@ -3461,18 +3504,49 @@
         },
         async set() {
           const s = await api("n8n/status"),
-            u = location.origin;
+            u = CFG.apiBase || location.origin;
+          const nav = (id, lb) =>
+            `<button onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${lb}</button>`;
           M(
             "Paramètres",
             "",
             `${brandCards()}
-  <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> reste utilisée par n8n et LibreChat (Bearer / ?key=).</p></div>
-  <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l’API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l’URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
-  <div class="card"><h3>Pousser des alertes depuis un workflow n8n</h3><div class="sub">Nœud HTTP Request — les alertes arrivent dans la cloche 🔔 et l’onglet Alertes, liées au client si email/téléphone correspond</div><p><code>POST ${u}/api/hooks/alert</code></p><p><code>{"title":"Paiement en retard","message":"Facture FAC-001","severity":"critical","type":"payment","contact_email":"client@mail.com"}</code></p><p class="mut">En-tête <code>Authorization: Bearer VOTRE_CLE</code> (ou <code>?key=VOTRE_CLE</code>). Sévérité : <code>info</code>, <code>warning</code>, <code>critical</code>. Envoyez un tableau <code>[{…},{…}]</code> pour plusieurs alertes.</p></div>
-  <div class="card"><h3>Créer un contact (lead) depuis n8n</h3><div class="sub">Nœud HTTP Request avec l’en-tête <code>Authorization: Bearer VOTRE_CLE</code></div><p><code>POST ${u}/api/leads</code></p><p><code>{"name":"…","phone":"…","email":"…","source":"Nom de campagne"}</code></p><p class="mut">Un contact existant (même email/téléphone) est mis à jour, et une alerte « nouveau lead » est créée.</p></div>
-  <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${u}/openapi.json</code></p></div>
-  <div class="card"><h3>Sauvegarde</h3><p><code>GET ${u}/api/export</code> (cron n8n vers Drive ou Sheets)</p></div>
-  <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours).</p></div>
+  <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}</div></div>
+
+  <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms, Make…). Chaque inscription crée automatiquement le contact ici : nom, email, téléphone, formation souhaitée, entreprise, statut, commentaire.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
+  <div style="padding:2px 20px 4px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
+  <div style="padding:8px 20px 16px"><div class="chips">${["nom", "prénom", "email", "téléphone", "formation", "entreprise", "statut", "commentaire", "source"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:8px">Exemple : <code>curl -X POST ${e(CFG.contactHookUrl || "")} -H "content-type: application/json" -d '{"nom":"Karim","email":"karim@mail.com","telephone":"0555…","formation":"Développement Web","entreprise":"ACME","commentaire":"Veut commencer en janvier"}'</code></p></div></div>
+
+  <div class="card" id="cx-b"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>2 · Webhook Alertes — vos alertes créées dans n8n</h3><div class="sub" style="margin:0">Créez vos workflows d'alertes dans n8n, puis terminez-les par un nœud <b>HTTP Request (POST)</b> vers cette adresse : l'alerte arrive aussitôt dans la cloche 🔔 et l'onglet Alertes du CRM. Si l'email ou le téléphone correspond à un client, l'alerte est liée à sa fiche.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.alertsHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.alRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.alTest()">${ic("zap")} Envoyer un test</button></div></div>
+  <div style="padding:2px 20px 4px"><div class="hkurl" id="alurl">${e(CFG.alertsHookUrl || "")}</div></div>
+  <div style="padding:8px 20px 16px"><p><code>Body JSON (nœud HTTP Request, méthode POST) :</code></p><p><code>{ "title": "Paiement en retard", "message": "Facture FAC-001 — 12 000 DA", "severity": "critical", "type": "payment", "workflow": "Nom de mon workflow d'alerte", "contact_email": "client@mail.com" }</code></p><p class="mut">Sévérité : <code>info</code>, <code>warning</code>, <code>critical</code>. Noms de champs acceptés : <code>title / titre</code>, <code>message</code>, <code>severity / niveau / priorité</code>, <code>email</code>, <code>téléphone</code>, <code>workflow</code>, <code>dedupe</code> (anti-doublon). Envoyez un tableau <code>[{…},{…}]</code> pour plusieurs alertes d'un coup. Le bouton « Envoyer un test » vérifie la connexion sans toucher à n8n.</p></div></div>
+
+  <div class="card" id="cx-c"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>3 · API CRM — connecter n8n au CRM</h3><div class="sub" style="margin:0">Dans un nœud HTTP Request de n8n : l'adresse de base ci-dessous + l'en-tête <code>Authorization: Bearer</code> avec la clé. La même clé lit et écrit tout : contacts, tâches, contrats, paiements, alertes.</div></div></div>
+  <div style="padding:2px 20px 8px"><div class="hkurl" id="apbase">${e(u)}</div></div>
+  <div style="padding:0 20px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mut">Clé API :</span><code id="akv" style="font-size:12.5px">••••••••••••••••</code><button class="s" id="akb" onclick="V.akTog()">Afficher la clé</button><button class="s" onclick="copyTxt(CFG.apiKey,'Clé copiée')">${ic("copy")} Copier</button></div>
+  <div style="padding:0 20px 16px"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Méthode</th><th>Adresse</th><th>Usage</th></tr></thead><tbody>
+  <tr><td class="mono">GET</td><td class="mono">/api/contacts</td><td>Lister / chercher les clients</td></tr>
+  <tr><td class="mono">POST</td><td class="mono">/api/contacts</td><td>Créer un client (formation, entreprise, statut, commentaire…)</td></tr>
+  <tr><td class="mono">PUT</td><td class="mono">/api/contacts/{id}</td><td>Modifier un client</td></tr>
+  <tr><td class="mono">POST</td><td class="mono">/api/leads</td><td>Créer ou mettre à jour un lead (même email/téléphone)</td></tr>
+  <tr><td class="mono">GET</td><td class="mono">/api/tasks · /api/contracts · /api/payments</td><td>Tâches, contrats, paiements</td></tr>
+  <tr><td class="mono">POST</td><td class="mono">/api/hooks/alert</td><td>Alerte avec la clé Bearer (variante du Webhook Alertes)</td></tr>
+  <tr><td class="mono">GET</td><td class="mono">/api/stats · /api/alerts</td><td>Compteurs du CRM et alertes</td></tr>
+  <tr><td class="mono">GET</td><td class="mono">/api/export</td><td>Sauvegarde complète (cron n8n vers Drive/Sheets)</td></tr>
+  </tbody></table></div><p class="mut" style="margin-top:8px">Exemple : <code>curl -H "Authorization: Bearer CLE" ${e(u)}/api/contacts</code> — schéma complet pour agents : <code>${e(u)}/openapi.json</code></p></div></div>
+
+  <div class="card" id="cx-d"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>4 · MCP CRM — connecter vos agents IA</h3><div class="sub" style="margin:0">Le MCP (Model Context Protocol) branche vos agents IA directement sur le CRM : ils peuvent chercher et créer des clients, ajouter des tâches et des notes, créer des alertes, consulter les suivis — travailler dans le CRM à votre place.</div></div><div class="act"><button class="s" onclick="copyTxt(CFG.mcpUrl,'Adresse MCP copiée')">${ic("copy")} Copier</button></div></div>
+  <div style="padding:2px 20px 8px"><div class="hkurl" id="mcpurl">${e(CFG.mcpUrl || "")}</div></div>
+  <div style="padding:0 20px 12px"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div></div>
+  <div style="padding:0 20px 16px"><p class="mut">Dans n8n : nœud <b>MCP Client</b> → Server URL = cette adresse (elle contient déjà la clé, sinon mettez-la en en-tête <code>Authorization: Bearer</code>). Dans Claude, ChatGPT ou LibreChat : connecteur personnalisé de type « MCP / HTTP » avec cette URL. La clé est incluse dans l'adresse : ne la publiez pas — pour la changer, modifiez <code>API_KEY</code> dans Coolify.</p></div></div>
+
+  <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
+  <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
+
+  <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
+  <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
+  <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
+  <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
   <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p></div>`,
           );
           brandUI();

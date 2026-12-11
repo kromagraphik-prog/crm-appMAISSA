@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.0.0",
-  "description": "CRM v4.0 : fenêtres de création centrées et redessinées, chat IA type GLM (sidebar conversations + sélecteur d'agent), contacts enrichis (formation, entreprise, statut, commentaire) + webhook formulaire public, consignes du chatbot à la place des webhooks sortants",
+  "version": "4.1.0",
+  "description": "CRM v4.1 : toutes les connexions centralisées dans Paramètres (webhook contact, webhook alertes n8n, API CRM avec clé, MCP pour agents IA, chatbot), alertes reçues depuis n8n via une adresse dédiée à copier-coller",
   "private": true,
   "type": "module",
   "main": "server.mjs",
