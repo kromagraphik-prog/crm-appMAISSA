@@ -1,6 +1,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
+import crypto from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 const env = process.env;
@@ -11,6 +12,69 @@ const LIMIT = Math.max(1, parseInt(env.MEMORY_LIMIT, 10) || 30);
 const INDEX_FILE = env.INDEX_FILE || '/app/index.html';
 const LOGO = env.LOGO_URL || '';
 const ALERT_DAYS = Math.max(1, parseInt(env.ALERT_DAYS, 10) || 15);
+
+// ---------- authentification : identifiant + mot de passe admin, session signée 30 jours ----------
+const ADMIN_USER = env.ADMIN_USER || 'admin';
+const ADMIN_PASS = env.ADMIN_PASS || 'admin';
+if (!env.ADMIN_PASS) console.warn('ADMIN_PASS non défini dans Coolify : mot de passe par défaut "admin". Changez-le !');
+const AUTH_SECRET = crypto.createHash('sha256').update(ADMIN_USER + ':' + ADMIN_PASS + ':' + (env.SECRET_KEY || 'crm-v3-auth')).digest();
+const sign = pl => crypto.createHmac('sha256', AUTH_SECRET).update(pl).digest('base64url');
+const makeToken = () => { const pl = Buffer.from(JSON.stringify({ u: ADMIN_USER, exp: Date.now() + 30 * 864e5 })).toString('base64url'); return pl + '.' + sign(pl); };
+const tokenUser = t => {
+  if (!t || !t.includes('.')) return null;
+  const [pl, s] = t.split('.');
+  try { if (sign(pl) !== s) return null; const o = JSON.parse(Buffer.from(pl, 'base64url').toString()); return o.exp > Date.now() ? o.u : null; } catch { return null; }
+};
+const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return [x.slice(0, i), decodeURIComponent(x.slice(i + 1))]; }));
+// Session navigateur (cookie) OU clé API (Bearer / ?key=) pour n8n et LibreChat
+const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY || !!tokenUser(cookies(req).crm_auth);
+
+// Page de connexion (servie tant que l'utilisateur n'est pas connecté)
+const LOGIN_PAGE = () => `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CRM — Connexion</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(155deg,#0b0f1a 0%,#10162b 55%,#1e2440 100%);color:#e6e8ee;padding:20px}
+.c{width:100%;max-width:380px;background:#fff;color:#0f172a;border-radius:18px;padding:34px 30px 28px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
+.mark{width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,#4f46e5,#6366f1);display:grid;place-items:center;margin:0 auto 16px;color:#fff}
+.mark svg{width:22px;height:22px}
+h1{font-size:18px;font-weight:700;text-align:center;letter-spacing:-.01em}
+.su{font-size:13px;color:#64748b;text-align:center;margin:5px 0 24px}
+label{display:block;font-size:12px;font-weight:600;margin:0 0 5px;color:#0f172a}
+.iw{position:relative;margin-bottom:14px}
+.iw svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#94a3b8}
+input{width:100%;padding:10px 12px 10px 34px;border:1px solid #e2e5ed;border-radius:10px;font-size:14px;font-family:inherit;background:#f8fafc;color:#0f172a;outline:none;transition:border .15s,box-shadow .15s}
+input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px #eef2ff;background:#fff}
+button{width:100%;padding:11px;border:0;border-radius:10px;background:#4f46e5;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:6px;transition:background .15s}
+button:hover{background:#6366f1}
+button:disabled{opacity:.6;cursor:default}
+.err{display:none;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:9px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
+.ft{text-align:center;font-size:11.5px;color:#94a3b8;margin-top:18px}
+</style>
+</head>
+<body>
+<form class="c" id="f">
+  <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
+  <h1>CRM</h1>
+  <div class="su">Connexion sécurisée — espace administrateur</div>
+  <div class="err" id="err"></div>
+  <label for="u">Identifiant</label>
+  <div class="iw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><input id="u" autocomplete="username" autofocus placeholder="admin"></div>
+  <label for="p">Mot de passe</label>
+  <div class="iw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg><input id="p" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+  <button id="b">Se connecter</button>
+  <div class="ft">Session valable 30 jours</div>
+</form>
+<script>
+const f=document.getElementById("f"),err=document.getElementById("err"),b=document.getElementById("b");
+f.onsubmit=async ev=>{ev.preventDefault();err.style.display="none";b.disabled=true;b.textContent="Connexion…";try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({user:document.getElementById("u").value.trim(),pass:document.getElementById("p").value})});if(r.ok)return void(location.href="/");const j=await r.json().catch(()=>({}));err.textContent=j.error||"Identifiant ou mot de passe incorrect";err.style.display="block"}catch{err.textContent="Connexion impossible — réessayez";err.style.display="block"}b.disabled=false;b.textContent="Se connecter"};
+</script>
+</body>
+</html>`;
 
 // ---------- agent HTTP keep-alive : réutilise les connexions TCP/TLS vers n8n et LibreChat ----------
 let AGENT = null;
@@ -111,20 +175,30 @@ if (env.REDIS_URL) {
   catch (e) { console.warn('Redis non disponible : ' + e.message); RC = null; }
 }
 const TTL = Math.max(5, parseInt(env.REDIS_TTL, 10) || 30);
-// Cache mémoire : actif même sans Redis, évite de re-interroger n8n à chaque clic
+// Cache mémoire + stale-while-revalidate : dès qu'une valeur (même périmée) existe, elle est servie
+// instantanément et rafraîchie en arrière-plan — plus d'attente devant n8n, tout reste fluide
 const MC = new Map();
 const cached = async (key, ttl, fn) => {
   const h = MC.get(key);
   if (h && h.e > Date.now()) return h.v;
-  let v;
-  if (!RC) v = await fn();
-  else {
-    try { const r = await RC.get(key); if (r) v = JSON.parse(r); } catch {}
-    if (v === undefined) { v = await fn(); try { await RC.set(key, JSON.stringify(v), { EX: ttl }); } catch {} }
+  const load = async () => {
+    let v;
+    if (!RC) v = await fn();
+    else {
+      try { const r = await RC.get(key); if (r) v = JSON.parse(r); } catch {}
+      if (v === undefined) { v = await fn(); try { await RC.set(key, JSON.stringify(v), { EX: ttl }); } catch {} }
+    }
+    MC.set(key, { v, e: Date.now() + ttl * 1000 });
+    if (MC.size > 300) MC.delete(MC.keys().next().value);
+    return v;
+  };
+  if (h) {
+    if (h.busy) return h.v; // rafraîchissement déjà en cours : servir la valeur existante
+    h.busy = true;
+    load().catch(() => {}).finally(() => { const c = MC.get(key); if (c) c.busy = false; });
+    return h.v;
   }
-  MC.set(key, { v, e: Date.now() + ttl * 1000 });
-  if (MC.size > 150) MC.delete(MC.keys().next().value);
-  return v;
+  return load();
 };
 
 // ---------- webhook sortant CRM -> n8n ----------
@@ -247,12 +321,16 @@ const nodeStats = async wid => {
 };
 
 // Résumé rapide d'un workflow pour le choix de suivi : compteurs + output de la dernière exécution réussie
+// Les 2 appels n8n partent en parallèle (Promise.allSettled) et la donnée lourde (includeData) est limitée à 2 exécutions
 const wfSummary = async wid => {
   const ov = await cached('n8n:ov:' + N8N_BASE, TTL, overview);
   const w = (ov.workflows || []).find(x => String(x.id) === String(wid)) || {};
-  const exs = (await n8n('/executions', { workflowId: wid, limit: 10 })).data || [];
-  let withData = [];
-  try { withData = (await n8n('/executions', { workflowId: wid, includeData: 'true', limit: 3 })).data || []; } catch {}
+  const [exsR, wdR] = await Promise.allSettled([
+    n8n('/executions', { workflowId: wid, limit: 10 }),
+    n8n('/executions', { workflowId: wid, includeData: 'true', limit: 2 })
+  ]);
+  const exs = exsR.status === 'fulfilled' ? exsR.value.data || [] : [];
+  const withData = wdR.status === 'fulfilled' ? wdR.value.data || [] : [];
   const last = withData.find(x => status(x) === 'success') || withData[0] || null;
   let output = null;
   if (last) {
@@ -299,6 +377,9 @@ const trackerData = async t => {
 };
 const getPath = (o, p) => p.split('.').reduce((a, k) => (a == null ? a : (/^\[\d+\]$/.test(k) ? a[+k.slice(1, -1)] : a[k])), o);
 
+// Liste courte des workflows (choix de suivi) — partagée entre la route et le préchauffage du cache
+const workflowsList = async () => (await pages('/workflows', { limit: 250 }, 1000)).map(w => ({ id: w.id, name: w.name, active: !!w.active })).sort((a, c) => a.name.localeCompare(c.name));
+
 // Conservation des statistiques d'exécution et des résultats du node (archivage en base)
 const saveSnapshot = async (t, d) => {
   await run('INSERT INTO tracker_snapshots(tracker_id,kpis,days,aggs,cols,rows,total) VALUES(?,?,?,?,?,?,?)', t.id, JSON.stringify(d.kpis), JSON.stringify(d.days), JSON.stringify(d.aggs), JSON.stringify(d.cols), JSON.stringify(d.rows.slice(0, 500)), d.total);
@@ -306,6 +387,7 @@ const saveSnapshot = async (t, d) => {
   if (m) await run('DELETE FROM tracker_snapshots WHERE tracker_id=? AND id < ?', t.id, m.m - 40);
 };
 const snapAge = s => s ? Date.now() - new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T') + 'Z').getTime() : Infinity;
+const TB = new Set(); // rafraîchissements de suivis déjà en cours (anti-doublons)
 
 // ---------- alertes & notifications ----------
 const todayStr = () => new Date().toISOString().slice(0, 10);
@@ -373,6 +455,7 @@ http.createServer(async (req, res) => {
   };
   try {
     if (p === '/' || p === '/index.html') {
+      if (!isAuthed(req, q)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(LOGIN_PAGE()); }
       const buf = fs.readFileSync(INDEX_FILE);
       if (gz()) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', vary: 'Accept-Encoding', 'cache-control': 'no-cache' }); return res.end(zlib.gzipSync(buf)); }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(buf);
@@ -382,7 +465,16 @@ http.createServer(async (req, res) => {
     const fm = p.match(/^\/fonts\/(poppins-latin-(?:400|500|600|700)-normal\.woff2)$/);
     if (fm) { try { const f = fs.readFileSync('/app/fonts/node_modules/@fontsource/poppins/files/' + fm[1]); res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public,max-age=31536000,immutable' }); return res.end(f); } catch { return send(404, {}); } }
     if (!p.startsWith('/api/')) return send(404, {});
-    if (req.headers.authorization !== 'Bearer ' + KEY && q.get('key') !== KEY) return send(401, { error: 'unauthorized' });
+    // ----- connexion / déconnexion (accessibles avant la protection API) -----
+    if (p === '/api/auth/login' && req.method === 'POST') {
+      const lb = await readJson(req);
+      if (String(lb.user || '').trim() !== ADMIN_USER || String(lb.pass || '') !== ADMIN_PASS) { await new Promise(r2 => setTimeout(r2, 500)); return send(401, { error: 'Identifiant ou mot de passe incorrect' }); }
+      res.setHeader('Set-Cookie', 'crm_auth=' + makeToken() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
+      return send(200, { ok: 1 });
+    }
+    if (p === '/api/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(200, { ok: 1 }); }
+    // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
+    if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
 
     const b = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJson(req);
     const [, , r, id, sub, sub2] = p.split('/');
@@ -395,10 +487,10 @@ http.createServer(async (req, res) => {
           try { await n8n('/workflows', { limit: 1 }); return send(200, { configured: true, ok: true, base: N8N_BASE }); } catch (e) { return send(200, { configured: true, ok: false, base: N8N_BASE, error: e.message }); }
         }
         if (id === 'overview') return send(200, await cached('n8n:ov:' + N8N_BASE, TTL, overview));
-        if (id === 'workflows') return send(200, await cached('n8n:wf:' + N8N_BASE, 60, async () => (await pages('/workflows', { limit: 250 }, 1000)).map(w => ({ id: w.id, name: w.name, active: !!w.active })).sort((a, c) => a.name.localeCompare(c.name))));
+        if (id === 'workflows') return send(200, await cached('n8n:wf:' + N8N_BASE, 120, workflowsList));
         if (id === 'schema') return send(200, await cached('n8n:sc:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => schema(q.get('workflowId'))));
         if (id === 'nodes') return send(200, await cached('n8n:nd:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => nodeStats(q.get('workflowId'))));
-        if (id === 'summary') return send(200, await cached('n8n:sum:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => wfSummary(q.get('workflowId'))));
+        if (id === 'summary') return send(200, await cached('n8n:sum:' + N8N_BASE + ':' + q.get('workflowId'), 120, () => wfSummary(q.get('workflowId'))));
         if (id === 'executions' && !sub) {
           const lim = Math.min(250, +q.get('limit') || 50);
           const ex = await cached('n8n:ex:' + N8N_BASE + ':' + q.get('workflowId') + ':' + q.get('status') + ':' + lim, 15, () => pages('/executions', { workflowId: q.get('workflowId'), status: q.get('status'), limit: lim }, lim));
@@ -420,8 +512,13 @@ http.createServer(async (req, res) => {
       try {
         const force = q.get('force') === '1';
         const last = await one('SELECT id,created FROM tracker_snapshots WHERE tracker_id=? ORDER BY id DESC LIMIT 1', t.id);
-        // Snapshot < 60 s : servi depuis l'archive, sans re-interroger n8n (force=1 pour rafraîchir)
-        if (!force && last && snapAge(last.created) < 60000) {
+        const age = last ? snapAge(last.created) : Infinity;
+        // Snapshot du jour : servi instantanément ; s'il date de plus de 45 s, n8n est re-interrogé en arrière-plan
+        if (!force && last && age < 864e5) {
+          if (age > 45e3 && !TB.has(t.id)) {
+            TB.add(t.id);
+            trackerData(t).then(d => saveSnapshot(t, d)).catch(() => {}).finally(() => TB.delete(t.id));
+          }
           const s = await one('SELECT * FROM tracker_snapshots WHERE tracker_id=? AND id=?', t.id, last.id);
           return send(200, { kpis: JSON.parse(s.kpis || '{}'), cols: JSON.parse(s.cols || '[]'), rows: JSON.parse(s.rows || '[]'), total: s.total, aggs: JSON.parse(s.aggs || '[]'), days: JSON.parse(s.days || '[]'), archived: false });
         }
@@ -625,4 +722,14 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, () => console.log('CRM v3 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | alertes: tâches, contrats (' + ALERT_DAYS + 'j), paiements'));
+}).listen(PORT, () => console.log('CRM v3.2 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | alertes: tâches, contrats (' + ALERT_DAYS + 'j), paiements'));
+
+// Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
+if (N8N_BASE && N8N_KEY) {
+  const warm = async () => {
+    try { await cached('n8n:ov:' + N8N_BASE, TTL, overview); } catch {}
+    try { await cached('n8n:wf:' + N8N_BASE, 120, workflowsList); } catch {}
+  };
+  setTimeout(warm, 1500);
+  setInterval(warm, 45000);
+}

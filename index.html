@@ -3,6 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
     <title>CRM</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -1364,58 +1365,39 @@
       }
       .am {
         display: flex;
-        gap: 14px;
+        flex-direction: column;
         animation: fi 0.25s ease;
       }
       .am.user {
-        justify-content: flex-end;
+        align-items: flex-end;
       }
       .am.user .ab {
-        max-width: 75%;
-        background: var(--ac);
-        color: #fff;
-        border-radius: 16px 16px 4px 16px;
-        padding: 11px 16px;
+        max-width: 76%;
+        background: var(--ac2);
+        color: var(--tx);
+        border-radius: 14px;
+        padding: 10px 15px;
         font-size: 14px;
         line-height: 1.6;
         white-space: pre-wrap;
         word-break: break-word;
       }
-      .am.assistant {
-        align-items: flex-start;
-      }
-      .am .av2 {
-        width: 32px;
-        height: 32px;
-        border-radius: 9px;
-        background: linear-gradient(135deg, var(--ac), var(--ac3));
-        color: #fff;
-        display: grid;
-        place-items: center;
-        flex-shrink: 0;
-        margin-top: 2px;
-      }
-      .am .av2 .ic {
-        width: 17px;
-        height: 17px;
-      }
-      .am .abody {
-        flex: 1;
-        min-width: 0;
-      }
       .am .awho {
-        font-size: 11.5px;
+        font-size: 11px;
         font-weight: 600;
-        color: var(--mu);
-        margin-bottom: 5px;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--mu2);
+        margin-bottom: 7px;
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 10px;
       }
       .am .atx {
-        font-size: 14px;
-        line-height: 1.65;
+        font-size: 14.5px;
+        line-height: 1.7;
         word-break: break-word;
+        color: var(--tx);
       }
       .am .atx pre {
         background: var(--sf2);
@@ -1519,39 +1501,99 @@
         max-height: 180px;
       }
       .aib .snd {
-        width: 36px;
-        height: 36px;
-        border-radius: 11px;
-        background: var(--ac);
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: var(--tx);
         border: 0;
-        color: #fff;
+        color: var(--sf);
         cursor: pointer;
         display: grid;
         place-items: center;
         flex-shrink: 0;
+        opacity: 0.85;
+        transition:
+          opacity 0.15s,
+          background-color 0.25s ease,
+          color 0.25s ease;
+      }
+      .aib .snd:hover {
+        opacity: 1;
       }
       .aib .snd:disabled {
         background: var(--line2);
+        color: var(--mu2);
+        opacity: 1;
         cursor: not-allowed;
       }
       .aib .snd .ic {
-        width: 17px;
-        height: 17px;
+        width: 16px;
+        height: 16px;
       }
       .welcome {
         margin: auto;
         text-align: center;
         padding: 40px 0;
+        max-width: 540px;
+      }
+      .wmark {
+        width: 46px;
+        height: 46px;
+        border-radius: 13px;
+        border: 1px solid var(--line2);
+        background: var(--sf2);
+        color: var(--ac);
+        display: grid;
+        place-items: center;
+        margin: 0 auto 16px;
+      }
+      .wmark .ic {
+        width: 22px;
+        height: 22px;
       }
       .welcome h3 {
-        font-size: 19px;
+        font-size: 17px;
         font-weight: 600;
-        margin: 0 0 8px;
+        margin: 0 0 6px;
+        letter-spacing: -0.01em;
+        color: var(--tx);
       }
       .welcome .wsub {
         color: var(--mu);
-        font-size: 13.5px;
-        margin-bottom: 20px;
+        font-size: 13px;
+        margin-bottom: 24px;
+      }
+      .dots {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        margin-right: 10px;
+      }
+      .dots b {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: var(--mu2);
+        animation: dtp 1.2s ease infinite;
+        display: inline-block;
+      }
+      .dots b:nth-child(2) {
+        animation-delay: 0.15s;
+      }
+      .dots b:nth-child(3) {
+        animation-delay: 0.3s;
+      }
+      @keyframes dtp {
+        0%,
+        60%,
+        100% {
+          opacity: 0.35;
+          transform: none;
+        }
+        30% {
+          opacity: 1;
+          transform: translateY(-2px);
+        }
       }
       @media (max-width: 980px) {
         body {
@@ -1779,6 +1821,52 @@
         min-width: 120px;
         width: auto;
       }
+      /* ===== v3.2 : contraste garanti — jamais de texte sombre sur fond sombre ===== */
+      dialog#d,
+      #dc,
+      #dc h3,
+      #dc b,
+      #dc label,
+      #dc td,
+      .kpi b,
+      .rcard b,
+      .chips button,
+      .atx,
+      .tl {
+        color: var(--tx);
+      }
+      #dc th {
+        color: var(--mu);
+      }
+      #dc small,
+      #dc .mut,
+      #dc .sub,
+      #dc .empty,
+      .kpi small,
+      .rcard small {
+        color: var(--mu);
+      }
+      #dc .empty {
+        color: var(--mu2);
+      }
+      .rcard {
+        color: var(--tx);
+      }
+      .rcard.on b,
+      .chips button.on {
+        color: var(--ac);
+      }
+      .secl {
+        font-size: 11.5px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: var(--mu);
+        margin: 0 0 8px;
+      }
+      [data-theme="dark"] {
+        color-scheme: dark;
+      }
     </style>
     <script>
       function toast(t) {
@@ -1880,6 +1968,9 @@
         ><button class="tg" onclick="tt()">
           <span id="tgi"></span><span><em id="tgt">Mode sombre</em></span>
         </button>
+        <button class="tg" onclick="V.logout()" title="Se déconnecter">
+          <span id="lgi"></span><span><em>Déconnexion</em></span>
+        </button>
       </div>
     </aside>
     <main id="m"></main>
@@ -1920,6 +2011,7 @@
         card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
         send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
         copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
         x: '<path d="M18 6 6 18M6 6l12 12"/>',
         file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
         zap: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>',
@@ -1932,17 +2024,16 @@
         CFG = {},
         TRK = [];
       const CH = {};
-      let KEY = localStorage.k || prompt("Clé API du CRM") || "";
-      localStorage.k = KEY;
+      // Authentification par session (cookie posé par la page de connexion) — plus de clé API à coller
       const api = async (p, m = "GET", b) => {
         const r = await fetch("/api/" + p, {
           method: m,
-          headers: { authorization: "Bearer " + KEY, "content-type": "application/json" },
+          headers: { "content-type": "application/json" },
+          credentials: "same-origin",
           body: b ? JSON.stringify(b) : undefined,
         });
         if (r.status == 401) {
-          localStorage.removeItem("k");
-          location.reload();
+          location.href = "/"; // session expirée → page de connexion
           return new Promise(() => {});
         }
         const j = await r.json().catch(() => ({ error: "Réponse invalide" }));
@@ -2895,8 +2986,14 @@
           );
         },
 
-        // ===== Assistant IA (design façon Claude) =====
+        // ===== Assistant IA (minimaliste : bulle discrète côté client, texte libre côté assistant) =====
         sess: (a) => localStorage["sess_" + a] || "main",
+        async logout() {
+          try {
+            await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+          } catch {}
+          location.href = "/";
+        },
         async ai() {
           const A = CFG.agents || [];
           if (!CFG.chat || !A.length)
@@ -2910,7 +3007,7 @@
           if (!CH[a]) {
             CH[a] = [];
             fetch("/api/chat/history?agent=" + encodeURIComponent(a) + "&session=" + encodeURIComponent(V.sess(a)), {
-              headers: { authorization: "Bearer " + KEY },
+              credentials: "same-origin",
             })
               .then((r) => r.json())
               .then((h) => {
@@ -2925,7 +3022,7 @@
           window._MSG = H.map((x) => x.content);
           M(
             "Assistant IA",
-            `${A.length > 1 ? `<select onchange="CUR=this.value;V.ai()">${A.map((x) => `<option value="${e(x.id)}"${x.id == a ? " selected" : ""}>${e(x.name)}</option>`).join("")}</select>` : `<span class="pill ok"><span class="dot in"></span>${e(A[0].name)}</span>`}<button onclick="CH['${e(a)}']=[];localStorage['sess_${e(a)}']='s'+Date.now();V.ai()">${ic("plus")} Nouvelle conversation</button>`,
+            `${A.length > 1 ? `<select onchange="CUR=this.value;V.ai()">${A.map((x) => `<option value="${e(x.id)}"${x.id == a ? " selected" : ""}>${e(x.name)}</option>`).join("")}</select>` : `<span class="mut" style="font-size:13px">${e(A[0].name)}</span>`}<button class="s" title="Nouvelle conversation" onclick="CH['${e(a)}']=[];localStorage['sess_${e(a)}']='s'+Date.now();V.ai()">${ic("plus")} Nouvelle conversation</button>`,
             `<div class="chat2"><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div>`,
           );
           const m = $("#msgs2");
@@ -2944,7 +3041,7 @@
           q.focus();
         },
         empty: () =>
-          `<div class="welcome"><div class="av2" style="width:52px;height:52px;margin:0 auto 16px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,var(--ac),var(--ac3));color:#fff">${ic("spark")}</div><h3>Comment puis-je vous aider ?</h3><div class="wsub">L'assistant connaît vos conversations passées et travaille avec vos workflows n8n.</div><div class="chips" style="justify-content:center">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="V.hint(this)">${t}</button>`).join("")}</div></div>`,
+          `<div class="welcome"><div class="wmark">${ic("spark")}</div><h3>Comment puis-je vous aider ?</h3><div class="wsub">Posez votre question — l'assistant connaît vos conversations passées et vos workflows n8n.</div><div class="chips" style="justify-content:center">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="V.hint(this)">${t}</button>`).join("")}</div></div>`,
         md: (s) => {
           let s2 = String(s ?? "");
           const C = [];
@@ -2966,7 +3063,7 @@
         bub: (m, i) =>
           m.role == "user"
             ? `<div class="am user"><div class="ab">${e(m.content)}</div></div>`
-            : `<div class="am assistant"><div class="av2">${ic("spark")}</div><div class="abody"><div class="awho">${e(V.nm(CUR))}<button class="acopy" onclick="V.cp(${i})">${ic("copy")} Copier</button></div><div class="atx">${V.md(m.content)}</div></div></div>`,
+            : `<div class="am assistant"><div class="awho"><span>${e(V.nm(CUR))}</span><button class="acopy" onclick="V.cp(${i})">${ic("copy")} Copier</button></div><div class="atx">${V.md(m.content)}</div></div>`,
         cp(i) {
           try {
             navigator.clipboard.writeText(window._MSG[i] || "");
@@ -2985,8 +3082,15 @@
           const w = $("#aw");
           w.insertAdjacentHTML(
             "beforeend",
-            `<div class="am user"><div class="ab">${e(t)}</div></div><div class="am assistant" id="live"><div class="av2">${ic("spark")}</div><div class="abody"><div class="awho">${e(V.nm(a))}</div><div class="atx"><span class="dots"><b></b><b></b><b></b></span></div></div></div>`,
+            `<div class="am user"><div class="ab">${e(t)}</div></div><div class="am assistant" id="live"><div class="awho"><span>${e(V.nm(a))}</span></div><div class="atx"><span class="dots"><b></b><b></b><b></b></span><span class="mut" id="liveT">0 s</span></div></div>`,
           );
+          // Temps écoulé pendant la génération (le webhook n8n répond à la fin de sa logique)
+          let _ls = 0;
+          const _lt = setInterval(() => {
+            const el = document.getElementById("liveT");
+            if (!el) return clearInterval(_lt);
+            el.textContent = ++_ls + " s";
+          }, 1000);
           $("#msgs2").scrollTop = $("#msgs2").scrollHeight;
           $("#q").value = "";
           $("#q").style.height = "auto";
@@ -2994,7 +3098,8 @@
           try {
             const r = await fetch("/api/chat", {
               method: "POST",
-              headers: { authorization: "Bearer " + KEY, "content-type": "application/json" },
+              headers: { "content-type": "application/json" },
+              credentials: "same-origin",
               body: JSON.stringify({ agent: a, session: V.sess(a), messages: h.slice(0, -1).concat([{ role: "user", content: t }]) }),
             });
             const ct = r.headers.get("content-type") || "";
@@ -3034,6 +3139,7 @@
             if (live) live.innerHTML = `<span class="late">Erreur : ${e(err.message)}</span>`;
             full = "";
           }
+          clearInterval(_lt);
           h.push({ role: "assistant", content: full });
           BUSY = 0;
           if (location.hash.startsWith("#ai") && CUR == a) {
@@ -3097,13 +3203,14 @@
             "Paramètres",
             "",
             `${brandCards()}
+  <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> reste utilisée par n8n et LibreChat (Bearer / ?key=).</p></div>
   <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l’API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l’URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
   <div class="card"><h3>Pousser des alertes depuis un workflow n8n</h3><div class="sub">Nœud HTTP Request — les alertes arrivent dans la cloche 🔔 et l’onglet Alertes, liées au client si email/téléphone correspond</div><p><code>POST ${u}/api/hooks/alert</code></p><p><code>{"title":"Paiement en retard","message":"Facture FAC-001","severity":"critical","type":"payment","contact_email":"client@mail.com"}</code></p><p class="mut">En-tête <code>Authorization: Bearer VOTRE_CLE</code> (ou <code>?key=VOTRE_CLE</code>). Sévérité : <code>info</code>, <code>warning</code>, <code>critical</code>. Envoyez un tableau <code>[{…},{…}]</code> pour plusieurs alertes.</p></div>
   <div class="card"><h3>Créer un contact (lead) depuis n8n</h3><div class="sub">Nœud HTTP Request avec l’en-tête <code>Authorization: Bearer VOTRE_CLE</code></div><p><code>POST ${u}/api/leads</code></p><p><code>{"name":"…","phone":"…","email":"…","source":"Nom de campagne"}</code></p><p class="mut">Un contact existant (même email/téléphone) est mis à jour, et une alerte « nouveau lead » est créée.</p></div>
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${u}/openapi.json</code></p></div>
   <div class="card"><h3>Sauvegarde</h3><p><code>GET ${u}/api/export</code> (cron n8n vers Drive ou Sheets)</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours).</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p></div>`,
           );
           brandUI();
         },
@@ -3201,19 +3308,21 @@
           const keys = fields.slice(0, 6).map((f) => f.path);
           const tbl =
             keys.length && (o.rows || []).length
-              ? `<div class="tw" style="border:1px solid var(--line);border-radius:8px;max-height:240px"><table><thead><tr>${keys
+              ? `<div class="tw" style="border:1px solid var(--line2);border-radius:10px;max-height:240px"><table><thead><tr>${keys
                   .map((k) => `<th>${e(k.split(".").pop())}</th>`)
                   .join("")}</tr></thead><tbody>${o.rows
                   .map((r2) => `<tr>${keys.map((k) => `<td class="wrap" style="max-width:170px">${e(r2[k] ?? "")}</td>`).join("")}</tr>`)
                   .join(
                     "",
-                  )}</tbody></table></div><div class="sub" style="margin-top:6px">Nœud final <b>${e(o.node || "—")}</b> · ${o.count || 0} élément(s) produits · dernière exécution ${fd(o.startedAt)} ${sbd(o.status)}</div>`
+                  )}</tbody></table></div><div class="sub" style="margin-top:8px">Nœud final <b>${e(o.node || "—")}</b> · ${o.count || 0} élément(s) produits · dernière exécution ${fd(o.startedAt)} ${sbd(o.status)}</div>`
               : `<div class="empty">Aucune donnée d'exécution enregistrée. Lancez le workflow une fois avec « Save execution data » activé dans n8n, puis rouvrez cette fenêtre. Les statistiques d'exécution seront suivies quand même.</div>`;
-          $("#wz").innerHTML = `<button style="margin-bottom:12px" onclick="WZ.list()">${ic("back")} Changer de workflow</button>
-  <div style="font-size:16px;font-weight:600;margin-bottom:10px">${e(this.wf.name || "")}</div>
-  <div class="kpis" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:14px">${kpi("play", nb(s.total), "Exécutions")}${kpi("check", s.total ? pct(s.success, s.total) + " %" : "—", "Réussite", "ok")}${kpi("alert", nb(s.errors), "Erreurs", s.errors ? "er" : "wa")}${kpi("clock", dur(s.avgMs), "Durée moy.", "in")}</div>
-  <div class="card" style="box-shadow:none"><h3>Résultat du workflow (output)</h3>${tbl}</div>
-  ${fields.length ? `<label style="margin-top:14px;display:block">Champs à suivre (facultatif)</label><div class="chips" style="margin-top:6px">${fields.map((f) => `<button data-p="${e(f.path)}" title="${e(f.sample || "")}" class="${this.cols[f.path] ? "on" : ""}" onclick="WZ.tog(this)">${e(f.path.split(".").pop())}</button>`).join("")}</div>` : ""}
+          $("#wz").innerHTML = `<button class="s" style="margin-bottom:14px" onclick="WZ.list()">${ic("back")} Changer de workflow</button>
+  <div style="display:flex;align-items:center;gap:12px;margin-bottom:16px"><div style="width:40px;height:40px;border-radius:11px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;flex-shrink:0">${ic("bolt")}</div><div style="min-width:0"><div style="font-size:15px;font-weight:600;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(this.wf.name || "")}</div><div style="font-size:12px;color:var(--mu)">${this.wf.active ? "Workflow actif" : "Workflow inactif"}</div></div></div>
+  <div class="secl">Exécutions</div>
+  <div class="kpis" style="grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px">${kpi("play", nb(s.total), "Exécutions")}${kpi("check", s.total ? pct(s.success, s.total) + " %" : "—", "Réussite", "ok")}${kpi("alert", nb(s.errors), "Erreurs", s.errors ? "er" : "wa")}${kpi("clock", dur(s.avgMs), "Durée moy.", "in")}</div>
+  <div class="secl">Résultat du workflow (output)</div>
+  <div class="card" style="box-shadow:none">${tbl}</div>
+  ${fields.length ? `<label style="margin-top:16px;display:block">Champs à suivre (facultatif)</label><div class="chips" style="margin-top:6px">${fields.map((f) => `<button data-p="${e(f.path)}" title="${e(f.sample || "")}" class="${this.cols[f.path] ? "on" : ""}" onclick="WZ.tog(this)">${e(f.path.split(".").pop())}</button>`).join("")}</div>` : ""}
   <label style="margin-top:14px;display:block">Nom du suivi</label>
   <input id="wzn" value="${e(this.pre.name || this.wf.name || "")}" style="width:100%">
   <div class="fa" style="border:0;padding:14px 0 0"><button class="p" onclick="WZ.save()">${this.editId ? "Enregistrer les modifications" : "Créer le suivi"}</button></div>`;
@@ -3264,6 +3373,7 @@
       }
       addEventListener("hashchange", route);
       $("#setl").innerHTML = ic("set") + "<span>Paramètres</span>";
+      $("#lgi").innerHTML = ic("out");
       th();
       Promise.all([api("config"), loadTabs()]).then(([c]) => {
         CFG = c;
