@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.4.0",
-  "description": "CRM v4.4 : bugs Tâches/Contrats/Paiements corrigés (t.filter / l.map is not a function — compatible PostgreSQL), sélection multiple des contacts (tout cocher, 1 ou 10) et déplacement groupé vers un dossier, dossiers bien rangés avec compteurs, colonnes masquables pour gagner de la place, barre de sélection à la place de « Formulaire connecté »",
+  "version": "4.5.0",
+  "description": "CRM v4.5 : Contacts façon Google Sheets — la liste des dossiers s'affiche d'abord, chaque dossier ouvre un tableau avec tout cocher / quelques-uns, Déplacer, Supprimer la sélection, Tout supprimer, Export CSV, et de vraies colonnes personnalisées ajoutables / renommables / supprimables (par dossier) avec saisie en ligne",
   "private": true,
   "type": "module",
   "main": "server.mjs",

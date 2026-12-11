@@ -2558,6 +2558,145 @@
         padding: 4px 8px;
         outline: none;
       }
+      /* v4.5 : vue dossiers façon Google Drive/Sheets + colonnes personnalisées */
+      .fgrid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(215px, 1fr));
+        gap: 14px;
+      }
+      .fcard {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        background: var(--sf);
+        border: 1px solid var(--line);
+        border-radius: var(--r2);
+        padding: 16px 16px 13px;
+        cursor: pointer;
+        box-shadow: var(--shd);
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+        min-height: 108px;
+      }
+      .fcard:hover {
+        border-color: var(--ac);
+        box-shadow: var(--sh2);
+        transform: translateY(-1px);
+      }
+      .fcard b {
+        font-size: 14.5px;
+        margin-top: 7px;
+        word-break: break-word;
+        padding-right: 44px;
+      }
+      .fcard small {
+        color: var(--mu);
+        font-size: 12px;
+      }
+      .fcard .fic {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--sf2);
+        border: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--wa);
+      }
+      .fcard .fic .ic {
+        width: 17px;
+        height: 17px;
+      }
+      .fcard .fic.new {
+        border-style: dashed;
+        color: var(--ac);
+        background: transparent;
+      }
+      .fcard.new {
+        border-style: dashed;
+        background: transparent;
+      }
+      .fcard.new:hover {
+        background: var(--ac2);
+      }
+      .fcard .fcgo {
+        margin-top: auto;
+        padding-top: 9px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--ac);
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+      .fcard .fcgo .ic {
+        width: 13px;
+        height: 13px;
+      }
+      .fcard:hover .fcgo {
+        opacity: 1;
+      }
+      .fcard .fcops {
+        position: absolute;
+        top: 10px;
+        right: 10px;
+        display: inline-flex;
+        gap: 2px;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+      }
+      .fcard:hover .fcops {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        .fcard .fcops,
+        .fcard .fcgo {
+          opacity: 0.6;
+        }
+      }
+      /* En-tête d'une colonne personnalisée : boutons renommer / supprimer au survol */
+      th.custh .chop {
+        display: inline-flex;
+        gap: 1px;
+        margin-left: 4px;
+        opacity: 0;
+        transition: opacity 0.15s ease;
+        vertical-align: middle;
+      }
+      th.custh:hover .chop {
+        opacity: 1;
+      }
+      @media (hover: none) {
+        th.custh .chop {
+          opacity: 0.55;
+        }
+      }
+      .selbar .sdel {
+        color: var(--er);
+        border-color: rgba(220, 38, 38, 0.35);
+        background: transparent;
+      }
+      .selbar .sdel:hover {
+        background: var(--erb);
+      }
+      .selbar .sdel:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      /* v4.5 : aucun élément de la barre ne rétrécit — les boutons passent à la ligne au besoin */
+      .selbar > * {
+        flex-shrink: 0;
+      }
+      .selbar .cnt {
+        flex: 1 1 220px;
+        min-width: 200px;
+      }
+      .selbar button {
+        white-space: nowrap;
+      }
     </style>
   </head>
   <body>
@@ -2626,6 +2765,7 @@
         zap: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>',
         bot: '<rect x="4" y="9" width="16" height="11" rx="3"/><path d="M12 9V4M9 4h6"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M9.5 17.5h5"/>',
         folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 10h20"/>',
+        next: '<path d="m9 18 6-6-6-6"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -3033,15 +3173,40 @@
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
         },
-        // ===== Contacts : dossiers bien rangés, sélection multiple, colonnes masquables =====
-        async contacts(q = "") {
+        // ===== Contacts façon Google Sheets : d'abord la liste des dossiers, puis le tableau du dossier =====
+        async contacts(view = "", fid = "") {
+          // #contacts → vue dossiers ; #contacts/all, #contacts/none, #contacts/f/<id> → vue tableau
+          const key = view + "/" + (fid || "");
+          if (window._CKEY !== key) {
+            window._CQ = "";
+            window._CKEY = key;
+          }
+          const q = window._CQ || "";
           // Liste complète : les compteurs de dossiers et le filtre sont calculés côté navigateur
           // (classement instantané, « Sans dossier » compté précisément)
           const [c, fd] = await Promise.all([apiList("contacts?q=" + encodeURIComponent(q || "")), apiList("folders")]);
           window._CROWS = c;
           window._CFOLDERS = fd;
-          window._CQ = q || "";
+          window._CVIEW = !view ? "folders" : "table";
+          window._CF = view === "f" ? String(fid || "") : view; // "" (tous), "none", ou l'id du dossier
+          window._CCOLS = view === "f" && fid ? await apiList("contacts/columns?folder_id=" + encodeURIComponent(fid)) : [];
+          window._CSEL = new Set();
           this.cView();
+        },
+        async cSearch(q) {
+          // Recherche : recharge les lignes puis re-rend la vue courante (sans changer d'adresse)
+          window._CQ = q || "";
+          window._CROWS = await apiList("contacts?q=" + encodeURIComponent(window._CQ));
+          this.cView();
+        },
+        // Valeurs des colonnes personnalisées d'un contact (JSON stocké en base)
+        cdOf(x) {
+          try {
+            const o = JSON.parse(x && x.custom_data ? x.custom_data : "{}");
+            return o && typeof o === "object" && !Array.isArray(o) ? o : {};
+          } catch {
+            return {};
+          }
         },
         cCols() {
           // Colonnes du tableau : chaque colonne peut être masquée pour gagner de la place,
@@ -3063,50 +3228,69 @@
           if (!Array.isArray(on)) return [["name", "Nom"], ...ALL]; // première visite : toutes les colonnes
           return [["name", "Nom"], ...ALL.filter(([k]) => on.includes(k))];
         },
+        // Vue dossiers : la première chose affichée quand on clique sur Contacts (façon Google Drive / Sheets)
+        cFolders() {
+          const all = window._CROWS || [];
+          const fd = (window._CFOLDERS || []).slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "fr", { numeric: true }));
+          let nNone = 0;
+          for (const x of all) if (!x.folder_id) nNone++;
+          const pl = (n) => " contact" + (n > 1 ? "s" : "");
+          const cards =
+            `<div class="fcard special" onclick="V.cf('all')" title="Ouvrir le tableau de tous les contacts"><div class="fic" style="background:var(--ac2);color:var(--ac)">${ic("users")}</div><b>Tous les contacts</b><small>${all.length}${pl(all.length)}</small><span class="fcgo">Ouvrir ${ic("next")}</span></div>` +
+            `<div class="fcard special" onclick="V.cf('none')" title="Contacts rangés dans aucun dossier"><div class="fic" style="background:var(--ac2);color:var(--ac)">${ic("list")}</div><b>Sans dossier</b><small>${nNone}${pl(nNone)}</small><span class="fcgo">Ouvrir ${ic("next")}</span></div>` +
+            fd
+              .map((f) => {
+                const n = f.n !== undefined && f.n !== null ? f.n : all.filter((x) => String(x.folder_id) === String(f.id)).length;
+                return `<div class="fcard" onclick="V.cf(${f.id})" title="Ouvrir le dossier « ${e(f.name)} »"><div class="fic">${ic("folder")}</div><b>${e(f.name)}</b><small>${n}${pl(n)}</small><span class="fcops"><button class="mb" title="Renommer le dossier" onclick="event.stopPropagation();V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="event.stopPropagation();V.delFolder(${f.id})">${ic("trash")}</button></span><span class="fcgo">Ouvrir ${ic("next")}</span></div>`;
+              })
+              .join("") +
+            `<div class="fcard new" onclick="V.newFolder()" title="Créer un nouveau dossier"><div class="fic new">${ic("plus")}</div><b>Nouveau dossier</b><small>Rangez vos contacts par groupe</small></div>`;
+          const hint = fd.length
+            ? ""
+            : `<div class="card" style="margin-bottom:14px"><b>Vos dossiers de contacts</b><p class="mut" style="margin:6px 0 0">Créez un premier dossier (ex. « Prospects », « Formations Informatique »…), ouvrez-le, puis cochez un, plusieurs ou tous les contacts pour les déplacer ou les supprimer — comme sur Google Sheets.</p></div>`;
+          M(
+            "Contacts",
+            `<button class="p" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>`,
+            `${hint}<div class="fgrid">${cards}</div><small class="mut" style="display:block;margin-top:14px">Ouvrez un dossier pour retrouver le tableau façon Google Sheets : tout cocher, supprimer, tout supprimer, déplacer vers un autre dossier, ajouter ou supprimer des colonnes. Survolez un dossier pour le renommer ou le supprimer.</small>`,
+          );
+        },
         cView() {
+          if (window._CVIEW === "folders") return this.cFolders();
           const q = window._CQ || "";
           const S = (window._CS = window._CS || { k: "id", d: -1 });
           const fd = window._CFOLDERS || [];
+          const cc = window._CCOLS || [];
           const sel = (window._CSEL = window._CSEL || new Set());
           const fid = String(window._CF || "");
+          // Tri : colonnes standard + colonnes personnalisées (« c<id> » → valeur du contact)
+          const cval = (x, k) => (k[0] === "c" && /^\d+$/.test(k.slice(1)) ? (this.cdOf(x)[k.slice(1)] ?? "") : x[k]);
           const all = (window._CROWS || []).slice().sort((a, b) => {
-            const va = a[S.k], vb = b[S.k];
-            if (S.k === "envois" || S.k === "id") return ((va || 0) - (vb || 0)) * S.d;
-            return String(va ?? "").localeCompare(String(vb ?? ""), "fr", { numeric: true }) * S.d;
+            if (S.k === "envois" || S.k === "id") return ((a[S.k] || 0) - (b[S.k] || 0)) * S.d;
+            return String(cval(a, S.k) ?? "").localeCompare(String(cval(b, S.k) ?? ""), "fr", { numeric: true }) * S.d;
           });
-          // Chaque dossier = son groupe de contacts : compteurs réels calculés sur la liste complète
-          const cnt = {};
-          let nNone = 0;
-          for (const x of all) {
-            if (x.folder_id) cnt[x.folder_id] = (cnt[x.folder_id] || 0) + 1;
-            else nNone++;
-          }
           const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
           const allOn = rows.length > 0 && rows.every((x) => sel.has(x.id));
           const dsh = (v) => (v === "" || v === undefined || v === null ? '<span class="mut">—</span>' : e(v));
-          const rail =
-            '<div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="chips" style="align-items:center">' +
-            `<button class="${!fid ? "on" : ""}" onclick="V.cf('')">${ic("users")} Tous les contacts<small style="margin-left:7px;opacity:.6">${all.length}</small></button>` +
-            fd
-              .map(
-                (f) =>
-                  `<span class="fp"><button class="${fid === String(f.id) ? "on" : ""}" onclick="V.cf(${f.id})">${ic("folder")} ${e(f.name)}<small style="margin-left:7px;opacity:.6">${cnt[f.id] || 0}</small></button><span class="fop"><button class="mb" title="Renommer le dossier" onclick="V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="V.delFolder(${f.id})">${ic("trash")}</button></span></span>`,
-              )
-              .join("") +
-            `<button class="${fid === "none" ? "on" : ""}" onclick="V.cf('none')">${ic("list")} Sans dossier<small style="margin-left:7px;opacity:.6">${nNone}</small></button>` +
-            `<button class="addf" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>` +
-            `</div><small class="mut" style="display:block;margin-top:9px">Chaque dossier regroupe ses contacts. Cochez un ou plusieurs contacts (ou « Tout cocher ») puis « Déplacer » pour les ranger. Cliquez sur une cellule pour la modifier, sur un titre de colonne pour trier, sur « Colonnes » pour masquer celles dont vous n'avez pas besoin.</small></div>`;
-          // Barre de sélection groupée — remplace l'ancienne carte « Formulaire connecté » :
-          // cocher 1, 10 ou tous les contacts, choisir le dossier, déplacer en un clic
+          const fol = fid && fid !== "none" ? fd.find((f) => String(f.id) === fid) : null;
+          // Barre d'actions groupées : tout cocher, déplacer, supprimer la sélection, tout supprimer
           const selbar =
-            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><span class="mut cnt" style="flex:1;text-align:right">Les inscriptions du formulaire continuent d'arriver automatiquement — l'adresse est dans Paramètres.</span></div>`;
+            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><button class="s sdel" ${sel.size ? "" : "disabled"} onclick="V.cDelSel()" title="Supprimer les contacts cochés — une confirmation est demandée">${ic("trash")} Supprimer${sel.size ? " (" + sel.size + ")" : ""}</button>${rows.length ? `<button class="s sdel" onclick="V.cDelAll()" title="Supprimer tous les contacts affichés — une confirmation est demandée">${ic("trash")} Tout supprimer (${rows.length})</button>` : ""}<span class="mut cnt" style="flex:1;text-align:right">Cliquez sur une cellule pour la modifier, sur un titre de colonne pour trier.</span></div>`;
           const vis = this.cCols();
           const th = (k, l) => `<th class="sor" onclick="V.cSort('${k}')">${l}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</th>`;
+          // Colonne personnalisée : renommer / supprimer au survol de l'en-tête (façon Google Sheets)
+          const custTh = (c) => {
+            const k = "c" + c.id;
+            return `<th class="sor custh" onclick="V.cSort('${k}')"><span>${e(c.name)}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</span><span class="chop"><button class="mb" title="Renommer la colonne" onclick="V.cRenCol(event,${c.id})">${ic("edit")}</button><button class="mb d" title="Supprimer la colonne" onclick="V.cDelCol(event,${c.id})">${ic("x")}</button></span></th>`;
+          };
+          const custCell = (x, c) => {
+            const v = String(this.cdOf(x)[String(c.id)] ?? "");
+            return `<td class="ced" data-v="${e(v)}" onclick="V.cCEdit(event,${x.id},${c.id})" title="Cliquer pour modifier">${v === "" ? '<span class="mut">—</span>' : e(v)}</td>`;
+          };
           const ced = (x, f, t) => `<td class="ced" data-v="${e(x[f] ?? "")}" onclick="V.cEdit(event,${x.id},'${f}','${t}')" title="Cliquer pour modifier">${dsh(x[f])}</td>`;
           const cell = (x, k) => {
             if (k === "name") {
-              const fol = fd.find((f) => String(f.id) === String(x.folder_id));
-              return `<td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>`;
+              const fol2 = fd.find((f) => String(f.id) === String(x.folder_id));
+              return `<td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol2 ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol2.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>`;
             }
             if (k === "statut")
               return `<td><select class="cst" onchange="V.cSt(${x.id},this.value)" title="Statut">${CST.map((st) => `<option value="${st}"${st == (x.statut || "Nouveau") ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
@@ -3118,11 +3302,11 @@
               return `<td class="ced" data-v="${e(x.vous_etes ?? "")}" onclick="V.cEdit(event,${x.id},'vous_etes','dl')" title="Cliquer pour modifier">${dsh(x.vous_etes)}</td>`;
             return ced(x, k, k === "email" ? "email" : k === "whatsapp" ? "tel" : "text");
           };
-          const head = `<tr><th class="chk"><input type="checkbox" title="Tout cocher / tout décocher" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)"></th>${vis.map(([k, l]) => th(k, l)).join("")}<th></th></tr>`;
+          const head = `<tr><th class="chk"><input type="checkbox" title="Tout cocher / tout décocher" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)"></th>${vis.map(([k, l]) => th(k, l)).join("")}${cc.map(custTh).join("")}<th></th></tr>`;
           const body = rows
             .map(
               (x) =>
-                `<tr><td class="chk"><input type="checkbox" ${sel.has(x.id) ? "checked" : ""} onchange="V.cSel(${x.id},this.checked)"></td>${vis.map(([k]) => cell(x, k)).join("")}<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`,
+                `<tr><td class="chk"><input type="checkbox" ${sel.has(x.id) ? "checked" : ""} onchange="V.cSel(${x.id},this.checked)"></td>${vis.map(([k]) => cell(x, k)).join("")}${cc.map((c) => custCell(x, c)).join("")}<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`,
             )
             .join("");
           const colpop =
@@ -3133,16 +3317,20 @@
                   `<label><input type="checkbox" ${k === "name" ? "checked disabled" : vis.some(([vk]) => vk === k) ? "checked" : ""} onchange="${k === "name" ? "" : `V.colTog('${k}',this.checked)`}"> ${l}${k === "name" ? ' <small class="mut">(toujours affichée)</small>' : ""}</label>`,
               )
               .join("") +
-            `<div class="fx">Décochez une colonne pour la retirer du tableau et gagner de la place — le réglage est mémorisé.</div></div></span>`;
+            `<div class="fx">Décochez une colonne pour la retirer du tableau et gagner de la place — le réglage est mémorisé. Pour ajouter vos propres colonnes, utilisez « + Colonne » (chaque dossier a les siennes) ; pour en supprimer, survolez son titre.</div></div></span>`;
+          const addCol = fid && fid !== "none" ? `<button class="s" onclick="V.cAddCol()" title="Ajouter une colonne personnalisée à ce dossier (façon Google Sheets)">${ic("plus")} Colonne</button>` : "";
+          const titre = fid === "none" ? "Sans dossier" : fol ? fol.name : "Tous les contacts";
           M(
-            "Contacts",
-            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div>${colpop}<button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `${rail}${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier — tout est déjà classé." : fid ? "Ce dossier est vide — allez dans « Tous les contacts », cochez des contacts puis déplacez-les ici." : "Aucun contact. Ajoutez-en un avec le bouton Nouveau, ou connectez votre formulaire (adresse dans Paramètres)."}</td></tr>`}</tbody></table></div></div>`,
+            "Contacts · " + e(titre) + ` <small class="mut" style="font-weight:400">(${rows.length})</small>`,
+            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${addCol}${colpop}<button class="s" onclick="V.cExport()" title="Exporter les contacts affichés en CSV (Excel, Google Sheets)">${ic("dl")} CSV</button><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier — tout est déjà classé." : fid ? "Ce dossier est vide — ajoutez un contact avec « Nouveau », ou allez dans « Tous les contacts », cochez des contacts puis déplacez-les ici." : "Aucun contact. Ajoutez-en un avec le bouton Nouveau, ou connectez votre formulaire (adresse dans Paramètres)."}</td></tr>`}</tbody></table></div></div>`,
           );
         },
-        cf(f) {
-          window._CF = f || "";
-          route();
+        cf(v) {
+          // Navigation : #contacts (liste des dossiers), #contacts/all, #contacts/none, #contacts/f/<id>
+          if (v === "all" || v === "none") location.hash = "#contacts/" + v;
+          else if (v === "" || v === undefined || v === null) location.hash = "#contacts";
+          else location.hash = "#contacts/f/" + v;
         },
         cSort(k) {
           const S = (window._CS = window._CS || { k: "id", d: -1 });
@@ -3186,6 +3374,11 @@
             b.disabled = !n;
             b.innerHTML = ic("folder") + " Déplacer" + (n ? " (" + n + ")" : "");
           }
+          const d = document.querySelector(".selbar button.sdel");
+          if (d) {
+            d.disabled = !n;
+            d.innerHTML = ic("trash") + " Supprimer" + (n ? " (" + n + ")" : "");
+          }
           const fid = String(window._CF || "");
           const all = window._CROWS || [];
           const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
@@ -3206,6 +3399,147 @@
           toast(r.moved + " contact(s) déplacé(s)");
           window._CSEL = new Set();
           route();
+        },
+        // Lignes affichées dans la vue courante (tous / sans dossier / un dossier)
+        cRows() {
+          const fid = String(window._CF || "");
+          const all = window._CROWS || [];
+          return fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+        },
+        // Suppression de la sélection (les contacts cochés) — une confirmation est toujours demandée
+        async cDelSel() {
+          const ids = [...(window._CSEL || new Set())];
+          if (!ids.length) return toast("Cochez d'abord des contacts dans le tableau");
+          if (!confirm(`Supprimer ${ids.length} contact${ids.length > 1 ? "s" : ""} ?\nCette action est définitive.`)) return;
+          const r = await api("contacts/delete", "POST", { ids });
+          if (r && r.error) return toast("Échec : " + r.error);
+          toast((r.deleted || ids.length) + " contact(s) supprimé(s)");
+          window._CSEL = new Set();
+          route();
+          loadTabs();
+        },
+        // Tout supprimer : tous les contacts affichés dans la vue courante (confirmation obligatoire)
+        async cDelAll() {
+          const rows = this.cRows();
+          if (!rows.length) return toast("Aucun contact à supprimer ici");
+          const fid = String(window._CF || "");
+          const fol = (window._CFOLDERS || []).find((f) => String(f.id) === fid);
+          const cible = fid === "none" ? "les contacts sans dossier" : fol ? `le dossier « ${fol.name} »` : "TOUS les contacts du CRM";
+          if (!confirm(`Supprimer TOUS les contacts affichés (${rows.length}) — ${cible} ?\nCette action est définitive.`)) return;
+          const r = await api("contacts/delete", "POST", { ids: rows.map((x) => x.id) });
+          if (r && r.error) return toast("Échec : " + r.error);
+          toast((r.deleted || rows.length) + " contact(s) supprimé(s)");
+          window._CSEL = new Set();
+          route();
+          loadTabs();
+        },
+        // Export CSV des contacts affichés (colonnes visibles + colonnes personnalisées) — s'ouvre dans Excel / Google Sheets
+        cExport() {
+          const rows = this.cRows();
+          if (!rows.length) return toast("Aucun contact à exporter ici");
+          const vis = this.cCols();
+          const cc = window._CCOLS || [];
+          const esc = (s) => '"' + String(s ?? "").replace(/"/g, '""') + '"';
+          const lines = [vis.map(([k, l]) => esc(l)).concat(cc.map((c) => esc(c.name))).join(";")].concat(
+            rows.map((x) =>
+              vis
+                .map(([k]) => {
+                  if (k === "date_inscription") return esc(String(x.date_inscription || "").slice(0, 10));
+                  if (k[0] === "c" && /^\d+$/.test(k.slice(1))) return esc(this.cdOf(x)[k.slice(1)] ?? "");
+                  return esc(x[k]);
+                })
+                .concat(cc.map((c) => esc(this.cdOf(x)[String(c.id)] ?? "")))
+                .join(";"),
+            ),
+          );
+          const a2 = document.createElement("a");
+          a2.href = URL.createObjectURL(new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" }));
+          a2.download = "contacts.csv";
+          a2.click();
+          URL.revokeObjectURL(a2.href);
+          toast(rows.length + " contact(s) exporté(s) en CSV");
+        },
+        // Colonnes personnalisées (façon Google Sheets) : chaque dossier a les siennes
+        cAddCol() {
+          const fid = String(window._CF || "");
+          if (!fid || fid === "none") return toast("Ouvrez d'abord un dossier — chaque dossier a ses propres colonnes");
+          form("Nouvelle colonne", [["name", "Nom de la colonne (ex. Avancement, Source, Référence…)"]], async (b2) => {
+            if (!String(b2.name || "").trim()) return;
+            const r = await api("contacts/columns", "POST", { folder_id: +fid, name: b2.name.trim() });
+            if (r && r.error) return toast("Échec : " + r.error);
+            toast("Colonne ajoutée");
+          });
+        },
+        async cRenCol(ev, id) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const c = (window._CCOLS || []).find((x) => String(x.id) === String(id));
+          if (!c) return;
+          form(
+            "Renommer la colonne",
+            [["name", "Nouveau nom"]],
+            async (b2) => {
+              if (!String(b2.name || "").trim()) return;
+              const r = await api("contacts/columns/" + id, "PUT", { name: b2.name.trim() });
+              if (r && r.error) return toast("Échec : " + r.error);
+              toast("Colonne renommée");
+            },
+            { name: c.name },
+          );
+        },
+        async cDelCol(ev, id) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const c = (window._CCOLS || []).find((x) => String(x.id) === String(id));
+          if (!c || !confirm(`Supprimer la colonne « ${c.name} » ?\nLes valeurs saisies dans cette colonne disparaissent du tableau (les contacts sont conservés).`)) return;
+          const r = await api("contacts/columns/" + id, "DELETE");
+          if (r && r.error) return toast("Échec : " + r.error);
+          toast("Colonne supprimée");
+          route();
+        },
+        // Édition en ligne d'une cellule de colonne personnalisée (façon Google Sheets)
+        async cCEdit(ev, id, colId) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const td = ev.currentTarget;
+          if (!td || td.querySelector("input,select")) return;
+          const x = (window._CROWS || []).find((c) => c.id === id);
+          const orig = td.innerHTML;
+          const v = td.dataset.v ?? "";
+          td.innerHTML = `<input type="text" value="${e(v)}">`;
+          const inp = td.querySelector("input");
+          if (inp) {
+            inp.focus();
+            inp.select();
+          }
+          let fin = false;
+          const save = async () => {
+            if (fin) return;
+            fin = true;
+            const nv = inp ? inp.value : "";
+            td.innerHTML = orig;
+            if (String(nv) === String(v)) return;
+            try {
+              await api("contacts/" + id, "PUT", { custom_data: JSON.stringify({ ...this.cdOf(x), [String(colId)]: nv }) });
+              toast("Modifié");
+              route();
+            } catch {
+              toast("Échec de la modification");
+            }
+          };
+          if (inp) {
+            inp.onblur = save;
+            inp.onkeydown = (e2) => {
+              if (e2.key === "Enter") {
+                e2.preventDefault();
+                inp.blur();
+              }
+              if (e2.key === "Escape") {
+                fin = true;
+                td.innerHTML = orig;
+              }
+            };
+          }
         },
         colPop(ev) {
           ev.stopPropagation();
@@ -3292,9 +3626,9 @@
           const f = (window._CFOLDERS || []).find((x) => String(x.id) === String(id));
           if (!f || !confirm(`Supprimer le dossier « ${f.name} » ?\nLes contacts sont conservés (ils passent sans dossier).`)) return;
           await api("folders/" + id, "DELETE");
-          if (String(window._CF || "") === String(id)) window._CF = "";
-          toast("Dossier supprimé");
-          route();
+          toast("Dossier supprimé — les contacts sont conservés");
+          if (String(window._CF || "") === String(id)) location.hash = "#contacts";
+          else route();
         },
         // Corbeille à côté de chaque suivi dans le menu latéral
         async trDel(ev, id) {
@@ -3364,11 +3698,12 @@
         },
         async newC() {
           const fd = await api("folders").catch(() => []);
+          const inF = location.hash.match(/^#contacts\/f\/(\d+)$/);
           form(
             "Nouveau contact",
             CF(fd),
             (b) => api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null }),
-            location.hash.startsWith("#contacts") && window._CF ? { folder_id: window._CF } : {},
+            inF ? { folder_id: +inF[1] } : {},
           );
         },
         initC: (c) => {
@@ -3384,6 +3719,7 @@
           const H = await api("contacts/" + id + "/history");
           if (H.error) return M("Erreur", "", alertBox("Erreur", e(H.error), "er"));
           const c = H.contact;
+          const ccols = c.folder_id ? await apiList("contacts/columns?folder_id=" + c.folder_id) : [];
           window.CHT = H;
           const ses = await api("chat/sessions");
           const em = String(c.email || "").toLowerCase(),
@@ -3406,6 +3742,7 @@
     .map((t) => (t.trim() ? `<span class="bd">${e(t)}</span>` : ""))
     .join("")}</div></div></div>
   ${["prenom", "email", "phone", "whatsapp", "profile", "vous_etes", "company", "formation", "statut", "date_inscription", "envois", "commentaire"].map((k) => (c[k] !== undefined && c[k] !== null && c[k] !== "" ? `<div class="row"><span class="mut" style="min-width:120px">${{ prenom: "Prénom", email: "Adresse email", phone: "Téléphone", whatsapp: "Numéro WhatsApp", profile: "Profile", vous_etes: "Vous êtes", company: "Entreprise", formation: "Formation souhaitée", statut: "Statut", date_inscription: "Date d'inscription", envois: "Envois", commentaire: "Commentaire" }[k]}</span>${k == "statut" ? `<span class="bd in">${e(c[k])}</span>` : `<span>${e(c[k])}</span>`}</div>` : "")).join("")}
+  ${ccols.map((col) => { const v = String(this.cdOf(c)[String(col.id)] ?? ""); return v === "" ? "" : `<div class="row"><span class="mut" style="min-width:120px">${e(col.name)}</span><span>${e(v)}</span></div>`; }).join("")}
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>

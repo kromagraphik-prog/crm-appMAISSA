@@ -148,6 +148,15 @@ for (const [col, def] of [['prenom', 'TEXT'], ['whatsapp', 'TEXT'], ['profile', 
   try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
 }
 try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)')); } catch {}
+// v4.5 : colonnes personnalisées du tableau contacts (façon Google Sheets) — chaque dossier a ses
+// propres colonnes ; les valeurs saisies sont stockées en JSON dans contacts.custom_data.
+try {
+  await (pool
+    ? pool.query('CREATE TABLE IF NOT EXISTS contact_columns(id SERIAL PRIMARY KEY, folder_id INTEGER, name TEXT, position INTEGER DEFAULT 0, created TIMESTAMPTZ DEFAULT now())')
+    : db.exec("CREATE TABLE IF NOT EXISTS contact_columns(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, position INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
+} catch {}
+try { await (pool ? pool.query("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'") : db.exec("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'")); } catch {}
+try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -167,7 +176,7 @@ const run = async (s, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : null };
 };
 const F = {
-  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes'],
+  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes', 'custom_data'],
   folders: ['name'],
   activities: ['contact_id', 'type', 'text'],
   tasks: ['contact_id', 'title', 'due', 'done'],
@@ -460,7 +469,7 @@ const spec = base => {
     paths['/api/' + path] = { get: op('list' + Name, 'Lister ' + path, { parameters: [{ name: 'contact_id', in: 'query', schema: I }, { name: 'q', in: 'query', schema: S }] }), post: op('create' + Name, 'Créer ' + path, { requestBody: body(props) }) };
     paths['/api/' + path + '/{id}'] = { put: op('update' + Name, 'Modifier ' + path, { parameters: idp, requestBody: body(props) }) };
   };
-  res('contacts', 'Contacts', { name: S, prenom: S, email: S, phone: S, whatsapp: S, profile: S, vous_etes: S, company: S, formation: S, statut: S, commentaire: S, date_inscription: S, envois: I, folder_id: I, source: S, tags: S, notes: S });
+  res('contacts', 'Contacts', { name: S, prenom: S, email: S, phone: S, whatsapp: S, profile: S, vous_etes: S, company: S, formation: S, statut: S, commentaire: S, date_inscription: S, envois: I, folder_id: I, source: S, tags: S, notes: S, custom_data: S });
   res('tasks', 'Tasks', { contact_id: I, title: S, due: { type: 'string', description: 'YYYY-MM-DD' }, done: I });
   res('activities', 'Activities', { contact_id: I, type: { type: 'string', description: 'Note|Appel|WhatsApp|Email|RDV' }, text: S });
   res('contracts', 'Contracts', { contact_id: I, name: S, type: S, insurer: S, reference: S, premium: N, start: S, expiry: S, status: { type: 'string', description: 'actif|suspendu|terminé' }, notes: S });
@@ -627,7 +636,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.4.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.5.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -934,6 +943,65 @@ http.createServer(async (req, res) => {
       return send(200, { ok: 1, moved: ids.length });
     }
 
+    // ----- suppression groupée : cochez 1, 10 ou tous les contacts puis supprimez en un clic -----
+    // POST /api/contacts/delete  { ids: [1,2,3] }  — l'interface demande toujours une confirmation.
+    if (r === 'contacts' && id === 'delete' && req.method === 'POST') {
+      const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0);
+      if (!ids.length) return send(400, { error: 'Aucun contact coché — cochez au moins un contact dans le tableau.' });
+      await run(`DELETE FROM contacts WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+      await audit(null, 'contacts', 0, 'suppression groupée', ids.length + ' contact(s) supprimé(s)');
+      emit('contacts.deleted', { ids });
+      return send(200, { ok: 1, deleted: ids.length });
+    }
+
+    // ----- colonnes personnalisées du tableau contacts (façon Google Sheets) -----
+    // Chaque dossier possède ses propres colonnes : GET liste, POST crée, PUT renomme,
+    // DELETE supprime (les contacts et les autres colonnes ne sont pas touchés).
+    // GET    /api/contacts/columns?folder_id=5
+    // POST   /api/contacts/columns        { folder_id: 5, name: 'Avancement' }
+    // PUT    /api/contacts/columns/12     { name: 'Nouveau nom' }
+    // DELETE /api/contacts/columns/12
+    if (r === 'contacts' && id === 'columns') {
+      if (req.method === 'GET' && !sub) {
+        const fNum = parseInt(q.get('folder_id'), 10);
+        return send(200, fNum > 0
+          ? await all('SELECT * FROM contact_columns WHERE folder_id=? ORDER BY position, id', fNum)
+          : await all('SELECT * FROM contact_columns ORDER BY folder_id, position, id'));
+      }
+      if (req.method === 'POST' && !sub) {
+        const nm = String(b.name || '').trim().slice(0, 60);
+        const f = parseInt(b.folder_id, 10) || null;
+        if (!nm) return send(400, { error: 'Nom de colonne requis' });
+        if (!f) return send(400, { error: "Les colonnes personnalisées sont propres à chaque dossier — ouvrez d'abord un dossier, puis ajoutez la colonne." });
+        const ex = await one('SELECT id FROM contact_columns WHERE folder_id=? AND lower(name)=lower(?)', f, nm);
+        if (ex) return send(400, { error: 'Une colonne « ' + nm + ' » existe déjà dans ce dossier.' });
+        const nb = await one('SELECT COUNT(*) n FROM contact_columns WHERE folder_id=?', f);
+        if ((nb.n || 0) >= 25) return send(400, { error: 'Maximum 25 colonnes personnalisées par dossier.' });
+        const rr = await run('INSERT INTO contact_columns(folder_id,name,position) VALUES(?,?,?)', f, nm, nb.n || 0);
+        const col = await one('SELECT * FROM contact_columns WHERE id=?', rr.lastInsertRowid);
+        await audit(null, 'contacts', f, 'colonne ajoutée', 'Colonne « ' + nm + ' » ajoutée au dossier');
+        emit('contact_columns.created', col);
+        return send(200, col);
+      }
+      if (req.method === 'PUT' && sub) {
+        const nm = String(b.name || '').trim().slice(0, 60);
+        if (!nm) return send(400, { error: 'Nom de colonne requis' });
+        const ex = await one('SELECT id FROM contact_columns WHERE folder_id=(SELECT folder_id FROM contact_columns WHERE id=?) AND lower(name)=lower(?) AND id<>?', sub, nm, sub);
+        if (ex) return send(400, { error: 'Une colonne « ' + nm + ' » existe déjà dans ce dossier.' });
+        await run('UPDATE contact_columns SET name=? WHERE id=?', nm, sub);
+        const col = await one('SELECT * FROM contact_columns WHERE id=?', sub);
+        await audit(null, 'contacts', col ? col.folder_id : null, 'colonne renommée', 'Colonne renommée « ' + nm + ' »');
+        return send(200, col || { ok: 1 });
+      }
+      if (req.method === 'DELETE' && sub) {
+        const col = await one('SELECT * FROM contact_columns WHERE id=?', sub);
+        await run('DELETE FROM contact_columns WHERE id=?', sub);
+        if (col) await audit(null, 'contacts', col.folder_id, 'colonne supprimée', 'Colonne « ' + col.name + ' » supprimée');
+        emit('contact_columns.deleted', { id: sub });
+        return send(200, { ok: 1 });
+      }
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -1111,7 +1179,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.4 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.5 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
