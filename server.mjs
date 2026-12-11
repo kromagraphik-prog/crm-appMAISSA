@@ -96,7 +96,6 @@ const tsStr = d => { const p = n => String(n).padStart(2, '0'); return d.getUTCF
 if (PGURL) {
   let pg;
   try { pg = (await import('pg')).default; } catch { throw new Error('POSTGRES_URL est défini : ajoutez le paquet pg (npm i pg) ou retirez POSTGRES_URL'); }
-  pg.types.setTypeParser(20, Number); // COUNT(*) renvoyé en nombre et non en texte
   pool = new pg.Pool({ connectionString: PGURL, max: 8, idleTimeoutMillis: 30000, ssl: /sslmode=(require|true)|ssl=true/.test(PGURL) ? { rejectUnauthorized: false } : undefined });
   DIALECT = 'postgres';
   let lastErr = null;
@@ -108,7 +107,8 @@ if (PGURL) {
 }
 // opportunities / campaigns / invoices : tables historiques conservées pour compatibilité (plus utilisées par l'UI v3)
 const DDL_COMMON = (T, TS, ID, R) => `
-CREATE TABLE IF NOT EXISTS contacts(id ${ID}, name TEXT, email TEXT, phone TEXT, company TEXT, formation TEXT, statut TEXT DEFAULT 'Nouveau', commentaire TEXT, source TEXT, tags TEXT, notes TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS contacts(id ${ID}, name TEXT, prenom TEXT, email TEXT, phone TEXT, whatsapp TEXT, profile TEXT, vous_etes TEXT, company TEXT, formation TEXT, statut TEXT DEFAULT 'Nouveau', commentaire TEXT, date_inscription TEXT, envois INTEGER DEFAULT 0, folder_id INTEGER, source TEXT, tags TEXT, notes TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS folders(id ${ID}, name TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS opportunities(id ${ID}, contact_id INTEGER, title TEXT, value ${R} DEFAULT 0, stage TEXT DEFAULT 'Nouveau', status TEXT DEFAULT 'open', created ${TS}, updated ${TS});
 CREATE TABLE IF NOT EXISTS activities(id ${ID}, contact_id INTEGER, type TEXT, text TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS tasks(id ${ID}, contact_id INTEGER, title TEXT, due TEXT, done INTEGER DEFAULT 0, created ${TS});
@@ -143,10 +143,14 @@ try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db
 for (const [col, def] of [['formation', 'TEXT'], ['statut', "TEXT DEFAULT 'Nouveau'"], ['commentaire', 'TEXT']]) {
   try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
 }
+// Champs contact v4.3 : prénom, WhatsApp, profile, « vous êtes », date d'inscription, envois + dossier de classement
+for (const [col, def] of [['prenom', 'TEXT'], ['whatsapp', 'TEXT'], ['profile', 'TEXT'], ['vous_etes', 'TEXT'], ['date_inscription', 'TEXT'], ['envois', 'INTEGER DEFAULT 0'], ['folder_id', 'INTEGER']]) {
+  try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
+}
+try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
-  s = s.replace(/ LIKE /g, ' ILIKE '); // comme SQLite : sans distinction majuscules/minuscules
   let max = 0;
   let out = s.replace(/\?(\d+)/g, (m, n) => { max = Math.max(max, +n); return '$' + n; });
   return out.replace(/\?/g, () => '$' + (++max));
@@ -163,7 +167,8 @@ const run = async (s, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : null };
 };
 const F = {
-  contacts: ['name', 'email', 'phone', 'company', 'formation', 'statut', 'commentaire', 'source', 'tags', 'notes'],
+  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes'],
+  folders: ['name'],
   activities: ['contact_id', 'type', 'text'],
   tasks: ['contact_id', 'title', 'due', 'done'],
   contracts: ['contact_id', 'name', 'type', 'insurer', 'reference', 'premium', 'start', 'expiry', 'status', 'notes'],
@@ -177,8 +182,8 @@ const HAS = ['activities', 'tasks', 'contracts', 'payments'];
 // ---------- cache Redis optionnel (accélère le dashboard n8n ; la persistance reste en SQL) ----------
 let RC = null;
 if (env.REDIS_URL) {
-  try { const { createClient } = await import('redis'); RC = createClient({ url: env.REDIS_URL }); RC.on('error', () => {}); await Promise.race([RC.connect(), new Promise((_, ko) => setTimeout(() => ko(new Error('délai de 5 s dépassé')), 5000))]); console.log('Redis connecté'); }
-  catch (e) { console.warn('Redis non disponible : ' + e.message); RC?.disconnect().catch(() => {}); RC = null; }
+  try { const { createClient } = await import('redis'); RC = createClient({ url: env.REDIS_URL }); RC.on('error', () => {}); await RC.connect(); console.log('Redis connecté : ' + env.REDIS_URL); }
+  catch (e) { console.warn('Redis non disponible : ' + e.message); RC = null; }
 }
 const TTL = Math.max(5, parseInt(env.REDIS_TTL, 10) || 30);
 // Cache mémoire + stale-while-revalidate : dès qu'une valeur (même périmée) existe, elle est servie
@@ -227,8 +232,7 @@ const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?
 const hookToken = async () => { let t = await getSetting('contact_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); } return t; };
 // Token du webhook ALERTES : les workflows n8n poussent leurs alertes via /api/hooks/alerts/<token> (affiché dans Paramètres)
 const alertToken = async () => { let t = await getSetting('alert_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); } return t; };
-const NUM = ['contact_id', 'contract_id', 'premium', 'amount', 'done', 'lim'];
-const prep = b => { const o = { ...b }; for (const f of NUM) { if (o[f] === '') o[f] = f === 'lim' ? undefined : f === 'done' ? 0 : null; else if (typeof o[f] === 'boolean') o[f] = o[f] ? 1 : 0; } if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
+const prep = b => { const o = { ...b }; if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
 const insert = async (t, b) => {
   b = prep(b);
   const k = FA[t].filter(f => b[f] !== undefined);
@@ -364,6 +368,24 @@ const wfSummary = async wid => {
   return { workflow: { id: String(w.id ?? wid), name: w.name || '', active: !!w.active }, total: w.total || 0, success: w.success || 0, errors: w.error || 0, avgMs: w.avgMs ?? null, last: w.last || null, executions: exs.slice(0, 10).map(meta), output };
 };
 
+// Sortie (output) du workflow : dernière exécution réussie, liste des nœuds producteurs + lignes aplaties lisibles
+// Affichée sur le tableau de bord du workflow et sur l'onglet de suivi — « je veux voir la sortie, pas que les exécutions »
+const wfOutput = async (wid, nodeWanted) => {
+  const ex = (await n8n('/executions', { workflowId: wid, includeData: 'true', limit: 5 })).data || [];
+  const last = ex.find(x => status(x) === 'success') || ex[0] || null;
+  if (!last) return { execution: null };
+  const rd = runData(last);
+  const nodes = rd ? Object.keys(rd).map(name => { const it = nodeItems(rd, name); const err = (rd[name].find(x2 => x2.error) || {}).error; return { name, count: it.length, error: err ? String(err.message || err).slice(0, 160) : null }; }) : [];
+  let node = (nodeWanted && nodes.some(n2 => n2.name === nodeWanted)) ? nodeWanted : null;
+  if (!node) for (const n2 of nodes) if (n2.count > 0) node = n2.name; // le DERNIER nœud producteur = sortie finale du workflow
+  const items = node ? nodeItems(rd, node) : [];
+  const flatItems = items.slice(0, 60).map(it => flat(it));
+  const keys = [];
+  for (const f of flatItems) { for (const k of Object.keys(f)) { if (keys.length >= 12) break; if (!keys.includes(k)) keys.push(k); } if (keys.length >= 12) break; }
+  const rows = flatItems.map(f => keys.map(k => { const v = f[k]; return String(v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : v).slice(0, 200); }));
+  return { execution: { id: last.id, status: status(last), startedAt: last.startedAt, ms: meta(last).ms }, nodes, node, keys, rows, total: items.length, error: execError(last), noData: !rd };
+};
+
 const trackerData = async t => {
   const cols = JSON.parse(t.cols || '[]');
   const ex = (await n8n('/executions', { workflowId: t.workflow_id, includeData: 'true', limit: Math.min(100, t.lim || 50) })).data || [];
@@ -438,7 +460,7 @@ const spec = base => {
     paths['/api/' + path] = { get: op('list' + Name, 'Lister ' + path, { parameters: [{ name: 'contact_id', in: 'query', schema: I }, { name: 'q', in: 'query', schema: S }] }), post: op('create' + Name, 'Créer ' + path, { requestBody: body(props) }) };
     paths['/api/' + path + '/{id}'] = { put: op('update' + Name, 'Modifier ' + path, { parameters: idp, requestBody: body(props) }) };
   };
-  res('contacts', 'Contacts', { name: S, email: S, phone: S, company: S, source: S, tags: S, notes: S });
+  res('contacts', 'Contacts', { name: S, prenom: S, email: S, phone: S, whatsapp: S, profile: S, vous_etes: S, company: S, formation: S, statut: S, commentaire: S, date_inscription: S, envois: I, folder_id: I, source: S, tags: S, notes: S });
   res('tasks', 'Tasks', { contact_id: I, title: S, due: { type: 'string', description: 'YYYY-MM-DD' }, done: I });
   res('activities', 'Activities', { contact_id: I, type: { type: 'string', description: 'Note|Appel|WhatsApp|Email|RDV' }, text: S });
   res('contracts', 'Contracts', { contact_id: I, name: S, type: S, insurer: S, reference: S, premium: N, start: S, expiry: S, status: { type: 'string', description: 'actif|suspendu|terminé' }, notes: S });
@@ -460,10 +482,10 @@ const readJson = async req => { let s = ''; for await (const c of req) s += c; t
 // ---------- MCP CRM (Model Context Protocol) : vos agents IA lisent et modifient le CRM ----------
 // Endpoint : POST /mcp?token=API_KEY  (JSON-RPC 2.0, transport « streamable HTTP » sans état)
 const MCP_TOOLS = [
-  ['list_contacts', 'Lister ou rechercher les contacts du CRM (nom, email, téléphone, entreprise, formation, statut, commentaire)', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (nom, email, téléphone, formation…)' }, limit: { type: 'integer', description: 'nombre max de résultats (défaut 20)' } } }],
+  ['list_contacts', 'Lister ou rechercher les contacts du CRM (nom, prénom, email, téléphone, WhatsApp, profile, entreprise, formation, statut, commentaire) — filtre possible par dossier', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (nom, email, téléphone, formation…)' }, folder_id: { type: 'integer', description: 'ne montrer que les contacts de ce dossier' }, limit: { type: 'integer', description: 'nombre max de résultats (défaut 20)' } } }],
   ['get_contact', 'Lire la fiche complète d\'un contact : infos, tâches, alertes, contrats', { type: 'object', properties: { id: { type: 'integer', description: 'id du contact' } }, required: ['id'] }],
-  ['create_contact', 'Créer un contact dans le CRM', { type: 'object', properties: { name: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, company: { type: 'string', description: 'nom de l\'entreprise' }, formation: { type: 'string', description: 'formation souhaitée' }, statut: { type: 'string', description: 'Nouveau|Contacté|Qualifié|Client|Perdu' }, commentaire: { type: 'string' }, source: { type: 'string' }, tags: { type: 'string' } } }],
-  ['update_contact', 'Modifier un contact existant (nom, email, téléphone, entreprise, formation, statut, commentaire…)', { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, company: { type: 'string' }, formation: { type: 'string' }, statut: { type: 'string' }, commentaire: { type: 'string' }, notes: { type: 'string' } }, required: ['id'] }],
+  ['create_contact', 'Créer un contact dans le CRM (dossier de classement possible)', { type: 'object', properties: { name: { type: 'string' }, prenom: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, whatsapp: { type: 'string' }, profile: { type: 'string' }, vous_etes: { type: 'string', description: 'Particulier|Entreprise|Étudiant|Salarié…' }, company: { type: 'string', description: 'nom de l\'entreprise' }, formation: { type: 'string', description: 'formation souhaitée' }, statut: { type: 'string', description: 'Nouveau|Contacté|Qualifié|Client|Perdu' }, commentaire: { type: 'string' }, date_inscription: { type: 'string', description: 'date YYYY-MM-DD' }, envois: { type: 'integer' }, folder_id: { type: 'integer', description: 'id du dossier' }, folder: { type: 'string', description: 'nom du dossier (créé au besoin)' }, source: { type: 'string' }, tags: { type: 'string' } } }],
+  ['update_contact', 'Modifier un contact existant (nom, prénom, email, téléphone, WhatsApp, profile, « vous êtes », entreprise, formation, statut, commentaire, dossier…)', { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, prenom: { type: 'string' }, email: { type: 'string' }, phone: { type: 'string' }, whatsapp: { type: 'string' }, profile: { type: 'string' }, vous_etes: { type: 'string' }, company: { type: 'string' }, formation: { type: 'string' }, statut: { type: 'string' }, commentaire: { type: 'string' }, date_inscription: { type: 'string', description: 'date YYYY-MM-DD' }, envois: { type: 'integer' }, folder_id: { type: 'integer', description: 'id du dossier de classement' }, folder: { type: 'string', description: 'nom du dossier (créé au besoin)' }, notes: { type: 'string' } }, required: ['id'] }],
   ['add_note', 'Ajouter une note / activité à la fiche d\'un contact (appel, WhatsApp, RDV, remarque…)', { type: 'object', properties: { contact_id: { type: 'integer' }, text: { type: 'string' }, type: { type: 'string', description: 'Note|Appel|WhatsApp|Email|RDV (défaut Note)' } }, required: ['contact_id', 'text'] }],
   ['list_tasks', 'Lister les tâches (filtre possible par contact)', { type: 'object', properties: { contact_id: { type: 'integer' }, limit: { type: 'integer' } } }],
   ['create_task', 'Créer une tâche (éventuellement liée à un contact)', { type: 'object', properties: { contact_id: { type: 'integer' }, title: { type: 'string' }, due: { type: 'string', description: 'date YYYY-MM-DD' } }, required: ['title'] }],
@@ -474,15 +496,29 @@ const MCP_TOOLS = [
   ['list_alerts', 'Lister les alertes (filtres status : unread|read|resolved, severity : info|warning|critical)', { type: 'object', properties: { status: { type: 'string' }, severity: { type: 'string' }, limit: { type: 'integer' } } }],
   ['get_stats', 'Compteurs du CRM : contacts, tâches à traiter, alertes non lues, contrats à échéance, retards de paiement', { type: 'object', properties: {} }],
   ['list_trackers', 'Lister les suivis de workflows n8n configurés dans le CRM', { type: 'object', properties: {} }],
+  ['list_folders', 'Lister les dossiers de classement des contacts avec le nombre de contacts de chacun', { type: 'object', properties: {} }],
+  ['create_folder', 'Créer un dossier de classement pour organiser les contacts', { type: 'object', properties: { name: { type: 'string', description: 'nom du dossier' } }, required: ['name'] }],
   ['get_tracker_data', 'Lire les dernières statistiques archivées d\'un suivi de workflow (compteurs, taux de succès, lignes)', { type: 'object', properties: { id: { type: 'integer', description: 'id du suivi' } }, required: ['id'] }],
 ];
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
-  const trim = c => c && { id: c.id, name: c.name, email: c.email, phone: c.phone, company: c.company, formation: c.formation, statut: c.statut, commentaire: c.commentaire, source: c.source, created: c.created };
+  const trim = c => c && { id: c.id, name: c.name, prenom: c.prenom, email: c.email, phone: c.phone, whatsapp: c.whatsapp, profile: c.profile, vous_etes: c.vous_etes, company: c.company, formation: c.formation, statut: c.statut, commentaire: c.commentaire, date_inscription: c.date_inscription, envois: c.envois, folder_id: c.folder_id, source: c.source, created: c.created };
+  // dossier : accepte un id (folder_id) ou un nom (folder — créé au besoin)
+  const folderOf = async a2 => {
+    if (a2.folder_id) return parseInt(a2.folder_id) || null;
+    const fn = String(a2.folder || a2.dossier || '').trim();
+    if (!fn) return null;
+    const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', fn.slice(0, 80));
+    return exf ? exf.id : (await insert('folders', { name: fn.slice(0, 80) })).id;
+  };
   switch (name) {
     case 'list_contacts': {
       const s2 = String(a.q || '').trim();
-      const rows = s2 ? await all('SELECT * FROM contacts WHERE name LIKE ?1 OR email LIKE ?1 OR phone LIKE ?1 OR company LIKE ?1 OR formation LIKE ?1 OR commentaire LIKE ?1 ORDER BY id DESC LIMIT ?', `%${s2}%`, lim) : await all('SELECT * FROM contacts ORDER BY id DESC LIMIT ?', lim);
+      const w2 = [], p2 = [];
+      if (s2) { w2.push('(name LIKE ? OR prenom LIKE ? OR email LIKE ? OR phone LIKE ? OR whatsapp LIKE ? OR profile LIKE ? OR company LIKE ? OR formation LIKE ? OR commentaire LIKE ?)'); for (let i = 0; i < 9; i++) p2.push('%' + s2 + '%'); }
+      const fid = a.folder_id ? (parseInt(a.folder_id) || 0) : 0;
+      if (fid) { w2.push('folder_id=?'); p2.push(fid); }
+      const rows = await all('SELECT * FROM contacts' + (w2.length ? ' WHERE ' + w2.join(' AND ') : '') + ' ORDER BY id DESC LIMIT ?', ...p2, lim);
       return { count: rows.length, contacts: rows.map(trim) };
     }
     case 'get_contact': {
@@ -497,14 +533,16 @@ const mcpCall = async (name, a = {}) => {
     }
     case 'create_contact': {
       if (!a.name && !a.email && !a.phone) return { error: 'Au moins un nom, un email ou un téléphone est requis' };
-      const c = await insert('contacts', { name: a.name || a.email || a.phone, email: a.email, phone: a.phone, company: a.company, formation: a.formation, statut: a.statut || 'Nouveau', commentaire: a.commentaire, source: a.source || 'Agent IA', tags: a.tags });
+      const c = await insert('contacts', { name: a.name || a.email || a.phone, prenom: a.prenom, email: a.email, phone: a.phone, whatsapp: a.whatsapp, profile: a.profile, vous_etes: a.vous_etes, company: a.company, formation: a.formation, statut: a.statut || 'Nouveau', commentaire: a.commentaire, date_inscription: a.date_inscription, envois: parseInt(a.envois) || 0, folder_id: await folderOf(a), source: a.source || 'Agent IA', tags: a.tags });
       await act(c.id, 'Système', 'Contact créé par un agent IA (MCP)');
       await audit(c.id, 'contacts', c.id, 'création', 'Agent IA (MCP)');
       await notify({ contact_id: c.id, source: 'system', type: 'lead', severity: 'info', title: 'Nouveau contact (agent IA) : ' + (c.name || ''), message: [c.formation ? 'Formation : ' + c.formation : '', c.company ? 'Entreprise : ' + c.company : ''].filter(Boolean).join(' · '), meta: { contact_id: c.id }, dedupe: 'mcp-lead:' + c.id + ':' + Date.now() });
       return { ok: 1, contact: trim(c) };
     }
     case 'update_contact': {
-      const b = {}; for (const k of ['name', 'email', 'phone', 'company', 'formation', 'statut', 'commentaire', 'source', 'tags', 'notes']) if (a[k] !== undefined) b[k] = a[k];
+      const b = {}; for (const k of ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'source', 'tags', 'notes']) if (a[k] !== undefined) b[k] = a[k];
+      if (a.envois !== undefined) b.envois = parseInt(a.envois) || 0;
+      if (a.folder_id !== undefined || a.folder !== undefined || a.dossier !== undefined) b.folder_id = await folderOf(a);
       if (!Object.keys(b).length) return { error: 'Aucun champ à modifier' };
       const c = await update('contacts', a.id, b);
       if (c) await audit(c.id, 'contacts', c.id, 'modification', 'Agent IA (MCP)');
@@ -549,8 +587,20 @@ const mcpCall = async (name, a = {}) => {
       return { ok: 1, alert: d };
     }
     case 'list_alerts': {
-      const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (CAST(?1 AS TEXT) IS NULL OR a.status=?1) AND (CAST(?2 AS TEXT) IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT ?', a.status || null, a.severity || null, lim);
+      const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT ?', a.status || null, a.severity || null, lim);
       return { count: rows.length, alerts: rows.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) };
+    }
+    case 'list_folders': {
+      const rows = await all('SELECT f.*, (SELECT COUNT(*) FROM contacts c WHERE c.folder_id=f.id) n FROM folders f ORDER BY lower(f.name)');
+      return { count: rows.length, folders: rows };
+    }
+    case 'create_folder': {
+      const nm = String(a.name || '').trim();
+      if (!nm) return { error: 'name requis' };
+      const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', nm.slice(0, 80));
+      if (exf) return { ok: 1, folder: exf, note: 'Dossier déjà existant' };
+      const f = await insert('folders', { name: nm.slice(0, 80) });
+      return { ok: 1, folder: f };
     }
     case 'get_stats': {
       await maybeScan();
@@ -577,7 +627,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.1.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.3.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -650,20 +700,35 @@ http.createServer(async (req, res) => {
       if (!name) { const pr = pick('prenom', 'first_name', 'firstname'), no = pick('last_name', 'lastname', 'nom_de_famille', 'nom'); if ((pr || no) && pr) name = (pr + ' ' + no).trim(); }
       if (!name) name = pick('nom');
       if (!name && !pick('email', 'mail', 'phone', 'telephone')) return send(400, { error: 'Champs requis manquants : envoyez au moins un nom, un email ou un telephone.' });
+      // Dossier de classement : si le formulaire envoie « folder » / « dossier » / « liste », le contact est rangé dedans (dossier créé au besoin)
+      const fol = pick('folder', 'dossier', 'dossier_contact', 'contact_folder', 'groupe', 'group', 'liste', 'list', 'categorie', 'category');
+      let fid2 = null;
+      if (fol) {
+        const fn = String(fol).slice(0, 80);
+        const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', fn);
+        fid2 = exf ? exf.id : (await insert('folders', { name: fn })).id;
+      }
       const nc = await insert('contacts', {
         name: name || 'Contact formulaire',
+        prenom: pick('prenom', 'first_name', 'firstname'),
         email: pick('email', 'mail', 'courriel', 'adresse_email'),
-        phone: pick('phone', 'telephone', 'tel', 'mobile', 'portable', 'gsm', 'whatsapp', 'numero'),
+        phone: pick('phone', 'telephone', 'tel', 'mobile', 'portable', 'gsm', 'numero'),
+        whatsapp: pick('whatsapp', 'numero_whatsapp', 'wa', 'wa_number'),
+        profile: pick('profile', 'profil', 'profil_linkedin', 'linkedin', 'portfolio', 'site_web'),
+        vous_etes: pick('vous_etes', 'type_profil', 'type_client', 'statut_profil', 'profil_type'),
         company: pick('company', 'entreprise', 'societe', 'nom_entreprise', 'organisation', 'raison_sociale'),
         formation: pick('formation', 'formation_souhaitee', 'formation_souhaite', 'formation_desiree', 'formation_voulue', 'formation_choisie', 'cursus', 'programme', 'training'),
         statut: pick('statut', 'status') || 'Nouveau',
         commentaire: pick('commentaire', 'comment', 'comments', 'message', 'description', 'precision', 'remarque', 'info_complementaire', 'informations'),
+        date_inscription: pick('date_inscription', 'date_d_inscription', 'inscription_date', 'date_inscription_contact', 'date') || tsStr(new Date()).slice(0, 10),
+        envois: parseInt(pick('envois', 'nb_envois', 'nombre_envois', 'nombre_d_envois', 'sends')) || 0,
+        folder_id: fid2,
         source: pick('source', 'origine', 'canal', 'campagne', 'campaign', 'utm_source', 'formulaire') || 'Formulaire web',
         tags: pick('tags', 'tag'),
       });
       await act(nc.id, 'Système', 'Contact reçu via le formulaire web' + (nc.source ? ' (' + nc.source + ')' : ''));
       await audit(nc.id, 'contacts', nc.id, 'lead', 'Contact reçu depuis le webhook formulaire');
-      await notify({ contact_id: nc.id, source: 'webhook', type: 'lead', severity: 'info', title: 'Nouveau contact : ' + (nc.name || nc.email || nc.phone), message: [nc.formation ? 'Formation : ' + nc.formation : '', nc.company ? 'Entreprise : ' + nc.company : ''].filter(Boolean).join(' · '), meta: { contact_id: nc.id }, dedupe: 'lead:' + nc.id + ':' + Date.now() });
+      await notify({ contact_id: nc.id, source: 'webhook', type: 'lead', severity: 'info', title: 'Nouveau contact : ' + (nc.name || nc.email || nc.phone), message: [nc.formation ? 'Formation : ' + nc.formation : '', nc.company ? 'Entreprise : ' + nc.company : '', fid2 ? 'Dossier : ' + fol : ''].filter(Boolean).join(' · '), meta: { contact_id: nc.id }, dedupe: 'lead:' + nc.id + ':' + Date.now() });
       return send(200, { ok: 1, id: nc.id });
     }
     // ----- webhook public : réception des ALERTES depuis les workflows n8n (le token dans l'URL tient lieu d'authentification) -----
@@ -716,6 +781,11 @@ http.createServer(async (req, res) => {
         if (id === 'schema') return send(200, await cached('n8n:sc:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => schema(q.get('workflowId'))));
         if (id === 'nodes') return send(200, await cached('n8n:nd:' + N8N_BASE + ':' + q.get('workflowId'), 60, () => nodeStats(q.get('workflowId'))));
         if (id === 'summary') return send(200, await cached('n8n:sum:' + N8N_BASE + ':' + q.get('workflowId'), 120, () => wfSummary(q.get('workflowId'))));
+        if (id === 'output') {
+          const wfId = q.get('workflowId');
+          if (!wfId) return send(400, { error: 'workflowId manquant' });
+          return send(200, await cached('n8n:out:' + N8N_BASE + ':' + wfId + ':' + (q.get('node') || ''), 60, () => wfOutput(wfId, q.get('node') || '')));
+        }
         if (id === 'executions' && !sub) {
           const lim = Math.min(250, +q.get('limit') || 50);
           const ex = await cached('n8n:ex:' + N8N_BASE + ':' + q.get('workflowId') + ':' + q.get('status') + ':' + lim, 15, () => pages('/executions', { workflowId: q.get('workflowId'), status: q.get('status'), limit: lim }, lim));
@@ -772,7 +842,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         await maybeScan();
         const st = q.get('status'), sv = q.get('severity');
-        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (CAST(?1 AS TEXT) IS NULL OR a.status=?1) AND (CAST(?2 AS TEXT) IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT 300', st, sv);
+        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT 300', st, sv);
         return send(200, rows.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })));
       }
       if (req.method === 'POST' && id === 'read-all') { await run("UPDATE alerts SET status='read' WHERE status='unread'"); return send(200, { ok: 1 }); }
@@ -816,12 +886,50 @@ http.createServer(async (req, res) => {
       return send(200, { contact: c, activities: acts, tasks: tks, alerts: als, contracts: ctr, payments: pms, audit: aud });
     }
 
+    // ----- dossiers de contacts : classement des clients par dossier (créer / renommer / supprimer) -----
+    // Supprimer un dossier ne supprime JAMAIS les contacts : ils repassent simplement « sans dossier ».
+    if (r === 'folders') {
+      if (req.method === 'GET' && !id) return send(200, await all('SELECT f.*, (SELECT COUNT(*) FROM contacts c WHERE c.folder_id=f.id) n FROM folders f ORDER BY lower(f.name)'));
+      if (req.method === 'POST' && !id) {
+        const nm = String(b.name || '').trim();
+        if (!nm) return send(400, { error: 'Nom du dossier requis' });
+        const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', nm);
+        if (exf) return send(200, exf);
+        const f = await insert('folders', { name: nm.slice(0, 80) });
+        emit('folder.created', f);
+        return send(200, f);
+      }
+      if (req.method === 'PUT' && id) {
+        const nm = String(b.name || '').trim();
+        if (!nm) return send(400, { error: 'Nom du dossier requis' });
+        const f = await update('folders', id, { name: nm.slice(0, 80) });
+        emit('folder.updated', f);
+        return send(200, f);
+      }
+      if (req.method === 'DELETE' && id) {
+        await run('UPDATE contacts SET folder_id=NULL WHERE folder_id=?', id);
+        await run('DELETE FROM folders WHERE id=?', id);
+        emit('folder.deleted', { id });
+        return send(200, { ok: 1 });
+      }
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
-        if (r === 'contacts') return send(200, id ? (await one('SELECT * FROM contacts WHERE id=?', id)) || {} : await all('SELECT * FROM contacts WHERE name LIKE ?1 OR email LIKE ?1 OR phone LIKE ?1 OR company LIKE ?1 OR formation LIKE ?1 OR commentaire LIKE ?1 ORDER BY id DESC', `%${q.get('q') || ''}%`));
+        if (r === 'contacts') {
+          if (id) return send(200, (await one('SELECT * FROM contacts WHERE id=?', id)) || {});
+          const w = [], A2 = [];
+          const s2 = (q.get('q') || '').trim();
+          if (s2) {
+            w.push('(name LIKE ? OR prenom LIKE ? OR email LIKE ? OR phone LIKE ? OR whatsapp LIKE ? OR profile LIKE ? OR vous_etes LIKE ? OR company LIKE ? OR formation LIKE ? OR commentaire LIKE ?)');
+            for (let i = 0; i < 10; i++) A2.push('%' + s2 + '%');
+          }
+          if (q.get('folder_id')) { w.push('folder_id=?'); A2.push(q.get('folder_id')); }
+          return send(200, await all('SELECT * FROM contacts' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY id DESC', ...A2));
+        }
         if (id) return send(200, (await one(`SELECT * FROM ${r} WHERE id=?`, id)) || {});
-        if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (CAST(?1 AS INTEGER) IS NULL OR t.contact_id=CAST(?1 AS INTEGER)) ORDER BY t.id DESC`, q.get('contact_id')));
+        if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (?1 IS NULL OR t.contact_id=?1) ORDER BY t.id DESC`, q.get('contact_id')));
         return send(200, await all(`SELECT * FROM ${r} ORDER BY id DESC`));
       }
       if (req.method === 'POST') {
@@ -841,6 +949,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'DELETE' && id) {
         const old = await one(`SELECT * FROM ${r} WHERE id=?`, id);
         await run(`DELETE FROM ${r} WHERE id=?`, id);
+        if (r === 'trackers') await run('DELETE FROM tracker_snapshots WHERE tracker_id=?', id); // supprimer un suivi efface aussi ses archivages
         if (old) await audit(old.contact_id || (r === 'contacts' ? old.id : null), r, id, 'suppression', old.name || old.title || old.label || old.text || '');
         emit(r + '.deleted', { id });
         return send(200, { ok: 1 });
@@ -972,7 +1081,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.1 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.3 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

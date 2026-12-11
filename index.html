@@ -1862,6 +1862,7 @@
     </style>
     <script>
       document.documentElement.dataset.theme = localStorage.t || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
+      if (localStorage.sbmin == "1") document.documentElement.dataset.sb = "1"; // barre latérale réduite dès le chargement
     </script>
     <style>
       /* ===== v2/v3 : animations & finitions ===== */
@@ -2143,15 +2144,340 @@
         };
       }
     </script>
+      <style id="v42">
+      /* ===== v4.2 : barre latérale réductible, menu mobile interactif, animations de l'Assistant IA ===== */
+      #sbi .ic {
+        width: 16px;
+        height: 16px;
+        transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      }
+      #sbbk {
+        position: fixed;
+        inset: 0;
+        background: rgba(8, 12, 26, 0.5);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 0.28s ease;
+        z-index: 19;
+        backdrop-filter: blur(3px);
+        -webkit-backdrop-filter: blur(3px);
+      }
+      #sbbk.on {
+        opacity: 1;
+        pointer-events: auto;
+      }
+      .sbx {
+        display: none;
+      }
+      @media (min-width: 981px) {
+        body {
+          transition:
+            grid-template-columns 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+            background-color 0.25s ease;
+        }
+        aside {
+          overflow-x: hidden;
+          transition:
+            padding 0.3s cubic-bezier(0.4, 0, 0.2, 1),
+            background-color 0.25s ease,
+            color 0.25s ease,
+            border-color 0.25s ease;
+        }
+        html[data-sb="1"] body {
+          grid-template-columns: 66px 1fr;
+        }
+        html[data-sb="1"] aside {
+          padding: 18px 10px;
+        }
+        html[data-sb="1"] .brand {
+          justify-content: center;
+          padding: 4px 0 14px;
+        }
+        html[data-sb="1"] .brand span,
+        html[data-sb="1"] #nav a span,
+        html[data-sb="1"] #nav .sec,
+        html[data-sb="1"] .tg em,
+        html[data-sb="1"] #setl span {
+          display: none;
+        }
+        html[data-sb="1"] #nav a,
+        html[data-sb="1"] .tg,
+        html[data-sb="1"] #setl {
+          justify-content: center;
+          padding: 10px 0;
+        }
+        html[data-sb="1"] #nav a {
+          position: relative;
+        }
+        html[data-sb="1"] #nav a.on::before {
+          left: -10px;
+        }
+        html[data-sb="1"] .navb {
+          position: absolute;
+          top: 4px;
+          right: 6px;
+          margin-left: 0;
+        }
+        html[data-sb="1"] #sbt .ic {
+          transform: rotate(180deg);
+        }
+      }
+      @media (max-width: 980px) {
+        #sbt {
+          display: none;
+        }
+        .sbx {
+          display: grid;
+          place-items: center;
+          position: absolute;
+          top: 14px;
+          right: 14px;
+          width: 34px;
+          height: 34px;
+          border-radius: 9px;
+          border: 1px solid var(--line);
+          background: var(--sf2);
+          color: var(--tx);
+          cursor: pointer;
+          z-index: 2;
+        }
+        .sbx .ic {
+          width: 16px;
+          height: 16px;
+        }
+        aside {
+          transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+      }
+      /* Assistant IA — ouverture professionnelle (déroulé doux) */
+      .aiwrap {
+        animation: aiOpen 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .aiside {
+        animation: aiSide 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      .aichat {
+        animation: aiChat 0.55s 0.05s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes aiOpen {
+        from {
+          opacity: 0;
+          transform: translateY(14px) scale(0.995);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes aiSide {
+        from {
+          opacity: 0;
+          transform: translateX(-18px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      @keyframes aiChat {
+        from {
+          opacity: 0;
+          transform: translateY(12px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .am {
+        animation: amIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+      }
+      @keyframes amIn {
+        from {
+          opacity: 0;
+          transform: translateY(10px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
+      .dots b {
+        width: 6px;
+        height: 6px;
+        background: var(--ac);
+        animation: dtp2 1.15s ease-in-out infinite;
+      }
+      @keyframes dtp2 {
+        0%,
+        60%,
+        100% {
+          opacity: 0.35;
+          transform: translateY(0) scale(0.85);
+        }
+        30% {
+          opacity: 1;
+          transform: translateY(-4px) scale(1.2);
+        }
+      }
+      .snd.busy .ic {
+        display: none;
+      }
+      .snd.busy::after {
+        content: "";
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        border: 2px solid currentColor;
+        border-top-color: transparent;
+        opacity: 0.9;
+        animation: sndRot 0.7s linear infinite;
+      }
+      @keyframes sndRot {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      /* ===== v4.3 : dossiers de contacts, colonnes modifiables, corbeille des suivis ===== */
+      #nav a .trdel {
+        position: absolute;
+        right: 7px;
+        top: 50%;
+        transform: translateY(-50%);
+        background: none;
+        border: 0;
+        color: var(--mu);
+        cursor: pointer;
+        padding: 3px;
+        border-radius: 6px;
+        line-height: 0;
+        opacity: 0;
+        transition: opacity 0.15s ease, color 0.15s ease, background 0.15s ease;
+      }
+      #nav a .trdel .ic {
+        width: 14px;
+        height: 14px;
+      }
+      #nav a:hover .trdel {
+        opacity: 0.7;
+      }
+      #nav a .trdel:hover {
+        opacity: 1;
+        color: #ef4444;
+        background: rgba(239, 68, 68, 0.14);
+      }
+      html[data-sb="1"] #nav a .trdel {
+        display: none;
+      }
+      @media (hover: none) {
+        #nav a .trdel {
+          opacity: 0.55;
+        }
+      }
+      .fp {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .fp .fop {
+        display: inline-flex;
+        gap: 1px;
+        opacity: 0;
+        max-width: 0;
+        overflow: hidden;
+        pointer-events: none;
+        transition: opacity 0.15s ease, max-width 0.2s ease;
+      }
+      .fp:hover .fop {
+        opacity: 1;
+        max-width: 70px;
+        pointer-events: auto;
+      }
+      .chips button .ic {
+        width: 13px;
+        height: 13px;
+      }
+      .chips button.mb,
+      button.mb {
+        padding: 4px;
+        border: 0;
+        background: none;
+        color: var(--mu);
+        cursor: pointer;
+        border-radius: 6px;
+        line-height: 0;
+      }
+      button.mb .ic {
+        width: 13px;
+        height: 13px;
+      }
+      button.mb:hover {
+        color: var(--ac);
+        background: var(--ac2);
+      }
+      button.mb.d:hover {
+        color: #ef4444;
+        background: rgba(239, 68, 68, 0.12);
+      }
+      .chips button.addf {
+        border-style: dashed;
+        color: var(--ac);
+        background: transparent;
+      }
+      .chips button.addf:hover {
+        background: var(--ac2);
+      }
+      .rowe {
+        opacity: 0;
+        margin-left: 6px;
+        vertical-align: middle;
+        transition: opacity 0.15s ease;
+      }
+      tr:hover .rowe {
+        opacity: 0.75;
+      }
+      th.sor {
+        cursor: pointer;
+        user-select: none;
+        white-space: nowrap;
+      }
+      th.sor:hover {
+        color: var(--ac);
+      }
+      td.ced {
+        cursor: text;
+        border-radius: 6px;
+        transition: background 0.12s ease, box-shadow 0.12s ease;
+      }
+      td.ced:hover {
+        background: var(--ac2);
+        box-shadow: inset 0 0 0 1px var(--ac);
+      }
+      td.ced input {
+        width: 100%;
+        min-width: 90px;
+        font: inherit;
+        color: var(--tx);
+        background: var(--sf);
+        border: 1px solid var(--ac);
+        border-radius: 7px;
+        padding: 4px 8px;
+        outline: none;
+      }
+    </style>
   </head>
   <body>
-    <button class="menu-btn" onclick="document.querySelector('aside').classList.toggle('open')">
+    <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
       <svg class="ic" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
     </button>
     <aside>
+      <button class="sbx" onclick="sbM(0)" title="Fermer le menu"><svg class="ic" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
       <div class="brand"><i id="lg">C</i><span id="co">CRM</span></div>
       <nav id="nav"></nav>
       <div class="side-b">
+        <button class="tg" id="sbt" onclick="V.sbT()" title="Réduire ou déplier le menu">
+          <span id="sbi"></span><span><em id="sbt2">Réduire le menu</em></span>
+        </button>
         <a href="#set" data-h="set" id="setl"></a
         ><button class="tg" onclick="tt()">
           <span id="tgi"></span><span><em id="tgt">Mode sombre</em></span>
@@ -2161,6 +2487,7 @@
         </button>
       </div>
     </aside>
+    <div id="sbbk" onclick="sbM(0)" title="Fermer le menu"></div>
     <main id="m"></main>
     <div id="bellpop"></div>
     <dialog id="d"><div id="dc"></div></dialog>
@@ -2204,6 +2531,7 @@
         file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
         zap: '<circle cx="12" cy="12" r="10"/><path d="M12 8v8M8 12h8"/>',
         bot: '<rect x="4" y="9" width="16" height="11" rx="3"/><path d="M12 9V4M9 4h6"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M9.5 17.5h5"/>',
+        folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 10h20"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -2244,6 +2572,8 @@
         return "il y a " + Math.floor(s / 86400) + " j";
       };
       const dur = (ms) => (ms == null ? "—" : ms < 1000 ? ms + " ms" : ms < 60000 ? (ms / 1000).toFixed(1) + " s" : Math.round(ms / 60000) + " min");
+      // Aplatisseur d'éléments n8n : un item = { json: {...} } → renvoie le contenu lisible (corrige flat() absente de l'original)
+      const flat = (x) => (x && typeof x === "object" && x.json ? x.json : x && typeof x === "object" ? x : {});
       const sbd = (s) => {
         const m = {
           success: ["ok", "Succès"],
@@ -2307,7 +2637,9 @@
                     ? `<select name="${n}">${o.map((y) => `<option value="${e(y[0])}"${String(y[0]) == String(x) ? " selected" : ""}>${e(y[1])}</option>`).join("")}</select>`
                     : t == "area"
                       ? `<textarea name="${n}" rows="3">${e(x)}</textarea>`
-                      : `<input name="${n}" type="${t || "text"}" value="${e(x)}">`)
+                      : t == "dl"
+                        ? `<input name="${n}" type="text" list="dl_${n}" value="${e(x)}" placeholder="${e((o[0] || "") + "…")}"><datalist id="dl_${n}">${o.map((y) => `<option value="${e(y)}">`).join("")}</datalist>`
+                        : `<input name="${n}" type="${t || "text"}" value="${e(x)}">`)
                 );
               })
               .join("") +
@@ -2331,13 +2663,22 @@
       };
       const cl_ = (c) => [["", "—"], ...c.map((x) => [x.id, x.name])];
       const CST = ["Nouveau", "Contacté", "Qualifié", "Client", "Perdu"];
-      const CF = [
+      const VETES = ["Particulier", "Entreprise", "Indépendant", "Étudiant", "Salarié", "Fonctionnaire", "Autre"];
+      // Formulaire contact v4.3 : tous les champs du tableau + le dossier de classement (la liste des dossiers est chargée à l'ouverture)
+      const CF = (fd = []) => [
         ["name", "Nom"],
-        ["email", "Email", "email"],
+        ["prenom", "Prénom"],
+        ["email", "Adresse email", "email"],
         ["phone", "Téléphone"],
-        ["company", "Entreprise"],
+        ["whatsapp", "Numéro WhatsApp"],
+        ["profile", "Profile"],
+        ["vous_etes", "Vous êtes", "dl", VETES],
+        ["company", "Nom d'entreprise"],
         ["formation", "Formation souhaitée"],
+        ["date_inscription", "Date d'inscription", "date"],
+        ["envois", "Envois", "number"],
         ["statut", "Statut", "select", CST.map((x) => [x, x])],
+        ["folder_id", "Dossier", "select", [["", "— Sans dossier —"], ...fd.map((f) => [f.id, f.name])]],
         ["source", "Source / campagne"],
         ["tags", "Tags"],
         ["commentaire", "Commentaire", "area"],
@@ -2427,7 +2768,7 @@
                 .join(""),
           ).join("") +
           `<p class="sec">Suivis n8n<button title="Nouveau suivi" onclick="trackerWizard()">${ic("plus")}</button></p>` +
-          (TRK.map((x) => `<a href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span></a>`).join("") ||
+          (TRK.map((x) => `<a href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span><button class="trdel" title="Supprimer ce suivi" onclick="V.trDel(event,${x.id})">${ic("trash")}</button></a>`).join("") ||
             `<a onclick="trackerWizard()" style="font-size:12px">${ic("plus")}<span>Créer un suivi</span></a>`);
         $("#nav").innerHTML = L;
         mark();
@@ -2588,14 +2929,169 @@
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
         },
-        // ===== Contacts =====
+        // ===== Contacts : dossiers + colonnes organisées, modifiables en un clic =====
         async contacts(q = "") {
-          const c = await api("contacts?q=" + encodeURIComponent(q));
+          const fid = window._CF || "";
+          const [c, fd] = await Promise.all([
+            api("contacts?q=" + encodeURIComponent(q || "") + (fid ? "&folder_id=" + fid : "")),
+            api("folders").catch(() => []),
+          ]);
+          if (!Array.isArray(c)) return M("Erreur", "", alertBox("Erreur", e((c && c.error) || "Erreur de chargement"), "er"));
+          window._CROWS = c;
+          window._CFOLDERS = Array.isArray(fd) ? fd : [];
+          window._CQ = q || "";
+          this.cView();
+        },
+        cView() {
+          const q = window._CQ || "";
+          const S = (window._CS = window._CS || { k: "id", d: -1 });
+          const fd = window._CFOLDERS || [];
+          const fid = String(window._CF || "");
+          const rows = (window._CROWS || []).slice().sort((a, b) => {
+            const va = a[S.k], vb = b[S.k];
+            if (S.k === "envois" || S.k === "id") return ((va || 0) - (vb || 0)) * S.d;
+            return String(va ?? "").localeCompare(String(vb ?? ""), "fr", { numeric: true }) * S.d;
+          });
+          const tot = fd.reduce((s2, f) => s2 + (f.n || 0), 0);
+          const dsh = (v) => (v === "" || v === undefined || v === null ? '<span class="mut">—</span>' : e(v));
+          const rail =
+            '<div class="card" style="padding:12px 16px;margin-bottom:14px"><div class="chips" style="align-items:center">' +
+            `<button class="${!fid ? "on" : ""}" onclick="V.cf('')">${ic("users")} Tous les contacts<small style="margin-left:7px;opacity:.6">${tot}</small></button>` +
+            fd
+              .map(
+                (f) =>
+                  `<span class="fp"><button class="${fid === String(f.id) ? "on" : ""}" onclick="V.cf(${f.id})">${ic("folder")} ${e(f.name)}<small style="margin-left:7px;opacity:.6">${f.n || 0}</small></button><span class="fop"><button class="mb" title="Renommer le dossier" onclick="V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="V.delFolder(${f.id})">${ic("trash")}</button></span></span>`,
+              )
+              .join("") +
+            `<button class="addf" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>` +
+            `</div><small class="mut" style="display:block;margin-top:9px">Classez vos clients par dossier. Cliquez sur une cellule du tableau pour la modifier directement (Entrée pour valider) ; cliquez sur un titre de colonne pour trier.</small></div>`;
+          const th = (k, l) => `<th class="sor" onclick="V.cSort('${k}')">${l}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</th>`;
+          const ced = (x, f, t) => `<td class="ced" data-v="${e(x[f] ?? "")}" onclick="V.cEdit(event,${x.id},'${f}','${t}')" title="Cliquer pour modifier">${dsh(x[f])}</td>`;
+          const body = rows
+            .map((x) => {
+              const fol = fd.find((f) => String(f.id) === String(x.folder_id));
+              return (
+                `<tr><td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>` +
+                ced(x, "prenom", "text") +
+                ced(x, "email", "email") +
+                ced(x, "profile", "text") +
+                ced(x, "whatsapp", "tel") +
+                `<td class="ced" data-v="${e(x.vous_etes ?? "")}" onclick="V.cEdit(event,${x.id},'vous_etes','dl')" title="Cliquer pour modifier">${dsh(x.vous_etes)}</td>` +
+                ced(x, "company", "text") +
+                ced(x, "formation", "text") +
+                `<td class="ced" data-v="${e(String(x.date_inscription || "").slice(0, 10))}" onclick="V.cEdit(event,${x.id},'date_inscription','date')" title="Cliquer pour modifier">${x.date_inscription ? dsh(String(x.date_inscription).slice(0, 10)) : '<span class="mut">—</span>'}</td>` +
+                `<td class="ced" data-v="${e(x.envois ?? 0)}" onclick="V.cEdit(event,${x.id},'envois','number')" title="Cliquer pour modifier">${e(x.envois ?? 0)}</td>` +
+                `<td><select class="cst" onchange="V.cSt(${x.id},this.value)" title="Statut">${CST.map((st) => `<option value="${st}"${st == (x.statut || "Nouveau") ? " selected" : ""}>${st}</option>`).join("")}</select></td>` +
+                `<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`
+              );
+            })
+            .join("");
           M(
             "Contacts",
-            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `${CFG.contactHookUrl ? `<div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:13px 20px"><span class="bd ok">Formulaire connecté</span><span class="mut" style="flex:1;min-width:240px">Les inscriptions de votre formulaire arrivent ici automatiquement (nom, email, téléphone, formation, entreprise, statut, commentaire).</span><a href="#set" style="text-decoration:none"><button class="s">${ic("set")} Adresse & options dans Paramètres</button></a></div>` : ""}<div class="card flush"><div class="tw"><table><thead><tr><th>Nom</th><th>Téléphone</th><th>Email</th><th>Entreprise</th><th>Formation</th><th>Statut</th><th>Commentaire</th><th></th></tr></thead><tbody>${c.map((x) => `<tr><td><b>${cn(x.id, x.name)}</b>${x.source ? `<br><span class="tag" style="margin-top:3px">${e(x.source)}</span>` : ""}</td><td>${e(x.phone)}</td><td>${e(x.email)}</td><td>${e(x.company)}</td><td class="wrap" style="max-width:150px">${e(x.formation)}</td><td><select class="cst" onchange="V.cSt(${x.id},this.value)">${CST.map((s) => `<option value="${s}"${s == (x.statut || "Nouveau") ? " selected" : ""}>${s}</option>`).join("")}</select></td><td class="wrap" style="max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(x.commentaire || "")}">${e(x.commentaire || "")}</td><td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=8 class="empty">Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus.</td></tr>'}</tbody></table></div></div>`,
+            `<div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.contacts(this.value)"></div><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `${rail}${CFG.contactHookUrl ? `<div class="card" style="margin-bottom:14px;display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:13px 20px"><span class="bd ok">Formulaire connecté</span><span class="mut" style="flex:1;min-width:240px">Les inscriptions arrivent ici automatiquement (nom, prénom, email, WhatsApp, profile, « vous êtes », formation, entreprise, date d'inscription, envois, commentaire) et sont rangées dans le dossier indiqué par le formulaire.</span><a href="#set" style="text-decoration:none"><button class="s">${ic("set")} Adresse & options dans Paramètres</button></a></div>` : ""}<div class="card flush"><div class="tw"><table><thead><tr>${th("name", "Nom")}${th("prenom", "Prénom")}${th("email", "Adresse email")}${th("profile", "Profile")}${th("whatsapp", "Numéro WhatsApp")}${th("vous_etes", "Vous êtes")}${th("company", "Entreprise")}${th("formation", "Formation souhaitée")}${th("date_inscription", "Date inscription")}${th("envois", "Envois")}${th("statut", "Statut")}<th></th></tr></thead><tbody>${body || `<tr><td colspan="12" class="empty">${fid ? "Ce dossier est vide — ajoutez un contact, ou faites envoyer le formulaire dans ce dossier (champ « dossier »)." : "Aucun contact. Ajoutez-en un, ou connectez votre formulaire avec le lien ci-dessus."}</td></tr>`}</tbody></table></div></div>`,
           );
+        },
+        cf(f) {
+          window._CF = f || "";
+          route();
+        },
+        cSort(k) {
+          const S = (window._CS = window._CS || { k: "id", d: -1 });
+          if (S.k === k) S.d = -S.d;
+          else {
+            S.k = k;
+            S.d = 1;
+          }
+          if (window._CROWS) this.cView();
+          else route();
+        },
+        cEdit(ev, id, f, t) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const td = ev.currentTarget;
+          if (!td || td.querySelector("input,select")) return;
+          const orig = td.innerHTML;
+          const v = td.dataset.v ?? "";
+          td.innerHTML =
+            t === "dl"
+              ? `<input type="text" list="vl_vetes" value="${e(v)}" placeholder="Vous êtes…"><datalist id="vl_vetes">${VETES.map((x) => `<option value="${e(x)}">`).join("")}</datalist>`
+              : `<input type="${t}" value="${e(v)}"${t === "number" ? ' min="0" step="1"' : ""}>`;
+          const inp = td.querySelector("input");
+          if (inp) {
+            inp.focus();
+            if (["text", "email", "tel"].includes(t)) inp.select();
+          }
+          let fin = false;
+          const save = async () => {
+            if (fin) return;
+            fin = true;
+            const nv = inp ? inp.value : "";
+            td.innerHTML = orig;
+            if (String(nv) === String(v)) return;
+            try {
+              await api("contacts/" + id, "PUT", { [f]: t === "number" ? +nv || 0 : nv });
+              toast("Modifié");
+              route();
+            } catch {
+              toast("Échec de la modification");
+            }
+          };
+          if (inp) {
+            inp.onblur = save;
+            inp.onkeydown = (e2) => {
+              if (e2.key === "Enter") {
+                e2.preventDefault();
+                inp.blur();
+              }
+              if (e2.key === "Escape") {
+                fin = true;
+                td.innerHTML = orig;
+              }
+            };
+            if (t === "date") inp.onchange = () => inp.blur();
+          }
+        },
+        async newFolder() {
+          form("Nouveau dossier", [["name", "Nom du dossier"]], async (b) => {
+            if (!String(b.name || "").trim()) return;
+            await api("folders", "POST", b);
+            toast("Dossier créé");
+          });
+        },
+        async renFolder(id) {
+          const f = (window._CFOLDERS || []).find((x) => String(x.id) === String(id));
+          if (!f) return;
+          form(
+            "Renommer le dossier",
+            [["name", "Nouveau nom"]],
+            async (b) => {
+              if (!String(b.name || "").trim()) return;
+              await api("folders/" + id, "PUT", b);
+              toast("Dossier renommé");
+            },
+            { name: f.name },
+          );
+        },
+        async delFolder(id) {
+          const f = (window._CFOLDERS || []).find((x) => String(x.id) === String(id));
+          if (!f || !confirm(`Supprimer le dossier « ${f.name} » ?\nLes contacts sont conservés (ils passent sans dossier).`)) return;
+          await api("folders/" + id, "DELETE");
+          if (String(window._CF || "") === String(id)) window._CF = "";
+          toast("Dossier supprimé");
+          route();
+        },
+        // Corbeille à côté de chaque suivi dans le menu latéral
+        async trDel(ev, id) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          const t = (TRK || []).find((x) => String(x.id) === String(id));
+          if (!t || !confirm(`Supprimer le suivi « ${t.name} » ?\nLes archivages associés seront aussi supprimés.`)) return;
+          await api("trackers/" + id, "DELETE");
+          toast("Suivi supprimé");
+          loadTabs();
+          if (location.hash === "#suivi/" + id) location.hash = "#n8n";
+          else if (location.hash === "#n8n" || location.hash === "#dash") route();
         },
         async hkRegen() {
           const r = await api("settings/hook-token", "POST");
@@ -2651,8 +3147,14 @@
           await api("contacts/" + i, "PUT", { statut: s });
           toast("Statut mis à jour : " + s);
         },
-        newC() {
-          form("Nouveau contact", CF, (b) => api("contacts", "POST", { ...b, statut: b.statut || "Nouveau" }));
+        async newC() {
+          const fd = await api("folders").catch(() => []);
+          form(
+            "Nouveau contact",
+            CF(fd),
+            (b) => api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null }),
+            location.hash.startsWith("#contacts") && window._CF ? { folder_id: window._CF } : {},
+          );
         },
         initC: (c) => {
           const n = (c.name || c.company || "?").trim();
@@ -2688,7 +3190,7 @@
     .split(",")
     .map((t) => (t.trim() ? `<span class="bd">${e(t)}</span>` : ""))
     .join("")}</div></div></div>
-  ${["email", "phone", "company", "formation", "statut", "commentaire"].map((k) => (c[k] ? `<div class="row"><span class="mut" style="min-width:120px">${{ email: "Email", phone: "Téléphone", company: "Entreprise", formation: "Formation souhaitée", statut: "Statut", commentaire: "Commentaire" }[k]}</span>${k == "statut" ? `<span class="bd in">${e(c[k])}</span>` : `<span>${e(c[k])}</span>`}</div>` : "")).join("")}
+  ${["prenom", "email", "phone", "whatsapp", "profile", "vous_etes", "company", "formation", "statut", "date_inscription", "envois", "commentaire"].map((k) => (c[k] !== undefined && c[k] !== null && c[k] !== "" ? `<div class="row"><span class="mut" style="min-width:120px">${{ prenom: "Prénom", email: "Adresse email", phone: "Téléphone", whatsapp: "Numéro WhatsApp", profile: "Profile", vous_etes: "Vous êtes", company: "Entreprise", formation: "Formation souhaitée", statut: "Statut", date_inscription: "Date d'inscription", envois: "Envois", commentaire: "Commentaire" }[k]}</span>${k == "statut" ? `<span class="bd in">${e(c[k])}</span>` : `<span>${e(c[k])}</span>`}</div>` : "")).join("")}
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
@@ -2785,7 +3287,13 @@
           }</div>`;
         },
         async editC(id) {
-          form("Modifier le contact", CF, (b) => api("contacts/" + id, "PUT", b), await api("contacts/" + id));
+          const [fd, c] = await Promise.all([api("folders").catch(() => []), api("contacts/" + id)]);
+          form(
+            "Modifier le contact",
+            CF(fd),
+            (b) => api("contacts/" + id, "PUT", { ...b, envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null }),
+            c,
+          );
         },
         newAct(id) {
           form(
@@ -2990,7 +3498,7 @@
             refresh,
             `<div class="kpis">${kpi("bolt", act + " / " + W.length, "Workflows actifs")}${kpi("play", nb(tot), "Exécutions récentes", "in")}${kpi("check", tot ? pct(ok, tot) + " %" : "—", "Taux de succès", "ok")}${kpi("alert", nb(er), "Exécutions en erreur", er ? "er" : "wa")}</div>
   <div class="g2"><div class="card"><h3>Activité sur 14 jours</h3><div class="sub">Exécutions par jour, tous workflows</div>${bars(o.days)}</div>
-  <div class="card"><h3>Mes suivis</h3><div class="sub">Onglets personnalisés (emailing, leads…)</div>${TRK.map((x) => `<div class="row"><span>${ic("list")} <a href="#suivi/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a><br><small class="mut">${e(x.workflow_name)}</small></span><a href="#suivi/${x.id}"><button class="s d">${ic("back")} </button></a></div>`).join("") || '<div class="mut" style="margin-bottom:12px">Aucun suivi pour le moment.</div>'}<button class="p" style="margin-top:12px" onclick="trackerWizard()">${ic("plus")} Créer un suivi</button></div></div>
+  <div class="card"><h3>Mes suivis</h3><div class="sub">Onglets personnalisés (emailing, leads…)</div>${TRK.map((x) => `<div class="row"><span>${ic("list")} <a href="#suivi/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a><br><small class="mut">${e(x.workflow_name)}</small></span><span style="display:inline-flex;gap:6px"><a href="#suivi/${x.id}" style="text-decoration:none"><button class="s d" title="Ouvrir le suivi">${ic("back")}</button></a><button class="g d s" title="Supprimer ce suivi" onclick="del('trackers',${x.id})">${ic("trash")}</button></span></div>`).join("") || '<div class="mut" style="margin-bottom:12px">Aucun suivi pour le moment.</div>'}<button class="p" style="margin-top:12px" onclick="trackerWizard()">${ic("plus")} Créer un suivi</button></div></div>
   <div class="card flush"><div class="hd"><div><h3>Workflows</h3><div class="sub" style="margin:0"><span class="pill ${s.ok ? "ok" : "er"}"><span class="dot ${s.ok ? "ok" : "er"}"></span>${s.ok ? "Connecté" : "Erreur"}</span> <code class="mono">${e(o.host)}</code> · ${o.executions} dernières exécutions analysées</div></div><div class="srch">${ic("search")}<input placeholder="Filtrer…" oninput="V.wfFilter(this.value)"></div></div><div class="tw"><table><thead><tr><th>Workflow</th><th>État</th><th class="num">Exéc.</th><th>Réussite</th><th class="num">Erreurs</th><th>Dernière exéc.</th><th class="num">Durée moy.</th><th></th></tr></thead><tbody id="wft"></tbody></table></div></div>`,
           );
           V.wfFilter("");
@@ -3034,6 +3542,7 @@
             e(wf.name),
             `<a href="#n8n"><button>${ic("back")} Retour</button></a><button onclick="route()">${ic("refresh")} Actualiser</button><button class="p" onclick="trackerWizard({workflow_id:'${e(id)}'})">${ic("plus")} Créer un suivi</button>`,
             `<div class="kpis">${kpi("play", ex.length, "Exécutions analysées")}${kpi("check", ex.length ? pct(ok, ex.length) + " %" : "—", "Taux de succès", "ok")}${kpi("alert", er, "Erreurs", er ? "er" : "wa")}${kpi("clock", dur(av && Math.round(av)), "Durée moyenne", "in")}</div>
+  <div class="card" id="wfout"><div class="hd" style="padding:14px 20px;border-bottom:1px solid var(--line)"><div><h3>Sortie du workflow (output)</h3><div class="sub" style="margin:0">Le résultat produit par la dernière exécution — la sortie finale du workflow</div></div><div class="act"><button class="s" onclick="V.outLoad('wfoutb',WFID)" title="Actualiser la sortie">${ic("refresh")}</button></div></div><div id="wfoutb" style="padding:16px 20px"></div></div>
   <div class="card"><h3>Exécutions par jour</h3><div class="sub">14 derniers jours</div>${bars(days)}</div>
   <div class="card flush" id="wfnd"><div class="hd"><div><h3>Nœuds et éléments détectés</h3><div class="sub" style="margin:0">Chargement…</div></div></div></div>
   <div class="card flush"><div class="hd"><div><h3>Dernières exécutions</h3><div class="sub" style="margin:0">Cliquez sur une ligne pour voir les données de chaque nœud</div></div><select onchange="V.exFilter('${e(id)}',this.value)"><option value="">Tous les statuts</option><option value="success">Succès</option><option value="error">Erreurs</option></select></div><div class="tw"><table><thead><tr><th>#</th><th>Statut</th><th>Démarrée</th><th>Mode</th><th class="num">Durée</th></tr></thead><tbody id="ext"></tbody></table></div></div>`,
@@ -3042,6 +3551,7 @@
           window.WFID = id;
           window.WFN = wf.name;
           V.exFilter(id, "");
+          V.outLoad("wfoutb", id).catch(() => {});
           V.wfNodes(id).catch(() => {});
         },
         exFilter(id, f) {
@@ -3068,6 +3578,39 @@
             (rows.length
               ? `<div class="tw"><table><thead><tr><th>Nœud</th><th class="num">Éléments (dernière)</th><th class="num">Max</th><th class="num">Moyenne</th><th class="num">Exécutions vues</th><th class="num">Erreurs</th><th></th></tr></thead><tbody>${rows.map((x) => `<tr><td><b>${e(x.name)}</b>${x.lastError ? `<br><small class="late">${e(String(x.lastError).slice(0, 90))}</small>` : ""}</td><td class="num">${x.count}</td><td class="num">${x.max}</td><td class="num">${x.avg}</td><td class="num">${x.runs}</td><td class="num ${x.errors ? "late" : ""}">${x.errors}</td><td class="num" onclick="event.stopPropagation()"><button class="s" data-n="${e(x.name)}" onclick="trackerWizard({workflow_id:'${e(id)}',node:this.dataset.n},1)">${ic("plus")} Suivre</button></td></tr>`).join("")}</tbody></table></div>`
               : `<div class="empty">Aucune donnée d'exécution enregistrée pour ce workflow. Lancez-le une fois (avec « Save execution data » activé) puis actualisez.</div>`);
+        },
+        async outLoad(cid, wid, node) {
+          const el = document.getElementById(cid);
+          if (!el) return;
+          el.dataset.wf = String(wid);
+          el.innerHTML = '<div class="sk" style="height:44px;margin-bottom:10px"></div><div class="sk" style="height:110px"></div>';
+          let o;
+          try {
+            o = await api("n8n/output?workflowId=" + encodeURIComponent(wid) + (node ? "&node=" + encodeURIComponent(node) : ""));
+          } catch {
+            o = { error: "Connexion impossible" };
+          }
+          if (!document.getElementById(cid) || el.dataset.wf !== String(wid)) return; // la vue a changé entre-temps
+          if (o.error) return (el.innerHTML = alertBox("Sortie indisponible", e(o.error), "er"));
+          if (!o.execution) return (el.innerHTML = '<div class="empty">Aucune exécution enregistrée pour ce workflow. Lancez-le une fois dans n8n, puis actualisez.</div>');
+          if (o.noData)
+            return (el.innerHTML =
+              '<div class="empty">Aucune donnée d\'exécution enregistrée. Dans n8n, réglez « Save execution data » sur « Save all » (paramètres du workflow), exécutez-le, puis actualisez.</div>');
+          const chips = (o.nodes || [])
+            .map(
+              (n2) =>
+                `<button data-c="${cid}" data-w="${e(wid)}" data-n="${e(n2.name)}" class="${n2.name == o.node ? "on" : ""}" onclick="V.outLoad(this.dataset.c,this.dataset.w,this.dataset.n)" title="${n2.count} élément(s)${n2.error ? " · " + e(n2.error) : ""}">${e(n2.name)} <span class="mut">${n2.count}</span></button>`,
+            )
+            .join("");
+          el.innerHTML =
+            (o.error ? alertBox("Erreur d'exécution", e(o.error), "er") : "") +
+            `<div class="sub" style="margin:0 0 12px">Dernière exécution : ${sbd(o.execution.status)} · ${fd(o.execution.startedAt)} · ${dur(o.execution.ms)}${o.execution.id ? ' · <span class="mono">#' + e(o.execution.id) + "</span>" : ""}</div>` +
+            ((o.nodes || []).length > 1 ? `<div class="chips" style="margin-bottom:12px">${chips}</div>` : "") +
+            (o.rows && o.rows.length
+              ? `<div class="tw" style="max-height:400px;border:1px solid var(--line);border-radius:10px"><table><thead><tr>${o.keys.map((k2) => `<th>${e(k2)}</th>`).join("")}</tr></thead><tbody>${o.rows
+                  .map((r2) => `<tr>${r2.map((v2) => `<td class="wrap" style="max-width:280px">${e(v2)}</td>`).join("")}</tr>`)
+                  .join("")}</tbody></table></div>${o.total > 60 ? `<div class="sub" style="margin-top:8px">${o.total} élément(s) · 60 affichés</div>` : ""}`
+              : `<div class="empty">Le nœud de sortie n'a produit aucun élément${(o.nodes || []).some((x2) => x2.error) ? " — le workflow s'est terminé avec une erreur" : ""}.</div>`);
         },
         async exec(id, node) {
           dlg('<div class="sk"></div><div class="sk"></div>', 1);
@@ -3142,11 +3685,13 @@
             e(t.name),
             A,
             `<div class="kpis">${kpi("play", k.execs, "Exécutions analysées")}${kpi("check", k.execs ? pct(k.success, k.execs) + " %" : "—", "Taux de succès", "ok")}${kpi("mail", nb(k.items), "Éléments traités", "in")}${kpi("alert", k.error, "Exécutions en erreur", k.error ? "er" : "wa")}${ag}</div>
+  <div class="card" id="trkout"><div class="hd" style="padding:14px 20px;border-bottom:1px solid var(--line)"><div><h3>Sortie du workflow (output)</h3><div class="sub" style="margin:0">Le résultat produit par la dernière exécution du workflow suivi</div></div><div class="act"><button class="s" onclick="V.outLoad('trkoutb',TD.t.workflow_id)" title="Actualiser la sortie">${ic("refresh")}</button></div></div><div id="trkoutb" style="padding:16px 20px"></div></div>
   <div class="${gr ? "g2" : ""}"><div class="card"><h3>Activité</h3><div class="sub">Exécutions par jour</div>${bars(d.days)}</div>${gr ? `<div>${gr}</div>` : ""}</div>
   <div class="card flush"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Données extraites</h3><div class="sub" style="margin:0">${d.total} ligne(s)${d.total > 300 ? " · 300 affichées (export CSV complet)" : ""}</div></div><div class="srch">${ic("search")}<input placeholder="Filtrer…" oninput="V.tFilter(this.value)"></div><button onclick="V.tCsv()">${ic("dl")} CSV</button></div><div class="tw" style="max-height:520px"><table><thead><tr><th>Date</th><th>Statut</th>${t.mode == "runs" ? '<th class="num">Éléments</th>' : ""}${cols.map((c) => `<th>${e(c.label || c.path)}</th>`).join("")}</tr></thead><tbody id="tb"></tbody></table></div></div><div class="card flush" id="snaps"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Historique archivé</h3><div class="sub" style="margin:0">Statistiques et résultats conservés en base à chaque consultation (1 archivage / minute max) ou via « Archiver »</div></div></div><div id="snapl"><div class="empty">Chargement…</div></div></div>`,
             `${e(t.workflow_name || t.workflow_id)} · nœud « ${e(t.node)} » · ${t.mode == "items" ? "une ligne par élément" : "une ligne par exécution"}`,
           );
           V.tFilter("");
+          V.outLoad("trkoutb", t.workflow_id).catch(() => {});
           V.loadSnaps(t.id);
         },
         tFilter(q) {
@@ -3300,6 +3845,10 @@
           );
           const m = $("#msgs2");
           m.scrollTop = m.scrollHeight;
+          const aw = document.querySelector(".aiwrap");
+          const key = a + "|" + V.sess(a);
+          if (aw) aw.style.animation = window._aiKey === key ? "none" : ""; // le déroulé ne se rejoue pas à chaque message
+          window._aiKey = key;
           $("#q").focus();
           V.aiSess();
         },
@@ -3382,6 +3931,7 @@
           if (!t || BUSY) return;
           BUSY = 1;
           $("#sb").disabled = true;
+          $("#sb").classList.add("busy");
           const a = CUR,
             h = (CH[a] = CH[a] || []);
           h.push({ role: "user", content: t });
@@ -3395,6 +3945,8 @@
           const _lt = setInterval(() => {
             const el = document.getElementById("liveT");
             if (!el) return clearInterval(_lt);
+          const _sb = $("#sb");
+          if (_sb) _sb.classList.remove("busy");
             el.textContent = ++_ls + " s";
           }, 1000);
           $("#msgs2").scrollTop = $("#msgs2").scrollHeight;
@@ -3513,7 +4065,7 @@
             `${brandCards()}
   <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}</div></div>
 
-  <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms, Make…). Chaque inscription crée automatiquement le contact ici : nom, email, téléphone, formation souhaitée, entreprise, statut, commentaire.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
+  <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms, Make…). Chaque inscription crée automatiquement le contact ici : nom, prénom, email, téléphone, WhatsApp, profile, « vous êtes », formation souhaitée, entreprise, statut, date d'inscription, envois, commentaire — et le champ « dossier » range le contact dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
   <div style="padding:2px 20px 4px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
   <div style="padding:8px 20px 16px"><div class="chips">${["nom", "prénom", "email", "téléphone", "formation", "entreprise", "statut", "commentaire", "source"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:8px">Exemple : <code>curl -X POST ${e(CFG.contactHookUrl || "")} -H "content-type: application/json" -d '{"nom":"Karim","email":"karim@mail.com","telephone":"0555…","formation":"Développement Web","entreprise":"ACME","commentaire":"Veut commencer en janvier"}'</code></p></div></div>
 
@@ -3537,7 +4089,7 @@
 
   <div class="card" id="cx-d"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>4 · MCP CRM — connecter vos agents IA</h3><div class="sub" style="margin:0">Le MCP (Model Context Protocol) branche vos agents IA directement sur le CRM : ils peuvent chercher et créer des clients, ajouter des tâches et des notes, créer des alertes, consulter les suivis — travailler dans le CRM à votre place.</div></div><div class="act"><button class="s" onclick="copyTxt(CFG.mcpUrl,'Adresse MCP copiée')">${ic("copy")} Copier</button></div></div>
   <div style="padding:2px 20px 8px"><div class="hkurl" id="mcpurl">${e(CFG.mcpUrl || "")}</div></div>
-  <div style="padding:0 20px 12px"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div></div>
+  <div style="padding:0 20px 12px"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "list_folders · dossiers de contacts", "create_folder · créer un dossier", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div></div>
   <div style="padding:0 20px 16px"><p class="mut">Dans n8n : nœud <b>MCP Client</b> → Server URL = cette adresse (elle contient déjà la clé, sinon mettez-la en en-tête <code>Authorization: Bearer</code>). Dans Claude, ChatGPT ou LibreChat : connecteur personnalisé de type « MCP / HTTP » avec cette URL. La clé est incluse dans l'adresse : ne la publiez pas — pour la changer, modifiez <code>API_KEY</code> dans Coolify.</p></div></div>
 
   <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
@@ -3709,7 +4261,56 @@
         $("#tgt").textContent = d ? "Mode clair" : "Mode sombre";
       }
       addEventListener("hashchange", route);
+      // ===== v4.2 : barre latérale réductible + menu mobile interactif =====
+      const sbSet = (on) => {
+        document.documentElement.dataset.sb = on ? "1" : "0";
+        localStorage.sbmin = on ? "1" : "0";
+        const t = $("#sbt2");
+        if (t) t.textContent = on ? "Déplier le menu" : "Réduire le menu";
+      };
+      const sbM = (on) => {
+        const a = document.querySelector("aside"),
+          b = $("#sbbk"),
+          now = on === undefined ? !a.classList.contains("open") : !!on;
+        a.classList.toggle("open", now);
+        if (b) b.classList.toggle("on", now);
+      };
+      V.sbT = () => sbSet(document.documentElement.dataset.sb != "1");
+      addEventListener("keydown", (ev) => {
+        if (ev.key == "Escape") sbM(0);
+      });
+      addEventListener("hashchange", () => {
+        if (matchMedia("(max-width:980px)").matches) sbM(0); // sur mobile, referme le menu après un clic de navigation
+      });
+      let _sx = 0,
+        _sy = 0,
+        _edge = 0;
+      addEventListener(
+        "touchstart",
+        (ev) => {
+          const t = ev.touches[0];
+          _sx = t.clientX;
+          _sy = t.clientY;
+          _edge = matchMedia("(max-width:980px)").matches && _sx < 36;
+        },
+        { passive: true },
+      );
+      addEventListener(
+        "touchend",
+        (ev) => {
+          const t = ev.changedTouches[0],
+            dx = t.clientX - _sx,
+            dy = Math.abs(t.clientY - _sy),
+            open = document.querySelector("aside").classList.contains("open");
+          if (open && dx < -50 && dy < 70) sbM(0); // balayage vers la gauche : referme
+          else if (_edge && dx > 45 && dy < 70) sbM(1); // balayage depuis le bord gauche : ouvre
+        },
+        { passive: true },
+      );
       $("#setl").innerHTML = ic("set") + "<span>Paramètres</span>";
+      $("#setl").title = "Paramètres";
+      $("#sbi").innerHTML = ic("back");
+      if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = "Déplier le menu"; }
       $("#lgi").innerHTML = ic("out");
       th();
       Promise.all([api("config"), loadTabs()]).then(([c]) => {
