@@ -96,6 +96,7 @@ const tsStr = d => { const p = n => String(n).padStart(2, '0'); return d.getUTCF
 if (PGURL) {
   let pg;
   try { pg = (await import('pg')).default; } catch { throw new Error('POSTGRES_URL est défini : ajoutez le paquet pg (npm i pg) ou retirez POSTGRES_URL'); }
+  pg.types.setTypeParser(20, Number); // COUNT(*) renvoyé en nombre et non en texte
   pool = new pg.Pool({ connectionString: PGURL, max: 8, idleTimeoutMillis: 30000, ssl: /sslmode=(require|true)|ssl=true/.test(PGURL) ? { rejectUnauthorized: false } : undefined });
   DIALECT = 'postgres';
   let lastErr = null;
@@ -145,6 +146,7 @@ for (const [col, def] of [['formation', 'TEXT'], ['statut', "TEXT DEFAULT 'Nouve
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
+  s = s.replace(/ LIKE /g, ' ILIKE '); // comme SQLite : sans distinction majuscules/minuscules
   let max = 0;
   let out = s.replace(/\?(\d+)/g, (m, n) => { max = Math.max(max, +n); return '$' + n; });
   return out.replace(/\?/g, () => '$' + (++max));
@@ -175,8 +177,8 @@ const HAS = ['activities', 'tasks', 'contracts', 'payments'];
 // ---------- cache Redis optionnel (accélère le dashboard n8n ; la persistance reste en SQL) ----------
 let RC = null;
 if (env.REDIS_URL) {
-  try { const { createClient } = await import('redis'); RC = createClient({ url: env.REDIS_URL }); RC.on('error', () => {}); await RC.connect(); console.log('Redis connecté : ' + env.REDIS_URL); }
-  catch (e) { console.warn('Redis non disponible : ' + e.message); RC = null; }
+  try { const { createClient } = await import('redis'); RC = createClient({ url: env.REDIS_URL }); RC.on('error', () => {}); await Promise.race([RC.connect(), new Promise((_, ko) => setTimeout(() => ko(new Error('délai de 5 s dépassé')), 5000))]); console.log('Redis connecté'); }
+  catch (e) { console.warn('Redis non disponible : ' + e.message); RC?.disconnect().catch(() => {}); RC = null; }
 }
 const TTL = Math.max(5, parseInt(env.REDIS_TTL, 10) || 30);
 // Cache mémoire + stale-while-revalidate : dès qu'une valeur (même périmée) existe, elle est servie
@@ -225,7 +227,8 @@ const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?
 const hookToken = async () => { let t = await getSetting('contact_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); } return t; };
 // Token du webhook ALERTES : les workflows n8n poussent leurs alertes via /api/hooks/alerts/<token> (affiché dans Paramètres)
 const alertToken = async () => { let t = await getSetting('alert_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); } return t; };
-const prep = b => { const o = { ...b }; if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
+const NUM = ['contact_id', 'contract_id', 'premium', 'amount', 'done', 'lim'];
+const prep = b => { const o = { ...b }; for (const f of NUM) { if (o[f] === '') o[f] = f === 'lim' ? undefined : f === 'done' ? 0 : null; else if (typeof o[f] === 'boolean') o[f] = o[f] ? 1 : 0; } if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
 const insert = async (t, b) => {
   b = prep(b);
   const k = FA[t].filter(f => b[f] !== undefined);
@@ -546,7 +549,7 @@ const mcpCall = async (name, a = {}) => {
       return { ok: 1, alert: d };
     }
     case 'list_alerts': {
-      const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT ?', a.status || null, a.severity || null, lim);
+      const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (CAST(?1 AS TEXT) IS NULL OR a.status=?1) AND (CAST(?2 AS TEXT) IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT ?', a.status || null, a.severity || null, lim);
       return { count: rows.length, alerts: rows.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) };
     }
     case 'get_stats': {
@@ -769,7 +772,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         await maybeScan();
         const st = q.get('status'), sv = q.get('severity');
-        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT 300', st, sv);
+        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (CAST(?1 AS TEXT) IS NULL OR a.status=?1) AND (CAST(?2 AS TEXT) IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT 300', st, sv);
         return send(200, rows.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })));
       }
       if (req.method === 'POST' && id === 'read-all') { await run("UPDATE alerts SET status='read' WHERE status='unread'"); return send(200, { ok: 1 }); }
@@ -818,7 +821,7 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         if (r === 'contacts') return send(200, id ? (await one('SELECT * FROM contacts WHERE id=?', id)) || {} : await all('SELECT * FROM contacts WHERE name LIKE ?1 OR email LIKE ?1 OR phone LIKE ?1 OR company LIKE ?1 OR formation LIKE ?1 OR commentaire LIKE ?1 ORDER BY id DESC', `%${q.get('q') || ''}%`));
         if (id) return send(200, (await one(`SELECT * FROM ${r} WHERE id=?`, id)) || {});
-        if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (?1 IS NULL OR t.contact_id=?1) ORDER BY t.id DESC`, q.get('contact_id')));
+        if (HAS.includes(r)) return send(200, await all(`SELECT t.*, c.name contact_name FROM ${r} t LEFT JOIN contacts c ON c.id=t.contact_id WHERE (CAST(?1 AS INTEGER) IS NULL OR t.contact_id=CAST(?1 AS INTEGER)) ORDER BY t.id DESC`, q.get('contact_id')));
         return send(200, await all(`SELECT * FROM ${r} ORDER BY id DESC`));
       }
       if (req.method === 'POST') {
