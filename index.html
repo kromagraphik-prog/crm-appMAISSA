@@ -2697,6 +2697,132 @@
       .selbar button {
         white-space: nowrap;
       }
+      /* v4.6 : documentation technique repliable dans Paramètres — détail plié par défaut, le design reste léger */
+      details.doc {
+        border: 1px solid var(--line2);
+        border-radius: 10px;
+        margin: 0 20px 14px;
+        background: var(--sf2);
+        overflow: hidden;
+      }
+      details.doc summary {
+        cursor: pointer;
+        padding: 10px 14px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--mu);
+        list-style: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        user-select: none;
+      }
+      details.doc summary::-webkit-details-marker {
+        display: none;
+      }
+      details.doc summary::before {
+        content: "▸";
+        font-size: 11px;
+        color: var(--mu2);
+        transition: transform 0.15s ease;
+        flex-shrink: 0;
+      }
+      details.doc[open] summary::before {
+        transform: rotate(90deg);
+      }
+      details.doc summary:hover {
+        color: var(--tx);
+      }
+      details.doc .dc {
+        padding: 2px 14px 14px;
+      }
+      /* v4.6 : assistant d'import façon Google Sheets */
+      .imptabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 14px;
+      }
+      .imptabs button {
+        flex: 1;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        white-space: nowrap;
+      }
+      .imptabs button.on {
+        border-color: var(--ac);
+        color: var(--ac);
+        background: var(--ac2);
+      }
+      .impmap {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+        max-height: 250px;
+        overflow: auto;
+        border: 1px solid var(--line2);
+        border-radius: 10px;
+        padding: 8px 12px;
+        margin-top: 6px;
+        background: var(--sf);
+      }
+      .impmap .imr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+        gap: 6px;
+        align-items: center;
+        font-size: 12.5px;
+      }
+      .impmap .imr .ar {
+        color: var(--mu2);
+        text-align: center;
+        flex-shrink: 0;
+      }
+      .impmap .imr select {
+        width: 100%;
+        font-size: 12.5px;
+        padding: 5px 8px;
+      }
+      .impmap .imr .hl {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .impmap .imr.hd {
+        font-size: 10.5px;
+        font-weight: 700;
+        color: var(--mu2);
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+      .impprev {
+        max-height: 190px;
+      }
+      .imperr {
+        display: none;
+        background: var(--erb);
+        color: var(--er);
+        border-radius: 9px;
+        padding: 9px 12px;
+        font-size: 12.5px;
+        margin-top: 10px;
+      }
+      .impres {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+      }
+      .impres .okic {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        background: var(--okb);
+        color: var(--ok);
+        display: grid;
+        place-items: center;
+        flex-shrink: 0;
+      }
     </style>
   </head>
   <body>
@@ -3103,7 +3229,7 @@
               ic("plus") +
               " Paiement</button>",
             `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
-  <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte. Les échecs de workflows n8n, retards de paiement et échéances apparaîtront ici.</div>'}</div>
+  <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
   <div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>
   <div class="card"><h3>Activité récente</h3><div class="sub">Dernières actions dans le CRM</div>${
@@ -3125,7 +3251,7 @@
             "Alertes et notifications",
             `<button onclick="pollN()">${ic("refresh")} Actualiser</button>${f == "unread" ? '<button class="p" onclick="V.readAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}`,
             SK,
-            "Échecs de workflows n8n, retards de paiement, contrats à expiration, tâches à échéance",
+            "Échecs de workflows n8n, retards, échéances",
           );
           const q = f == "unread" ? "?status=unread" : f == "resolved" ? "?status=resolved" : f == "critical" ? "?severity=critical" : "";
           const l = await api("alerts" + q);
@@ -3142,7 +3268,7 @@
               .map(([k, lb]) => `<a class="${k == f ? "on" : ""}" href="#alerts/${k}">${lb}</a>`)
               .join("")}</div>
   <div style="display:flex;flex-direction:column;gap:10px">${Array.isArray(l) && l.length ? l.map(V.acard).join("") : '<div class="card empty">Aucune alerte ici. 👍</div>'}</div>`,
-            "Les alertes arrivent automatiquement des workflows n8n (webhook) et du CRM lui-même (tâches, contrats, paiements)",
+            "Reçues de n8n et générées automatiquement par le CRM",
           );
         },
         async markA(i, s) {
@@ -3245,13 +3371,10 @@
               })
               .join("") +
             `<div class="fcard new" onclick="V.newFolder()" title="Créer un nouveau dossier"><div class="fic new">${ic("plus")}</div><b>Nouveau dossier</b><small>Rangez vos contacts par groupe</small></div>`;
-          const hint = fd.length
-            ? ""
-            : `<div class="card" style="margin-bottom:14px"><b>Vos dossiers de contacts</b><p class="mut" style="margin:6px 0 0">Créez un premier dossier (ex. « Prospects », « Formations Informatique »…), ouvrez-le, puis cochez un, plusieurs ou tous les contacts pour les déplacer ou les supprimer — comme sur Google Sheets.</p></div>`;
           M(
             "Contacts",
-            `<button class="p" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>`,
-            `${hint}<div class="fgrid">${cards}</div><small class="mut" style="display:block;margin-top:14px">Ouvrez un dossier pour retrouver le tableau façon Google Sheets : tout cocher, supprimer, tout supprimer, déplacer vers un autre dossier, ajouter ou supprimer des colonnes. Survolez un dossier pour le renommer ou le supprimer.</small>`,
+            `<button onclick="V.impWiz()" title="Importer des contacts depuis Google Sheets (fichier CSV, copier-coller ou feuille partagée)">${ic("up")} Importer</button><button class="p" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>`,
+            `<div class="fgrid">${cards}</div>`,
           );
         },
         cView() {
@@ -3274,7 +3397,7 @@
           const fol = fid && fid !== "none" ? fd.find((f) => String(f.id) === fid) : null;
           // Barre d'actions groupées : tout cocher, déplacer, supprimer la sélection, tout supprimer
           const selbar =
-            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><button class="s sdel" ${sel.size ? "" : "disabled"} onclick="V.cDelSel()" title="Supprimer les contacts cochés — une confirmation est demandée">${ic("trash")} Supprimer${sel.size ? " (" + sel.size + ")" : ""}</button>${rows.length ? `<button class="s sdel" onclick="V.cDelAll()" title="Supprimer tous les contacts affichés — une confirmation est demandée">${ic("trash")} Tout supprimer (${rows.length})</button>` : ""}<span class="mut cnt" style="flex:1;text-align:right">Cliquez sur une cellule pour la modifier, sur un titre de colonne pour trier.</span></div>`;
+            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><button class="s sdel" ${sel.size ? "" : "disabled"} onclick="V.cDelSel()" title="Supprimer les contacts cochés — une confirmation est demandée">${ic("trash")} Supprimer${sel.size ? " (" + sel.size + ")" : ""}</button>${rows.length ? `<button class="s sdel" onclick="V.cDelAll()" title="Supprimer tous les contacts affichés — une confirmation est demandée">${ic("trash")} Tout supprimer (${rows.length})</button>` : ""}</div>`;
           const vis = this.cCols();
           const th = (k, l) => `<th class="sor" onclick="V.cSort('${k}')">${l}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</th>`;
           // Colonne personnalisée : renommer / supprimer au survol de l'en-tête (façon Google Sheets)
@@ -3317,13 +3440,13 @@
                   `<label><input type="checkbox" ${k === "name" ? "checked disabled" : vis.some(([vk]) => vk === k) ? "checked" : ""} onchange="${k === "name" ? "" : `V.colTog('${k}',this.checked)`}"> ${l}${k === "name" ? ' <small class="mut">(toujours affichée)</small>' : ""}</label>`,
               )
               .join("") +
-            `<div class="fx">Décochez une colonne pour la retirer du tableau et gagner de la place — le réglage est mémorisé. Pour ajouter vos propres colonnes, utilisez « + Colonne » (chaque dossier a les siennes) ; pour en supprimer, survolez son titre.</div></div></span>`;
+            `<div class="fx">Décochez pour masquer une colonne. « + Colonne » en ajoute ; survolez un titre pour renommer ou supprimer.</div></div></span>`;
           const addCol = fid && fid !== "none" ? `<button class="s" onclick="V.cAddCol()" title="Ajouter une colonne personnalisée à ce dossier (façon Google Sheets)">${ic("plus")} Colonne</button>` : "";
           const titre = fid === "none" ? "Sans dossier" : fol ? fol.name : "Tous les contacts";
           M(
             "Contacts · " + e(titre) + ` <small class="mut" style="font-weight:400">(${rows.length})</small>`,
-            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${addCol}${colpop}<button class="s" onclick="V.cExport()" title="Exporter les contacts affichés en CSV (Excel, Google Sheets)">${ic("dl")} CSV</button><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
-            `${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier — tout est déjà classé." : fid ? "Ce dossier est vide — ajoutez un contact avec « Nouveau », ou allez dans « Tous les contacts », cochez des contacts puis déplacez-les ici." : "Aucun contact. Ajoutez-en un avec le bouton Nouveau, ou connectez votre formulaire (adresse dans Paramètres)."}</td></tr>`}</tbody></table></div></div>`,
+            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${addCol}${colpop}<button class="s" onclick="V.impWiz()" title="Importer des contacts depuis Google Sheets (fichier CSV, copier-coller ou feuille partagée)">${ic("up")} Importer</button><button class="s" onclick="V.cExport()" title="Exporter les contacts affichés en CSV (Excel, Google Sheets)">${ic("dl")} CSV</button><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier." : fid ? "Dossier vide — ajoutez un contact avec « Nouveau », ou importez une feuille avec « Importer »." : "Aucun contact — ajoutez-en un ou importez votre feuille Google Sheets."}</td></tr>`}</tbody></table></div></div>`,
           );
         },
         cf(v) {
@@ -3607,6 +3730,17 @@
             await api("folders", "POST", b);
             toast("Dossier créé");
           });
+        },
+        // v4.6 : assistant d'import façon Google Sheets (fichier CSV, copier-coller, feuille partagée)
+        impWiz() {
+          IMP.open();
+        },
+        impNav(fid) {
+          cl();
+          const h = fid ? "#contacts/f/" + fid : "#contacts/all";
+          if (location.hash === h) route();
+          else location.hash = h;
+          loadTabs();
         },
         async renFolder(id) {
           const f = (window._CFOLDERS || []).find((x) => String(x.id) === String(id));
@@ -4239,7 +4373,7 @@
             `<div class="kpis">${kpi("play", k.execs, "Exécutions analysées")}${kpi("check", k.execs ? pct(k.success, k.execs) + " %" : "—", "Taux de succès", "ok")}${kpi("mail", nb(k.items), "Éléments traités", "in")}${kpi("alert", k.error, "Exécutions en erreur", k.error ? "er" : "wa")}${ag}</div>
   <div class="card" id="trkout"><div class="hd" style="padding:14px 20px;border-bottom:1px solid var(--line)"><div><h3>Sortie du workflow (output)</h3><div class="sub" style="margin:0">Le résultat produit par la dernière exécution du workflow suivi</div></div><div class="act"><button class="s" onclick="V.outLoad('trkoutb',TD.t.workflow_id)" title="Actualiser la sortie">${ic("refresh")}</button></div></div><div id="trkoutb" style="padding:16px 20px"></div></div>
   <div class="${gr ? "g2" : ""}"><div class="card"><h3>Activité</h3><div class="sub">Exécutions par jour</div>${bars(d.days)}</div>${gr ? `<div>${gr}</div>` : ""}</div>
-  <div class="card flush"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Données extraites</h3><div class="sub" style="margin:0">${d.total} ligne(s)${d.total > 300 ? " · 300 affichées (export CSV complet)" : ""}</div></div><div class="srch">${ic("search")}<input placeholder="Filtrer…" oninput="V.tFilter(this.value)"></div><button onclick="V.tCsv()">${ic("dl")} CSV</button></div><div class="tw" style="max-height:520px"><table><thead><tr><th>Date</th><th>Statut</th>${t.mode == "runs" ? '<th class="num">Éléments</th>' : ""}${cols.map((c) => `<th>${e(c.label || c.path)}</th>`).join("")}</tr></thead><tbody id="tb"></tbody></table></div></div><div class="card flush" id="snaps"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Historique archivé</h3><div class="sub" style="margin:0">Statistiques et résultats conservés en base à chaque consultation (1 archivage / minute max) ou via « Archiver »</div></div></div><div id="snapl"><div class="empty">Chargement…</div></div></div>`,
+  <div class="card flush"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Données extraites</h3><div class="sub" style="margin:0">${d.total} ligne(s)${d.total > 300 ? " · 300 affichées (export CSV complet)" : ""}</div></div><div class="srch">${ic("search")}<input placeholder="Filtrer…" oninput="V.tFilter(this.value)"></div><button onclick="V.tCsv()">${ic("dl")} CSV</button></div><div class="tw" style="max-height:520px"><table><thead><tr><th>Date</th><th>Statut</th>${t.mode == "runs" ? '<th class="num">Éléments</th>' : ""}${cols.map((c) => `<th>${e(c.label || c.path)}</th>`).join("")}</tr></thead><tbody id="tb"></tbody></table></div></div><div class="card flush" id="snaps"><div class="hd" style="padding:16px 20px;border-bottom:1px solid var(--line)"><div><h3>Historique archivé</h3><div class="sub" style="margin:0">Conservés à chaque consultation ou via « Archiver »</div></div></div><div id="snapl"><div class="empty">Chargement…</div></div></div>`,
             `${e(t.workflow_name || t.workflow_id)} · nœud « ${e(t.node)} » · ${t.mode == "items" ? "une ligne par élément" : "une ligne par exécution"}`,
           );
           V.tFilter("");
@@ -4333,7 +4467,7 @@
           M(
             "Consignes du chatbot",
             `<button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button>`,
-            `<div class="card"><h3>${ic("bot")} Comment le chatbot doit parler à vos clients</h3><div class="sub">Écrivez ici les consignes : ton à utiliser, politesse, informations sur vos formations et vos prix, réponses aux questions fréquentes, quoi faire quand un client veut s'inscrire… Enregistrez, puis cliquez sur « Envoyer au chatbot » pour les appliquer immédiatement. Le chat les utilise aussi automatiquement à chaque message.</div>
+            `<div class="card"><h3>${ic("bot")} Consignes du chatbot</h3><div class="sub">Ton, formations, prix, réponses aux questions fréquentes — puis « Envoyer au chatbot ».</div>
   <textarea id="botc" rows="10" placeholder="Exemple : Tu es l'assistant de [nom de l'entreprise]. Tu réponds toujours en français, avec politesse et professionnalisme. Tu présentes nos formations : nom, durée, prix. Si un client veut s'inscrire, demande son nom, son email et son téléphone. Ne promets jamais de remise sans accord…">${e(cons)}</textarea>
   <div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave()">${ic("check")} Enregistrer les consignes</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button></div>
   <p class="mut" style="margin-top:10px">L'adresse du chatbot (le webhook qui reçoit les consignes) se configure dans <a href="#set" style="color:var(--ac);text-decoration:none">Paramètres → Connexion du chatbot</a>.</p></div>
@@ -4617,18 +4751,18 @@
             `${brandCards()}
   <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}</div></div>
 
-  <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire (site web, n8n, Google Forms, Make…). Chaque inscription crée automatiquement le contact ici : nom, prénom, email, téléphone, WhatsApp, profile, « vous êtes », formation souhaitée, entreprise, statut, date d'inscription, envois, commentaire — et le champ « dossier » range le contact dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
-  <div style="padding:2px 20px 4px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
-  <div style="padding:8px 20px 16px"><div class="chips">${["nom", "prénom", "email", "téléphone", "formation", "entreprise", "statut", "commentaire", "source"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:8px">Exemple : <code>curl -X POST ${e(CFG.contactHookUrl || "")} -H "content-type: application/json" -d '{"nom":"Karim","email":"karim@mail.com","telephone":"0555…","formation":"Développement Web","entreprise":"ACME","commentaire":"Veut commencer en janvier"}'</code></p></div></div>
+  <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire : chaque inscription crée le contact ici, rangé dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
+  <div style="padding:2px 20px 14px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
+  <details class="doc"><summary>Champs acceptés &amp; exemple curl</summary><div class="dc"><div class="chips">${["nom", "prénom", "email", "téléphone", "formation", "entreprise", "statut", "commentaire", "source"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:8px">Exemple : <code>curl -X POST ${e(CFG.contactHookUrl || "")} -H "content-type: application/json" -d '{"nom":"Karim","email":"karim@mail.com","telephone":"0555…","formation":"Développement Web","entreprise":"ACME","commentaire":"Veut commencer en janvier"}'</code></p></div></details></div>
 
-  <div class="card" id="cx-b"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>2 · Webhook Alertes — vos alertes créées dans n8n</h3><div class="sub" style="margin:0">Créez vos workflows d'alertes dans n8n, puis terminez-les par un nœud <b>HTTP Request (POST)</b> vers cette adresse : l'alerte arrive aussitôt dans la cloche 🔔 et l'onglet Alertes du CRM. Si l'email ou le téléphone correspond à un client, l'alerte est liée à sa fiche.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.alertsHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.alRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.alTest()">${ic("zap")} Envoyer un test</button></div></div>
-  <div style="padding:2px 20px 4px"><div class="hkurl" id="alurl">${e(CFG.alertsHookUrl || "")}</div></div>
-  <div style="padding:8px 20px 16px"><p><code>Body JSON (nœud HTTP Request, méthode POST) :</code></p><p><code>{ "title": "Paiement en retard", "message": "Facture FAC-001 — 12 000 DA", "severity": "critical", "type": "payment", "workflow": "Nom de mon workflow d'alerte", "contact_email": "client@mail.com" }</code></p><p class="mut">Sévérité : <code>info</code>, <code>warning</code>, <code>critical</code>. Noms de champs acceptés : <code>title / titre</code>, <code>message</code>, <code>severity / niveau / priorité</code>, <code>email</code>, <code>téléphone</code>, <code>workflow</code>, <code>dedupe</code> (anti-doublon). Envoyez un tableau <code>[{…},{…}]</code> pour plusieurs alertes d'un coup. Le bouton « Envoyer un test » vérifie la connexion sans toucher à n8n.</p></div></div>
+  <div class="card" id="cx-b"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>2 · Webhook Alertes — vos alertes créées dans n8n</h3><div class="sub" style="margin:0">Terminez vos workflows n8n par un nœud HTTP Request (POST) vers cette adresse : l'alerte arrive dans la cloche 🔔 et l'onglet Alertes, liée au client si l'email ou le téléphone correspond.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.alertsHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.alRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.alTest()">${ic("zap")} Envoyer un test</button></div></div>
+  <div style="padding:2px 20px 14px"><div class="hkurl" id="alurl">${e(CFG.alertsHookUrl || "")}</div></div>
+  <details class="doc"><summary>Format du message (JSON) &amp; champs acceptés</summary><div class="dc"><p><code>Body JSON (nœud HTTP Request, méthode POST) :</code></p><p><code>{ "title": "Paiement en retard", "message": "Facture FAC-001 — 12 000 DA", "severity": "critical", "type": "payment", "workflow": "Nom de mon workflow d'alerte", "contact_email": "client@mail.com" }</code></p><p class="mut">Sévérité : <code>info</code>, <code>warning</code>, <code>critical</code>. Noms de champs acceptés : <code>title / titre</code>, <code>message</code>, <code>severity / niveau / priorité</code>, <code>email</code>, <code>téléphone</code>, <code>workflow</code>, <code>dedupe</code> (anti-doublon). Envoyez un tableau <code>[{…},{…}]</code> pour plusieurs alertes d'un coup. Le bouton « Envoyer un test » vérifie la connexion sans toucher à n8n.</p></div></details></div>
 
-  <div class="card" id="cx-c"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>3 · API CRM — connecter n8n au CRM</h3><div class="sub" style="margin:0">Dans un nœud HTTP Request de n8n : l'adresse de base ci-dessous + l'en-tête <code>Authorization: Bearer</code> avec la clé. La même clé lit et écrit tout : contacts, tâches, contrats, paiements, alertes.</div></div></div>
+  <div class="card" id="cx-c"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>3 · API CRM — connecter n8n au CRM</h3><div class="sub" style="margin:0">Adresse de base + en-tête <code>Authorization: Bearer</code> avec la clé : n8n peut lire et écrire tout (contacts, tâches, contrats, paiements, alertes).</div></div></div>
   <div style="padding:2px 20px 8px"><div class="hkurl" id="apbase">${e(u)}</div></div>
-  <div style="padding:0 20px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mut">Clé API :</span><code id="akv" style="font-size:12.5px">••••••••••••••••</code><button class="s" id="akb" onclick="V.akTog()">Afficher la clé</button><button class="s" onclick="copyTxt(CFG.apiKey,'Clé copiée')">${ic("copy")} Copier</button></div>
-  <div style="padding:0 20px 16px"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Méthode</th><th>Adresse</th><th>Usage</th></tr></thead><tbody>
+  <div style="padding:0 20px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="mut">Clé API :</span><code id="akv" style="font-size:12.5px">••••••••••••••••</code><button class="s" id="akb" onclick="V.akTog()">Afficher la clé</button><button class="s" onclick="copyTxt(CFG.apiKey,'Clé copiée')">${ic("copy")} Copier</button></div>
+  <details class="doc"><summary>Endpoints disponibles &amp; exemple</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Méthode</th><th>Adresse</th><th>Usage</th></tr></thead><tbody>
   <tr><td class="mono">GET</td><td class="mono">/api/contacts</td><td>Lister / chercher les clients</td></tr>
   <tr><td class="mono">POST</td><td class="mono">/api/contacts</td><td>Créer un client (formation, entreprise, statut, commentaire…)</td></tr>
   <tr><td class="mono">PUT</td><td class="mono">/api/contacts/{id}</td><td>Modifier un client</td></tr>
@@ -4637,12 +4771,11 @@
   <tr><td class="mono">POST</td><td class="mono">/api/hooks/alert</td><td>Alerte avec la clé Bearer (variante du Webhook Alertes)</td></tr>
   <tr><td class="mono">GET</td><td class="mono">/api/stats · /api/alerts</td><td>Compteurs du CRM et alertes</td></tr>
   <tr><td class="mono">GET</td><td class="mono">/api/export</td><td>Sauvegarde complète (cron n8n vers Drive/Sheets)</td></tr>
-  </tbody></table></div><p class="mut" style="margin-top:8px">Exemple : <code>curl -H "Authorization: Bearer CLE" ${e(u)}/api/contacts</code> — schéma complet pour agents : <code>${e(u)}/openapi.json</code></p></div></div>
+  </tbody></table></div><p class="mut" style="margin-top:8px">Exemple : <code>curl -H "Authorization: Bearer CLE" ${e(u)}/api/contacts</code> — schéma complet pour agents : <code>${e(u)}/openapi.json</code></p></div></details></div>
 
-  <div class="card" id="cx-d"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>4 · MCP CRM — connecter vos agents IA</h3><div class="sub" style="margin:0">Le MCP (Model Context Protocol) branche vos agents IA directement sur le CRM : ils peuvent chercher et créer des clients, ajouter des tâches et des notes, créer des alertes, consulter les suivis — travailler dans le CRM à votre place.</div></div><div class="act"><button class="s" onclick="copyTxt(CFG.mcpUrl,'Adresse MCP copiée')">${ic("copy")} Copier</button></div></div>
-  <div style="padding:2px 20px 8px"><div class="hkurl" id="mcpurl">${e(CFG.mcpUrl || "")}</div></div>
-  <div style="padding:0 20px 12px"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "list_folders · dossiers de contacts", "create_folder · créer un dossier", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div></div>
-  <div style="padding:0 20px 16px"><p class="mut">Dans n8n : nœud <b>MCP Client</b> → Server URL = cette adresse (elle contient déjà la clé, sinon mettez-la en en-tête <code>Authorization: Bearer</code>). Dans Claude, ChatGPT ou LibreChat : connecteur personnalisé de type « MCP / HTTP » avec cette URL. La clé est incluse dans l'adresse : ne la publiez pas — pour la changer, modifiez <code>API_KEY</code> dans Coolify.</p></div></div>
+  <div class="card" id="cx-d"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>4 · MCP CRM — connecter vos agents IA</h3><div class="sub" style="margin:0">Vos agents IA peuvent chercher et créer des clients, ajouter des tâches, créer des alertes — directement dans le CRM.</div></div><div class="act"><button class="s" onclick="copyTxt(CFG.mcpUrl,'Adresse MCP copiée')">${ic("copy")} Copier</button></div></div>
+  <div style="padding:2px 20px 14px"><div class="hkurl" id="mcpurl">${e(CFG.mcpUrl || "")}</div></div>
+  <details class="doc"><summary>Outils disponibles &amp; branchement (n8n, Claude, ChatGPT…)</summary><div class="dc"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "list_folders · dossiers de contacts", "create_folder · créer un dossier", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:10px">Dans n8n : nœud <b>MCP Client</b> → Server URL = cette adresse (elle contient déjà la clé, sinon mettez-la en en-tête <code>Authorization: Bearer</code>). Dans Claude, ChatGPT ou LibreChat : connecteur personnalisé de type « MCP / HTTP » avec cette URL. La clé est incluse dans l'adresse : ne la publiez pas — pour la changer, modifiez <code>API_KEY</code> dans Coolify.</p></div></details></div>
 
   <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
   <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
@@ -4788,6 +4921,362 @@
         if (pre.workflow_id) WZ.pick(pre.workflow_id);
         else WZ.list();
       }
+
+      // ===== v4.6 : IMPORT FAÇON GOOGLE SHEETS =====
+      // Sources : fichier CSV/TSV exporté de Google Sheets, copier-coller de cellules, ou feuille
+      // partagée « Tout le monde avec le lien » (récupérée par le serveur via l'export CSV de Google).
+      // En-têtes reconnus automatiquement (nom, prénom, email, formation…) ; les autres colonnes
+      // deviennent des colonnes personnalisées du dossier, comme sur Google Sheets.
+      const normH = (h) =>
+        String(h || "")
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, " ")
+          .trim();
+      const IMPF = {
+        nom: "name",
+        name: "name",
+        "nom complet": "name",
+        "full name": "name",
+        lastname: "name",
+        "last name": "name",
+        "nom de famille": "name",
+        prenom: "prenom",
+        firstname: "prenom",
+        "first name": "prenom",
+        email: "email",
+        mail: "email",
+        "adresse email": "email",
+        "e mail": "email",
+        courriel: "email",
+        telephone: "phone",
+        tel: "phone",
+        phone: "phone",
+        numero: "phone",
+        mobile: "phone",
+        portable: "phone",
+        gsm: "phone",
+        "numero de telephone": "phone",
+        whatsapp: "whatsapp",
+        wa: "whatsapp",
+        "numero whatsapp": "whatsapp",
+        profile: "profile",
+        profil: "profile",
+        "vous etes": "vous_etes",
+        "type de profil": "vous_etes",
+        entreprise: "company",
+        company: "company",
+        societe: "company",
+        organisation: "company",
+        "raison sociale": "company",
+        formation: "formation",
+        "formation souhaitee": "formation",
+        cursus: "formation",
+        programme: "formation",
+        training: "formation",
+        statut: "statut",
+        status: "statut",
+        etat: "statut",
+        "date inscription": "date_inscription",
+        "date d inscription": "date_inscription",
+        dateinscription: "date_inscription",
+        "inscrit le": "date_inscription",
+        date: "date_inscription",
+        envois: "envois",
+        envoi: "envois",
+        sends: "envois",
+        "nb envois": "envois",
+        "nombre d envois": "envois",
+        envoyes: "envois",
+        commentaire: "commentaire",
+        comment: "commentaire",
+        comments: "commentaire",
+        remarque: "commentaire",
+        message: "commentaire",
+        source: "source",
+        origine: "source",
+        canal: "source",
+        campagne: "source",
+        campaign: "source",
+        formulaire: "source",
+        tags: "tags",
+        tag: "tags",
+        etiquettes: "tags",
+        notes: "notes",
+        note: "notes",
+        "notes internes": "notes",
+      };
+      const IMPSTDF = [
+        ["name", "Nom"],
+        ["prenom", "Prénom"],
+        ["email", "Adresse email"],
+        ["phone", "Téléphone"],
+        ["whatsapp", "Numéro WhatsApp"],
+        ["profile", "Profile"],
+        ["vous_etes", "Vous êtes"],
+        ["company", "Entreprise"],
+        ["formation", "Formation souhaitée"],
+        ["statut", "Statut"],
+        ["date_inscription", "Date inscription"],
+        ["envois", "Envois"],
+        ["commentaire", "Commentaire"],
+        ["source", "Source"],
+        ["tags", "Tags"],
+        ["notes", "Notes"],
+      ];
+      // Parseur CSV/TSV : détecte le séparateur (tabulation, point-virgule ou virgule), gère les guillemets
+      const parseTbl = (txt) => {
+        txt = String(txt || "").replace(/^\uFEFF/, "");
+        if (!txt.trim()) return [];
+        const head = txt.slice(0, 8000);
+        const c = (ch) => head.split(ch).length - 1;
+        const d = c("\t") && c("\t") >= c(";") && c("\t") >= c(",") ? "\t" : c(";") >= c(",") ? ";" : ",";
+        const rows = [];
+        let row = [],
+          cur = "",
+          q = false;
+        const flush = () => {
+          if (row.length && row.some((x) => String(x).trim() !== "")) rows.push(row);
+          row = [];
+          cur = "";
+        };
+        for (let i = 0; i < txt.length; i++) {
+          const ch = txt[i];
+          if (q) {
+            if (ch === '"') {
+              if (txt[i + 1] === '"') {
+                cur += '"';
+                i++;
+              } else q = false;
+            } else cur += ch;
+          } else if (ch === '"') q = true;
+          else if (ch === d) {
+            row.push(cur);
+            cur = "";
+          } else if (ch === "\n" || ch === "\r") {
+            if (ch === "\r" && txt[i + 1] === "\n") i++;
+            row.push(cur);
+            flush();
+          } else cur += ch;
+        }
+        if (cur !== "" || row.length) {
+          row.push(cur);
+          flush();
+        }
+        return rows;
+      };
+      const IMP = {
+        step: 1,
+        src: "file",
+        name: "",
+        headers: [],
+        rows: [],
+        map: {},
+        busy: false,
+        open() {
+          this.step = 1;
+          this.src = "file";
+          this.rows = [];
+          this.headers = [];
+          this.name = "";
+          this.map = {};
+          this.busy = false;
+          dlg(
+            `<div class="dhead"><div><h3>Importer des contacts</h3><div class="sub">Depuis Google Sheets : fichier CSV, copier-coller ou feuille partagée — les colonnes suivent, comme sur Google Sheets.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody" id="impb"></div><div class="fa" id="impft"></div>`,
+            1,
+          );
+          this.r1();
+        },
+        tab(t) {
+          this.src = t;
+          this.r1();
+        },
+        r1() {
+          const b = $("#impb");
+          if (!b) return;
+          const tabs = `<div class="imptabs"><button type="button" class="${this.src == "file" ? "on" : ""}" onclick="IMP.tab('file')">${ic("file")} Fichier CSV</button><button type="button" class="${this.src == "paste" ? "on" : ""}" onclick="IMP.tab('paste')">${ic("copy")} Copier-coller</button><button type="button" class="${this.src == "url" ? "on" : ""}" onclick="IMP.tab('url')">${ic("globe")} Feuille Google Sheets</button></div>`;
+          if (this.src == "file")
+            b.innerHTML =
+              tabs +
+              `<label style="display:block;margin-bottom:12px">Dans Google Sheets : <b>Fichier → Télécharger → CSV</b>, puis choisissez le fichier (CSV ou TSV) :</label><input id="impfile" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"><div class="imperr" id="imperr"></div>`;
+          else if (this.src == "paste")
+            b.innerHTML =
+              tabs +
+              `<label style="display:block;margin-bottom:8px">Sélectionnez les cellules dans Google Sheets, copiez (Ctrl+C), puis collez ici — la première ligne doit être les en-têtes :</label><textarea id="impta" rows="8" placeholder="Nom ; Prénom ; Adresse email ; Formation souhaitée…"></textarea><div class="imperr" id="imperr"></div>`;
+          else
+            b.innerHTML =
+              tabs +
+              `<label style="display:block;margin-bottom:8px">Collez l'adresse de la feuille Google Sheets (partagée « Tout le monde avec le lien ») :</label><input id="impu" type="url" placeholder="https://docs.google.com/spreadsheets/d/…"><div class="imperr" id="imperr"></div>`;
+          const f = $("#impfile");
+          if (f)
+            f.onchange = () => {
+              const file = f.files && f.files[0];
+              if (file)
+                file
+                  .text()
+                  .then((txt) => this.setData(file.name.replace(/\.[a-z0-9]+$/i, ""), parseTbl(txt)))
+                  .catch(() => this.err("Impossible de lire ce fichier."));
+            };
+          const ft = $("#impft");
+          if (ft)
+            ft.innerHTML =
+              this.src == "paste"
+                ? `<button class="p" onclick="IMP.paste()">${ic("check")} Analyser</button>`
+                : this.src == "url"
+                  ? `<button class="p" id="impgsb" onclick="IMP.gs()">${ic("dl")} Charger la feuille</button>`
+                  : "";
+        },
+        paste() {
+          const t = $("#impta") ? $("#impta").value : "";
+          if (!t.trim()) return this.err("Collez d'abord des cellules (Ctrl+V).");
+          this.setData("Import manuel", parseTbl(t));
+        },
+        async gs() {
+          const u = $("#impu") ? $("#impu").value.trim() : "";
+          if (!u) return this.err("Collez l'adresse de la feuille Google Sheets.");
+          const btn = $("#impgsb");
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Chargement…";
+          }
+          try {
+            const r = await api("contacts/import/fetch", "POST", { url: u });
+            if (r.error) throw new Error(r.error);
+            this.setData(r.name || "Google Sheets", parseTbl(r.csv));
+          } catch (e2) {
+            this.err(String(e2.message || e2));
+            const b2 = $("#impgsb");
+            if (b2) {
+              b2.disabled = false;
+              b2.innerHTML = ic("dl") + " Charger la feuille";
+            }
+          }
+        },
+        err(m) {
+          const el = $("#imperr");
+          if (el) {
+            el.textContent = m;
+            el.style.display = "block";
+          }
+        },
+        setData(name, tbl) {
+          if (!tbl.length) return this.err("Aucune donnée détectée — vérifiez le contenu.");
+          // retire les colonnes entièrement vides en fin de tableau (l'export CSV de Google les ajoute)
+          let maxc = 0;
+          for (const r of tbl) (r || []).forEach((v, ci) => { if (String(v ?? "").trim() !== "" && ci + 1 > maxc) maxc = ci + 1; });
+          if (maxc) tbl = tbl.map((r) => (r || []).slice(0, maxc));
+          const headers = tbl[0].map((h, i) => String(h ?? "").trim() || "Colonne " + (i + 1));
+          const rows = tbl
+            .slice(1)
+            .map((r) => headers.map((_, i) => String((r || [])[i] ?? "").trim()))
+            .filter((r) => r.some((v) => v !== ""));
+          if (!rows.length) return this.err("La feuille ne contient que des en-têtes — ajoutez des lignes.");
+          this.headers = headers;
+          this.rows = rows.slice(0, 5000);
+          this.name = String(name || "Import").slice(0, 60);
+          this.map = {};
+          for (const h of headers) {
+            const f = IMPF[normH(h)];
+            this.map[h] = f ? f : normH(h) ? "custom" : "";
+          }
+          this.step = 2;
+          this.r2();
+        },
+        async r2() {
+          const b = $("#impb");
+          if (!b) return;
+          let fd = window._CFOLDERS || [];
+          if (!fd.length) {
+            try {
+              fd = await apiList("folders");
+            } catch {}
+          }
+          const nCustom = this.headers.filter((h) => this.map[h] === "custom").length;
+          const opt = () => `<option value="">— Ignorer —</option>` + IMPSTDF.map(([k, l]) => `<option value="${k}">${l}</option>`).join("") + `<option value="custom">Colonne personnalisée du dossier</option>`;
+          const fsel =
+            `<select id="impf" onchange="const i=document.getElementById('impfn');if(i)i.style.display=this.value=='new'?'':'none'">` +
+            `<option value="new" selected>Nouveau dossier « ${e(this.name)} »</option><option value="">— Sans dossier —</option>` +
+            fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("") +
+            `</select><input id="impfn" type="text" value="${e(this.name)}" title="Nom du nouveau dossier">`;
+          const map =
+            `<div class="impmap"><div class="imr hd"><span>Colonne de la feuille</span><span></span><span>Champ du contact</span></div>` +
+            this.headers
+              .map(
+                (h) =>
+                  `<div class="imr"><span class="hl" title="${e(h)}">${e(h)}</span><span class="ar">→</span><select data-h="${e(h)}" onchange="IMP.mset(this.dataset.h,this.value)">${opt()}</select></div>`,
+              )
+              .join("") +
+            `</div><small class="mut">${nCustom ? nCustom + " colonne(s) deviendront des colonnes personnalisées du dossier" : "Toutes les colonnes sont reconnues"}</small>`;
+          const prev =
+            `<div class="tw impprev"><table><thead><tr>${this.headers.slice(0, 8).map((h) => `<th>${e(h)}</th>`).join("")}${this.headers.length > 8 ? `<th>+${this.headers.length - 8}…</th>` : ""}</tr></thead><tbody>` +
+            this.rows
+              .slice(0, 4)
+              .map(
+                (r) =>
+                  `<tr>${r.slice(0, 8).map((v) => `<td>${v === "" ? '<span class="mut">—</span>' : e(v)}</td>`).join("")}${this.headers.length > 8 ? "<td></td>" : ""}</tr>`,
+              )
+              .join("") +
+            `</tbody></table></div><small class="mut">${this.rows.length} ligne(s) · ${this.headers.length} colonne(s) · 5 000 lignes max</small>`;
+          b.innerHTML =
+            `<label style="display:block;margin-bottom:6px">Dossier de classement</label>${fsel}<label style="display:block;margin:14px 0 0">Colonne de la feuille → champ du contact</label>${map}<label style="display:block;margin:14px 0 6px">Aperçu</label>${prev}<label style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="impdup" checked> Ignorer les doublons (même email ou téléphone)</label><div class="imperr" id="imperr"></div>`;
+          // sélectionne le champ détecté pour chaque colonne
+          b.querySelectorAll(".impmap select").forEach((s) => {
+            const cur = this.map[s.dataset.h];
+            if (cur !== undefined) s.value = cur;
+          });
+          const ft = $("#impft");
+          if (ft)
+            ft.innerHTML = `<button class="s" onclick="IMP.open()">${ic("back")} Retour</button><button class="p" id="impgo" onclick="IMP.go()">${ic("check")} Importer ${this.rows.length} contact${this.rows.length > 1 ? "s" : ""}</button>`;
+        },
+        mset(h, v) {
+          this.map[h] = v;
+        },
+        async go() {
+          if (!Object.values(this.map).some((m) => m)) return this.err("Mappez au moins une colonne de la feuille.");
+          const btn = $("#impgo");
+          if (btn) {
+            btn.disabled = true;
+            btn.textContent = "Import en cours…";
+          }
+          const fs = $("#impf");
+          const fv = fs ? fs.value : "new";
+          const b = {
+            headers: this.headers,
+            rows: this.rows,
+            mapping: this.map,
+            dup: $("#impdup") && $("#impdup").checked ? "skip" : "create",
+            folder_id: fv === "new" || fv === "" ? null : +fv,
+            folder_name: fv === "new" ? ($("#impfn") && $("#impfn").value.trim() ? $("#impfn").value.trim() : this.name) : "",
+          };
+          try {
+            const r = await api("contacts/import", "POST", b);
+            if (r.error) throw new Error(r.error);
+            const bb = $("#impb");
+            const msg = [
+              (r.created || 0) + " contact(s) importé(s)",
+              r.duplicates ? r.duplicates + " doublon(s) ignoré(s)" : "",
+              r.columns_created ? r.columns_created + " colonne(s) créée(s)" : "",
+              r.vides ? r.vides + " ligne(s) vide(s)" : "",
+              r.columns_ignored ? r.columns_ignored + " colonne(s) non importée(s) (limite de 25 atteinte)" : "",
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            if (bb)
+              bb.innerHTML = `<div class="impres"><div class="okic">${ic("check")}</div><div><h3 style="font-size:15px">Import terminé</h3><div class="mut" style="margin-top:4px">${e(msg)}</div></div></div>`;
+            const ft = $("#impft");
+            if (ft)
+              ft.innerHTML = `<button class="s" onclick="cl()">Fermer</button><button class="p" onclick="V.impNav(${r.folder_id || 0})">${ic(r.folder_id ? "folder" : "users")} ${r.folder_id ? "Ouvrir le dossier" : "Voir les contacts"}</button>`;
+            toast(msg);
+          } catch (e2) {
+            this.err(String(e2.message || e2));
+            if (btn) {
+              btn.disabled = false;
+              btn.innerHTML = ic("check") + " Importer " + this.rows.length + " contact" + (this.rows.length > 1 ? "s" : "");
+            }
+          }
+        },
+      };
 
       // ===== routeur =====
       async function route() {

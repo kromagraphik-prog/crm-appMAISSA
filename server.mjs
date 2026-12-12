@@ -255,6 +255,14 @@ const update = async (t, id, b) => {
   if (k.length) await run(`UPDATE ${t} SET ${k.map(f => f + '=?').join(',')} WHERE id=?`, ...k.map(f => b[f]), id);
   return one(`SELECT * FROM ${t} WHERE id=?`, id);
 };
+// v4.6 : normalise une date venue d'une feuille Google Sheets / CSV (« 12/05/2024 » → « 2024-05-12 »)
+const nDate = v => {
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{2,4})$/);
+  if (m) { let y = m[3]; if (y.length === 2) y = '20' + y; return y + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0'); }
+  m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : s.slice(0, 30);
+};
 
 // ---------- client n8n ----------
 const n8nErr = (m, code = 502) => Object.assign(new Error(m), { code });
@@ -636,7 +644,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.5.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.6.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -954,6 +962,99 @@ http.createServer(async (req, res) => {
       return send(200, { ok: 1, deleted: ids.length });
     }
 
+    // ----- v4.6 : IMPORT FAÇON GOOGLE SHEETS — fichier CSV, copier-coller ou feuille partagée -----
+    // 1) POST /api/contacts/import/fetch  { url }  → récupère une feuille Google Sheets partagée
+    //    « Tout le monde avec le lien » via l'export CSV public de Google (gviz) et renvoie son contenu.
+    // 2) POST /api/contacts/import  { headers, rows, mapping, folder_id|folder_name, dup }
+    //    → crée le dossier au besoin, les colonnes personnalisées pour les en-têtes non standard
+    //    (mappées « custom », max 25/dossier), puis les contacts ; doublons (même email ou téléphone) ignorés.
+    if (r === 'contacts' && id === 'import') {
+      if (sub === 'fetch' && req.method === 'POST') {
+        const u = String((b && b.url) || '').trim();
+        const m = u.match(/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+        if (!m) return send(400, { error: "Adresse Google Sheets invalide — collez l'adresse d'une feuille (docs.google.com/spreadsheets/d/…)." });
+        const gid = (u.match(/[#&?]gid=(\d+)/) || [])[1] || '';
+        const gv = 'https://docs.google.com/spreadsheets/d/' + m[1] + '/gviz/tq?tqx=out:csv' + (gid ? '&gid=' + gid : '');
+        let csv = '';
+        try {
+          const rr = await fetch(gv, { signal: AbortSignal.timeout(25000), headers: { accept: 'text/csv,*/*' } });
+          if (!rr.ok) throw new Error(rr.status === 404 ? 'feuille introuvable' : 'HTTP ' + rr.status);
+          csv = await rr.text();
+        } catch (e) {
+          return send(400, { error: "Impossible de lire la feuille (" + (e.message || e) + "). Partagez-la « Tout le monde avec le lien » dans Google Sheets, puis réessayez — ou exportez-la en CSV." });
+        }
+        if (csv.length > 8e6) return send(400, { error: 'Feuille trop volumineuse (max ~8 Mo) — exportez-la en CSV et importez le fichier.' });
+        let name = 'Google Sheets';
+        try {
+          const hr = await fetch('https://docs.google.com/spreadsheets/d/' + m[1] + '/htmlview', { signal: AbortSignal.timeout(15000) });
+          if (hr.ok) {
+            const tm = (await hr.text()).match(/<title>([^<]*)<\/title>/i);
+            if (tm) name = tm[1].replace(/\s*-\s*Google\s+\S{1,30}\s*$/i, '').trim() || name;
+          }
+        } catch {}
+        return send(200, { ok: 1, name: name.slice(0, 80), csv });
+      }
+      if (req.method === 'POST') {
+        const headers = Array.isArray(b.headers) ? b.headers.map(h => String(h || '').trim()) : [];
+        const rowsIn = Array.isArray(b.rows) ? b.rows.slice(0, 5000) : [];
+        const mapping = b.mapping && typeof b.mapping === 'object' && !Array.isArray(b.mapping) ? b.mapping : {};
+        if (!headers.length || !rowsIn.length) return send(400, { error: "Rien à importer — vérifiez le fichier ou les données collées." });
+        // Dossier cible : existant (folder_id) ou créé à la volée d'après son nom
+        let fid = parseInt(b.folder_id, 10) || null;
+        if (!fid) {
+          const nm = String(b.folder_name || '').trim().slice(0, 80);
+          if (nm) {
+            const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', nm);
+            fid = exf ? exf.id : (await insert('folders', { name: nm })).id;
+          }
+        }
+        // Colonnes personnalisées : créées pour les en-têtes mappés « custom » (max 25 par dossier,
+        // même règle que l'ajout manuel). Sans dossier ciblé ou au-delà de 25 : l'en-tête est ignoré.
+        const cols = fid ? await all('SELECT * FROM contact_columns WHERE folder_id=? ORDER BY position,id', fid) : [];
+        const colByL = new Map(cols.map(c => [String(c.name || '').toLowerCase(), c]));
+        let colMade = 0, colSkip = 0;
+        for (const h of headers) {
+          if (!h || mapping[h] !== 'custom') continue;
+          const k = h.toLowerCase();
+          if (colByL.has(k)) continue;
+          if (!fid || cols.length >= 25) { mapping[h] = ''; colSkip++; continue; }
+          const rr = await run('INSERT INTO contact_columns(folder_id,name,position) VALUES(?,?,?)', fid, h.slice(0, 60), cols.length);
+          const c = await one('SELECT * FROM contact_columns WHERE id=?', rr.lastInsertRowid);
+          if (c) { cols.push(c); colByL.set(k, c); colMade++; } else { mapping[h] = ''; colSkip++; }
+        }
+        // Contacts : mapping en-tête → champ standard / colonne personnalisée ; doublons ignorés
+        let made = 0, dup = 0, vide = 0;
+        for (const row of rowsIn) {
+          const o = {}, cd = {};
+          for (let i = 0; i < headers.length; i++) {
+            const h = headers[i]; if (!h) continue;
+            const v = String((row || [])[i] ?? '').trim().slice(0, 800);
+            if (!v) continue;
+            const m = mapping[h];
+            if (m === 'custom') { const c = colByL.get(h.toLowerCase()); if (c) cd[String(c.id)] = v.slice(0, 500); }
+            else if (m && F.contacts.includes(m) && m !== 'folder_id' && m !== 'custom_data') {
+              if (m === 'envois') { const n = parseInt(v, 10); o.envois = isNaN(n) ? 0 : n; }
+              else if (m === 'date_inscription') o.date_inscription = nDate(v);
+              else o[m] = v.slice(0, 500);
+            }
+          }
+          if (!o.name && !o.email && !o.phone && !Object.keys(cd).length) { vide++; continue; }
+          if (String(b.dup ?? 'skip') !== 'create') {
+            const du = (o.email && (await one('SELECT id FROM contacts WHERE lower(email)=lower(?)', o.email))) || (o.phone && (await one('SELECT id FROM contacts WHERE phone=?', o.phone)));
+            if (du) { dup++; continue; }
+          }
+          if (fid) o.folder_id = fid;
+          o.custom_data = JSON.stringify(cd);
+          await insert('contacts', o);
+          made++;
+        }
+        const folName = fid ? ((await one('SELECT name FROM folders WHERE id=?', fid)) || {}).name || '' : '';
+        await audit(null, 'contacts', fid || 0, 'import', made + ' contact(s) importé(s)' + (folName ? ' dans « ' + folName + ' »' : '') + (dup ? ' · ' + dup + ' doublon(s) ignoré(s)' : '') + (colMade ? ' · ' + colMade + ' colonne(s) créée(s)' : ''));
+        emit('contacts.imported', { created: made, duplicates: dup, folder_id: fid, columns: colMade });
+        return send(200, { ok: 1, created: made, duplicates: dup, vides: vide, folder_id: fid, folder_name: folName, columns_created: colMade, columns_ignored: colSkip });
+      }
+    }
+
     // ----- colonnes personnalisées du tableau contacts (façon Google Sheets) -----
     // Chaque dossier possède ses propres colonnes : GET liste, POST crée, PUT renomme,
     // DELETE supprime (les contacts et les autres colonnes ne sont pas touchés).
@@ -1179,7 +1280,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.5 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
