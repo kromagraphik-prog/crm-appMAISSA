@@ -36,24 +36,28 @@ const LOGIN_PAGE = () => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>CRM — Connexion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;display:grid;place-items:center;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:linear-gradient(155deg,#0b0f1a 0%,#10162b 55%,#1e2440 100%);color:#e6e8ee;padding:20px}
-.c{width:100%;max-width:380px;background:#fff;color:#0f172a;border-radius:18px;padding:34px 30px 28px;box-shadow:0 30px 80px rgba(0,0,0,.45)}
-.mark{width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,#4f46e5,#6366f1);display:grid;place-items:center;margin:0 auto 16px;color:#fff}
+body{min-height:100vh;display:grid;place-items:center;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-feature-settings:"cv11","ss01";background:linear-gradient(155deg,#07080d 0%,#0c0f1c 55%,#1a1f38 100%);color:#e6e8ee;padding:20px}
+.c{width:100%;max-width:380px;background:#fff;color:#101828;border-radius:20px;padding:36px 32px 30px;box-shadow:0 30px 80px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.25)}
+.mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6a63f6,#4f46e5 60%,#4338ca);display:grid;place-items:center;margin:0 auto 16px;color:#fff;box-shadow:0 6px 16px -4px rgba(79,70,229,.55),inset 0 1px 0 rgba(255,255,255,.28)}
 .mark svg{width:22px;height:22px}
-h1{font-size:18px;font-weight:700;text-align:center;letter-spacing:-.01em}
-.su{font-size:13px;color:#64748b;text-align:center;margin:5px 0 24px}
-label{display:block;font-size:12px;font-weight:600;margin:0 0 5px;color:#0f172a}
+h1{font-size:18px;font-weight:700;text-align:center;letter-spacing:-.02em}
+.su{font-size:13px;color:#5a6678;text-align:center;margin:5px 0 24px}
+label{display:block;font-size:12px;font-weight:600;margin:0 0 5px;color:#101828}
 .iw{position:relative;margin-bottom:14px}
-.iw svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#94a3b8}
-input{width:100%;padding:10px 12px 10px 34px;border:1px solid #e2e5ed;border-radius:10px;font-size:14px;font-family:inherit;background:#f8fafc;color:#0f172a;outline:none;transition:border .15s,box-shadow .15s}
-input:focus{border-color:#4f46e5;box-shadow:0 0 0 3px #eef2ff;background:#fff}
-button{width:100%;padding:11px;border:0;border-radius:10px;background:#4f46e5;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:6px;transition:background .15s}
-button:hover{background:#6366f1}
+.iw svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#98a1b2}
+input{width:100%;padding:10px 12px 10px 34px;border:1px solid #dce0e8;border-radius:10px;font-size:14px;font-family:inherit;background:#f7f8fa;color:#101828;outline:none;transition:border .15s,box-shadow .15s}
+input:focus{border-color:#6462f2;box-shadow:0 0 0 3.5px rgba(99,102,241,.15);background:#fff}
+button{width:100%;padding:11px;border:0;border-radius:10px;background:linear-gradient(180deg,#6664f0,#4f46e5);color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 8px -1px rgba(79,70,229,.5);transition:background .15s,transform .1s}
+button:hover{background:linear-gradient(180deg,#7372f3,#5952ea)}
+button:active{transform:scale(.98)}
 button:disabled{opacity:.6;cursor:default}
-.err{display:none;background:#fef2f2;color:#dc2626;border:1px solid #fecaca;border-radius:9px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
-.ft{text-align:center;font-size:11.5px;color:#94a3b8;margin-top:18px}
+.err{display:none;background:#feefec;color:#d92d20;border:1px solid #f7c8c2;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
+.ft{text-align:center;font-size:11.5px;color:#98a1b2;margin-top:18px}
 </style>
 </head>
 <body>
@@ -644,7 +648,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.6.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.7.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1280,7 +1284,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.7 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

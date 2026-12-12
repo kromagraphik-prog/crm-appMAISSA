@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.6.0",
-  "description": "CRM v4.6 : Contacts façon Google Sheets — dossiers, cases à cocher, actions groupées, colonnes personnalisées + IMPORT façon Google Sheets (fichier CSV, copier-coller, feuille partagée) avec création du dossier et des colonnes ; interface épurée, toute la documentation technique repliée dans Paramètres",
+  "version": "4.7.0",
+  "description": "CRM v4.7 : design « SaaS UI kit » — tokens raffinés (palette, rayons, ombres), boutons dégradés, anneaux de focus, tableaux et cartes façon kit UI SaaS, thème sombre retravaillé ; conserve contacts façon Google Sheets (dossiers, cases à cocher, actions groupées, colonnes), import Google Sheets (CSV, copier-coller, feuille partagée), interface épurée avec documentation repliée dans Paramètres",
   "private": true,
   "type": "module",
   "main": "server.mjs",

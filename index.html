@@ -7,7 +7,7 @@
     <title>CRM</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
     <style>
       :root {
         --bg: #f7f8fa;
@@ -2824,6 +2824,622 @@
         flex-shrink: 0;
       }
     </style>
+
+    <style id="v47">
+/* ===== v4.7 : skin "SaaS UI kit" — design system moderne (tokens + composants) ===== */
+
+/* ---------- 1. Design tokens (clair) ---------- */
+:root {
+  --bg: #f4f5f8;
+  --bgA: rgba(244, 245, 248, 0.85);
+  --sf: #ffffff;
+  --sf2: #f7f8fa;
+  --line: #e9ebf0;
+  --line2: #dce0e8;
+  --tx: #101828;
+  --mu: #5a6678;
+  --mu2: #98a1b2;
+  --ac: #4f46e5;
+  --ac3: #6462f2;
+  --ac2: #eef0fe;
+  --ok: #079455;
+  --okb: #e9f9f0;
+  --er: #d92d20;
+  --erb: #feefec;
+  --wa: #c47a08;
+  --wab: #fdf6e7;
+  --in: #175cd3;
+  --inb: #eaf1fd;
+  --grad: linear-gradient(180deg, #6664f0, #4f46e5);
+  --gradh: linear-gradient(180deg, #7372f3, #5952ea);
+  --sh: 0 1px 2px rgba(16, 24, 40, 0.04), 0 1px 3px rgba(16, 24, 40, 0.05);
+  --sh2: 0 12px 28px -8px rgba(16, 24, 40, 0.14), 0 4px 10px -4px rgba(16, 24, 40, 0.06);
+  --shd: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --r: 10px;
+  --r2: 16px;
+  --r3: 20px;
+  --sb: 260px;
+  color-scheme: light;
+}
+
+/* ---------- Design tokens (sombre) ---------- */
+[data-theme="dark"] {
+  --bg: #090a10;
+  --bgA: rgba(9, 10, 16, 0.82);
+  --sf: #101219;
+  --sf2: #161923;
+  --line: #1e222d;
+  --line2: #2a2f3c;
+  --tx: #eceef4;
+  --mu: #9aa3b5;
+  --mu2: #5e6779;
+  --ac: #6366f1;
+  --ac3: #8285f8;
+  --ac2: #1b1d36;
+  --ok: #2bc292;
+  --okb: #0d2620;
+  --er: #f4726b;
+  --erb: #2c1310;
+  --wa: #f0b046;
+  --wab: #2a1f09;
+  --in: #7cabf9;
+  --inb: #0f1c30;
+  --grad: linear-gradient(180deg, #7375f4, #5653df);
+  --gradh: linear-gradient(180deg, #8283f7, #6461e8);
+  --sh: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --sh2: 0 12px 32px -8px rgba(0, 0, 0, 0.55), 0 4px 10px -4px rgba(0, 0, 0, 0.4);
+  --shd: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* ---------- 2. Base & typographie ---------- */
+body {
+  font-feature-settings: "cv11", "ss01";
+  font-optical-sizing: auto;
+}
+::selection {
+  background: rgba(99, 102, 241, 0.22);
+}
+.top h2 {
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.028em;
+}
+.card h3,
+.dhead h3 {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+#nav .sec,
+.secl,
+.colpop .ct {
+  letter-spacing: 0.09em;
+}
+
+/* ---------- 3. Accessibilité : anneaux de focus ---------- */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+details.doc summary:focus-visible {
+  outline: 2px solid var(--ac3);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+/* ---------- 4. Barre latérale ---------- */
+aside {
+  padding: 16px 12px 14px;
+  gap: 5px;
+}
+.brand {
+  padding: 6px 8px 16px;
+}
+.brand i#lg {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  font-size: 16px;
+  background: linear-gradient(135deg, #6a63f6, #4f46e5 60%, #4338ca);
+  box-shadow:
+    0 4px 10px -2px rgba(79, 70, 229, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.brand span {
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.02em;
+}
+#nav a,
+#setl {
+  padding: 8px 11px;
+  border-radius: 9px;
+  font-weight: 500;
+  color: var(--mu);
+}
+#nav a:hover,
+#setl:hover {
+  background: var(--sf2);
+  color: var(--tx);
+}
+#nav a.on {
+  background: var(--ac2);
+  color: var(--ac);
+  font-weight: 600;
+}
+#nav a.on::before {
+  display: none;
+}
+#nav a.on .ic {
+  opacity: 1;
+}
+#nav .sec {
+  margin: 16px 10px 5px;
+  font-size: 10px;
+  font-weight: 700;
+}
+.navb {
+  font-size: 10px;
+  padding: 1px 7px;
+  box-shadow: 0 1px 3px rgba(217, 45, 32, 0.35);
+}
+.side-b {
+  padding-top: 12px;
+  gap: 3px;
+}
+
+/* ---------- 5. En-tête de page ---------- */
+.top {
+  padding: 26px 36px 16px;
+  background: var(--bgA);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.pg {
+  padding: 4px 36px 56px;
+}
+
+/* ---------- 6. Boutons ---------- */
+button,
+.p {
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-weight: 500;
+  border: 1px solid var(--line2);
+  background: var(--sf);
+  box-shadow: var(--shd);
+}
+button:hover {
+  background: var(--sf2);
+  border-color: var(--mu2);
+}
+button:active,
+.p:active {
+  transform: scale(0.97);
+}
+button:disabled {
+  pointer-events: none;
+  opacity: 0.45;
+}
+.p {
+  background: var(--grad);
+  border-color: transparent;
+  color: #fff;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 1px 2px rgba(63, 55, 201, 0.35),
+    0 5px 14px -3px rgba(79, 70, 229, 0.45);
+}
+.p:hover {
+  background: var(--gradh);
+  border-color: transparent;
+}
+.s {
+  padding: 6px 11px;
+  font-size: 12px;
+  border-radius: 8px;
+}
+.g {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.g:hover {
+  background: var(--erb);
+  border-color: transparent;
+}
+.d {
+  border-radius: 9px;
+}
+.chips button {
+  padding: 5px 12px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 500;
+  background: var(--sf);
+  border: 1px solid var(--line2);
+  box-shadow: none;
+}
+.chips button:hover {
+  border-color: var(--mu2);
+  background: var(--sf2);
+}
+.chips button.on {
+  background: var(--ac2);
+  border-color: var(--ac);
+  color: var(--ac);
+  font-weight: 600;
+}
+.chips button.addf {
+  border-style: dashed;
+}
+
+/* ---------- 7. Champs de formulaire (base globale + contextes) ---------- */
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: var(--tx);
+  border-radius: 9px;
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--ac3);
+  box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.14);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--mu2);
+}
+#dc input,
+#dc select,
+#dc textarea,
+.card textarea,
+.card input[type="text"],
+.card input[type="url"],
+.fh input {
+  border-radius: 9px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+#dc input:focus,
+#dc select:focus,
+#dc textarea:focus,
+.card textarea:focus,
+.card input[type="text"]:focus,
+.card input[type="url"]:focus {
+  border-color: var(--ac3);
+  box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.14);
+}
+#dc label,
+.dhead .sub {
+  color: var(--mu);
+}
+td.ced input {
+  border-radius: 7px;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+td.ced:hover {
+  background: var(--ac2);
+  box-shadow: inset 0 0 0 1.5px var(--ac3);
+}
+input[type="checkbox"] {
+  accent-color: var(--ac);
+}
+
+/* ---------- 8. Cartes & KPI ---------- */
+.card {
+  border-radius: var(--r2);
+  padding: 18px 20px;
+  box-shadow: var(--sh);
+}
+.card .hd {
+  padding: 14px 20px;
+}
+.kpi {
+  border-radius: 14px;
+  padding: 16px 18px;
+  gap: 13px;
+}
+.kpi .ico {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+}
+.kpi b {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.kpi small {
+  font-size: 12px;
+  font-weight: 500;
+}
+.rcard {
+  border-radius: 14px;
+}
+
+/* ---------- 9. Tableaux ---------- */
+.tw thead th {
+  padding: 10px 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--mu);
+  background: var(--sf2);
+  border-bottom: 1px solid var(--line);
+}
+.tw tbody td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.tw tbody tr.cl:hover {
+  background: var(--sf2);
+}
+.tw tbody tr.cl:has(input:checked) {
+  background: rgba(99, 102, 241, 0.05);
+}
+
+/* ---------- 10. Badges, tabs, alertes, états vides ---------- */
+.bd {
+  font-weight: 600;
+  padding: 2.5px 9px;
+  border-radius: 99px;
+}
+.tag {
+  font-weight: 600;
+  border-radius: 7px;
+}
+.tabs a {
+  font-weight: 550;
+}
+.tabs a.on {
+  font-weight: 600;
+}
+.alert {
+  border-radius: 12px;
+  border: 1px solid transparent;
+}
+.empty {
+  border: 1px dashed var(--line2);
+  border-radius: 12px;
+  background: var(--sf2);
+  padding: 26px 20px;
+}
+.steps .st {
+  border-radius: 10px;
+}
+.steps .st i {
+  border-radius: 99px;
+}
+
+/* ---------- 11. Modales ---------- */
+dialog#d {
+  box-shadow: none;
+}
+dialog#d::backdrop {
+  background: rgba(10, 13, 24, 0.5);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+#dc {
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  box-shadow:
+    0 24px 70px -12px rgba(10, 14, 30, 0.45),
+    0 4px 14px rgba(10, 14, 30, 0.1);
+}
+.dhead {
+  padding: 18px 22px 15px;
+}
+.dbody {
+  padding: 18px 22px 2px;
+}
+.fa {
+  padding: 14px 22px;
+}
+
+/* ---------- 12. Toasts, popovers, scrollbars ---------- */
+.toast {
+  background: #101321;
+  color: #f3f5fb;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 11px 16px;
+  font-size: 13px;
+  box-shadow: 0 16px 40px -8px rgba(4, 8, 20, 0.55);
+}
+#bellpop,
+.colpop {
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--sf);
+  box-shadow:
+    0 20px 50px -12px rgba(10, 15, 40, 0.35),
+    0 2px 8px rgba(10, 15, 40, 0.08);
+}
+.colpop {
+  border-radius: 12px;
+}
+.colpop label:hover {
+  background: var(--sf2);
+}
+.tw::-webkit-scrollbar,
+aside::-webkit-scrollbar,
+#msgs2::-webkit-scrollbar,
+#flds::-webkit-scrollbar,
+#dc::-webkit-scrollbar,
+#bellpop::-webkit-scrollbar,
+.colpop::-webkit-scrollbar,
+.impmap::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.tw::-webkit-scrollbar-thumb,
+aside::-webkit-scrollbar-thumb,
+#msgs2::-webkit-scrollbar-thumb,
+#flds::-webkit-scrollbar-thumb,
+#dc::-webkit-scrollbar-thumb,
+#bellpop::-webkit-scrollbar-thumb,
+.colpop::-webkit-scrollbar-thumb,
+.impmap::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 99px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+/* ---------- 13. Contacts façon Google Sheets ---------- */
+.selbar {
+  border-radius: 14px;
+  background: var(--ac2);
+  border-color: rgba(79, 70, 229, 0.28);
+}
+[data-theme="dark"] .selbar {
+  border-color: rgba(130, 133, 248, 0.35);
+}
+.selbar .sdel {
+  background: var(--sf);
+  border-color: rgba(217, 45, 32, 0.4);
+}
+.selbar .sdel:hover {
+  background: var(--erb);
+}
+.fcard {
+  border-radius: 14px;
+  padding: 15px 16px 13px;
+  box-shadow: var(--shd);
+}
+.fcard:hover {
+  border-color: var(--mu2);
+  box-shadow: var(--sh2);
+}
+.fcard .fic {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: rgba(196, 122, 8, 0.12);
+  border-color: transparent;
+  color: var(--wa);
+}
+.fcard .fic.new {
+  background: transparent;
+  border: 1.5px dashed var(--mu2);
+  color: var(--mu);
+}
+.fcard.new {
+  border: 1.5px dashed var(--line2);
+}
+.fcard.new:hover {
+  background: var(--sf2);
+  border-color: var(--mu2);
+}
+th.custh .chop button,
+.rowe {
+  border-radius: 6px;
+}
+.imptabs button {
+  border-radius: 10px;
+}
+.imptabs button.on {
+  border-color: var(--ac3);
+  background: var(--ac2);
+  font-weight: 600;
+}
+.impmap {
+  border-radius: 12px;
+}
+.imperr {
+  border-radius: 10px;
+}
+.impres .okic {
+  border-radius: 11px;
+}
+details.doc {
+  border-radius: 12px;
+  background: var(--sf2);
+}
+details.doc summary {
+  font-weight: 600;
+}
+
+/* ---------- 14. Assistant IA ---------- */
+.aiwrap .aiside,
+.aiwrap .aichat {
+  border-radius: var(--r2);
+}
+.ainew {
+  background: var(--grad);
+  box-shadow: 0 2px 8px -1px rgba(79, 70, 229, 0.4);
+}
+.ainew:hover {
+  background: var(--gradh);
+}
+.aib {
+  border-radius: 14px;
+}
+.aib:focus-within {
+  border-color: var(--ac3);
+  box-shadow: 0 0 0 3.5px rgba(99, 102, 241, 0.14);
+}
+.aib .snd {
+  background: var(--grad);
+  border-radius: 10px;
+}
+.aib .snd:hover {
+  background: var(--gradh);
+}
+.welcome .wmark {
+  border-radius: 16px;
+}
+
+/* ---------- 15. Divers ---------- */
+.menu-btn {
+  border-radius: 10px;
+  box-shadow: var(--sh2);
+  background: var(--sf);
+  border-color: var(--line);
+}
+.sbx {
+  border-radius: 9px;
+}
+.avatar {
+  border-radius: 13px;
+}
+.hkurl {
+  border-radius: 10px;
+}
+.cst {
+  border-radius: 8px;
+}
+#bellpop {
+  padding: 8px;
+}
+.card input[type="text"]:hover,
+.card input[type="url"]:hover,
+#dc input:hover,
+#dc select:hover,
+#dc textarea:hover {
+  border-color: var(--mu2);
+}
+code {
+  background: var(--sf2);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-size: 0.85em;
+}
+kbd,
+pre code {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+    </style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -3510,6 +4126,11 @@
           const lab = document.querySelector(".selbar .selall input");
           if (head) head.checked = allOn;
           if (lab) lab.checked = allOn;
+          // v4.7 : synchronise aussi les cases à cocher des lignes — « Tout cocher » les coche visuellement
+          document.querySelectorAll('tbody td.chk input[type="checkbox"]').forEach((i) => {
+            const m = /V\.cSel\((\d+)/.exec(i.getAttribute("onchange") || "");
+            if (m) i.checked = sel.has(+m[1]);
+          });
         },
         async cMove() {
           const sel = window._CSEL || new Set();
