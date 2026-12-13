@@ -510,28 +510,38 @@ const DEFAULT_SIG = `<p>Cordialement,</p>
   </tr>
 </table>`;
 const mailCfg = async () => ({
-  host: (await getSetting('mail_host')) || '',
-  port: parseInt((await getSetting('mail_port')) || '', 10) || 995,
-  user: (await getSetting('mail_user')) || '',
-  pass: (await getSetting('mail_pass')) || '',
-  tls: ((await getSetting('mail_tls')) || '1') !== '0',
-  active: ((await getSetting('mail_active')) || '1') !== '0',
+  // v5.2 : la configuration peut venir des variables d'environnement (Coolify) OU des Réglages.
+  // Priorité : valeur enregistrée en base (Réglages → Email) sinon variable d'environnement.
+  // Ainsi, même après un redéploiement qui vide la base, la boîte reste connectée si les
+  // variables MAIL_HOST / MAIL_USER / MAIL_PASS / SMTP_HOST… sont définies dans Coolify.
+  host: (await getSetting('mail_host')) || env.MAIL_HOST || '',
+  port: parseInt((await getSetting('mail_port')) || env.MAIL_PORT || '', 10) || 995,
+  user: (await getSetting('mail_user')) || env.MAIL_USER || env.MAIL_USERNAME || '',
+  pass: (await getSetting('mail_pass')) || env.MAIL_PASS || env.MAIL_PASSWORD || '',
+  tls: ((await getSetting('mail_tls')) || (env.MAIL_TLS === '0' ? '0' : '')) !== '0',
+  active: ((await getSetting('mail_active')) || (env.MAIL_ACTIVE === '0' ? '0' : '')) !== '0',
 });
+// v5.2 : d'où vient la configuration (base de données ou variables d'environnement) — affiché dans Réglages
+const mailEnvSource = {
+  pop: !!(env.MAIL_HOST || env.MAIL_USER || env.MAIL_PASS),
+  smtp: !!(env.SMTP_HOST || env.SMTP_USER || env.SMTP_PASS || env.MAIL_FROM_NAME || env.MAIL_SIG),
+};
 // v5.0 : réglages d'envoi (serveur sortant SMTP). Identifiant et mot de passe : par défaut ceux de
 // la boîte (mail_user / mail_pass) — des champs smtp_user / smtp_pass permettent une exception.
 const smtpCfg = async () => {
   const m = await mailCfg();
   const s2 = k => getSetting(k);
-  const sec = ['ssl', 'starttls', 'none'].includes((await s2('smtp_sec')) || '') ? (await s2('smtp_sec')) : 'ssl';
-  const sig = await s2('mail_sig');
+  const envSec = ['ssl', 'starttls', 'none'].includes(String(env.SMTP_SEC || '').toLowerCase()) ? String(env.SMTP_SEC).toLowerCase() : '';
+  const sec = ['ssl', 'starttls', 'none'].includes((await s2('smtp_sec')) || envSec) ? ((await s2('smtp_sec')) || envSec) : 'ssl';
+  const sigDb = await s2('mail_sig');
   return {
-    host: (await s2('smtp_host')) || '',
-    port: parseInt((await s2('smtp_port')) || '', 10) || (sec === 'starttls' ? 587 : 465),
+    host: (await s2('smtp_host')) || env.SMTP_HOST || '',
+    port: parseInt((await s2('smtp_port')) || env.SMTP_PORT || '', 10) || (sec === 'starttls' ? 587 : 465),
     sec,
-    user: (await s2('smtp_user')) || m.user,
-    pass: (await s2('smtp_pass')) || m.pass,
-    fromName: (await s2('mail_from_name')) || '',
-    sig: sig === undefined || sig === null ? DEFAULT_SIG : sig,
+    user: (await s2('smtp_user')) || env.SMTP_USER || env.SMTP_USERNAME || m.user,
+    pass: (await s2('smtp_pass')) || env.SMTP_PASS || env.SMTP_PASSWORD || m.pass,
+    fromName: (await s2('mail_from_name')) || env.MAIL_FROM_NAME || '',
+    sig: sigDb === undefined || sigDb === null ? (env.MAIL_SIG || DEFAULT_SIG) : sigDb,
   };
 };
 const mailUnread = async () => (await one('SELECT COUNT(*) n FROM emails WHERE seen=0')).n;
@@ -915,7 +925,7 @@ const spec = base => {
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.1.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.2.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1110,7 +1120,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.1.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.2.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1632,6 +1642,8 @@ http.createServer(async (req, res) => {
         const sc = await smtpCfg();
         return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n, baseline: (await getSetting('mail_baseline')) === '1',
           sent: (await one('SELECT COUNT(*) n FROM mail_sent')).n,
+          // v5.2 : indique si la configuration vient des variables d'environnement (Coolify) ou des Réglages
+          envPop: !!mailEnvSource.pop, envSmtp: !!mailEnvSource.smtp, dbType: DIALECT,
           smtpConfigured: !!(sc.host && sc.user && sc.pass), smtpHost: sc.host, smtpPort: sc.port, smtpSec: sc.sec, hasSmtpPass: !!(await getSetting('smtp_pass')) || !!cfg.pass,
           fromName: sc.fromName, sig: sc.sig, sigPreview: htmlText(sc.sig).replace(/\s+/g, ' ').slice(0, 150) });
       }
@@ -1912,7 +1924,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.0 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.2 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

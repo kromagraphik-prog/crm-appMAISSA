@@ -1,3 +1,63 @@
+# CRM v5.2 — Modifications apportées
+
+Version 5.2.0, construite sur la v5.1 (menus déroulants + colonnes contacts façon Google Sheets). **Toutes les fonctions existantes sont conservées** — cette version corrige les 4 problèmes signalés : **écriture bleue sur fond bleu dans les menus**, **configuration email perdue au redéploiement** (PostgreSQL + variables d'environnement), **Assistant IA inutilisable sur téléphone**, et **colonnes personnalisées introuvables à la création d'un contact**.
+
+## 1. Menus déroulants : écriture BLANCHE sur le fond bleu (corrigé)
+
+- Dans chaque menu déroulant, l'action principale (« Nouvel email », « Contact », « Modifier la fiche »…) était écrite **en bleu sur fond bleu** : illisible.
+- Corrigé : **texte blanc** sur le dégradé bleu, au survol aussi — en mode clair **et** sombre.
+- Autres corrections de comportement des menus : un élément de menu se **referme après le clic**, et ouvrir une fenêtre (Réglages, formulaires…) **referme toujours** le menu ouvert derrière.
+- La page Email se rafraîchit désormais **sans recharger toute la page** quand un nouvel email arrive : le menu déroulant ouvert ne disparaît plus.
+
+## 2. Email connecté à PostgreSQL et aux variables d'environnement (nouveau)
+
+- **Fin de la configuration perdue au redéploiement** : la boîte email peut maintenant être configurée **par variables d'environnement dans Coolify** — elle survit aux redéploiements même si la base est vide.
+  - Réception POP3 : `MAIL_HOST`, `MAIL_PORT`, `MAIL_USER` (ou `MAIL_USERNAME`), `MAIL_PASS` (ou `MAIL_PASSWORD`), `MAIL_TLS` (`0` = sans chiffrement), `MAIL_ACTIVE` (`0` = surveillance désactivée).
+  - Envoi SMTP : `SMTP_HOST`, `SMTP_PORT`, `SMTP_SEC` (`ssl` / `starttls` / `none`), `SMTP_USER` (ou `SMTP_USERNAME`), `SMTP_PASS` (ou `SMTP_PASSWORD`), `MAIL_FROM_NAME`, `MAIL_SIG` (signature HTML).
+  - Priorité : valeur enregistrée dans **Réglages → Email** (base) sinon variable d'environnement sinon défaut. Les champs de Réglages restent modifiables et prioritaires.
+- **PostgreSQL** : ajoutez simplement `POSTGRES_URL` (ex. `postgres://user:pass@hote:5432/crm`) dans Coolify — toutes les données (contacts, colonnes personnalisées, emails reçus et envoyés, réglages, alertes, conversations IA) passent sur PostgreSQL permanent. Le paquet `pg` est déjà inclus.
+- **Visible dans l'application** : Réglages → Email affiche deux bandeaux — « Configuration protégée par variables d'environnement » (quand des variables sont définies) et « Persistance : PostgreSQL connecté » ou « Persistance : SQLite (volume /data) » avec l'explication pour passer à PostgreSQL. Le journal de démarrage du serveur l'indique aussi.
+
+## 3. Assistant IA corrigé sur téléphone (corrigé)
+
+- Sur mobile, la conversation était inutilisable : on ne voyait pas les messages et on ne pouvait **ni monter ni descendre**.
+- Corrigé :
+  - La fenêtre de chat tient désormais dans l'écran **visible** du téléphone (`100dvh` au lieu de `100vh`, la hauteur ne tient plus compte de la barre d'adresse du navigateur) — la zone de saisie reste accessible, le clavier ne masque plus la discussion.
+  - Les animations d'ouverture (transformations CSS) sont **désactivées sur mobile** : elles bloquaient le défilement tactile à l'intérieur de la conversation sur iOS.
+  - Défilement tactile amélioré (`-webkit-overflow-scrolling: touch`, rebond contenu) — on peut **monter et descendre** dans la discussion au doigt.
+  - Les suggestions (« Rédige un message de relance… ») **reviennent à la ligne** au lieu de déborder hors de l'écran.
+
+## 4. Colonnes personnalisées : le bug « colonne introuvable » est réglé (corrigé)
+
+- **Cause trouvée** : la vue « Tous les contacts » filtrait les lignes avec `folder_id = "all"` — le tableau restait **vide** (0 contact, 0 colonne) même avec des contacts existants. C'est pourquoi le contact créé et ses colonnes n'apparaissaient pas.
+- Corrigé (3 endroits) : « Tous les contacts » affiche bien **tous les contacts** avec **toutes les colonnes globales**.
+- **Les colonnes personnalisées sont maintenant dans le formulaire de contact** :
+  - « Nouveau contact » et « Modifier la fiche » affichent une section **« Colonnes personnalisées »** : colonnes globales + colonnes du dossier choisi.
+  - Si vous changez le dossier dans le formulaire, la liste des colonnes **s'actualise instantanément** (valeurs saisies conservées).
+  - Les valeurs sont **enregistrées avec la fiche** et affichées sur la page du contact — y compris pour un contact **sans dossier** (les colonnes globales s'affichent désormais aussi dans ce cas).
+- Toujours façon Google Sheets : création/suppression de colonnes depuis le menu « Colonnes ▾ », renommage au survol d'un titre, modification d'une cellule au clic.
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés).
+2. **Variables recommandées** :
+   - `POSTGRES_URL` — persistance permanente (sinon SQLite du volume `/data`) ;
+   - `MAIL_HOST` / `MAIL_PORT` / `MAIL_USER` / `MAIL_PASS` — réception, survit aux redéploiements ;
+   - `SMTP_HOST` / `SMTP_PORT` / `SMTP_USER` / `SMTP_PASS` — envoi, survit aux redéploiements ;
+   - (facultatif) `MAIL_FROM_NAME`, `MAIL_SIG`, `MAIL_TLS`, `MAIL_ACTIVE`, `SMTP_SEC`.
+3. Redéployez — rien à faire en base : les tables sont créées automatiquement (SQLite comme PostgreSQL).
+
+## Fichiers
+
+| Fichier | Changements v5.2 |
+|---|---|
+| `index.html` | Menu déroulant : action principale en **texte blanc** (`.mpit.p` sur dégradé, clair + sombre), fermeture au clic d'élément (`V.ddClose()`), fermeture à l'ouverture d'une fenêtre (`dlg()`), Email : rafraîchissement liste seule (`V.mailList()`) à l'arrivée d'un email ; **bug « Tous les contacts » vide corrigé** (filtre `folder_id="all"`, 3 occurrences) ; formulaires contact : section « Colonnes personnalisées » dynamique (`V.ccAttach/ccRender/ccCollect`, valeurs conservées au changement de dossier, enregistrées en `custom_data`) ; fiche contact : colonnes globales affichées même sans dossier ; Assistant IA mobile : `100dvh`, animations désactivées, défilement tactile, suggestions à la ligne ; Réglages → Email : bandeaux variables d'environnement + persistance |
+| `server.mjs` | `mailCfg()` / `smtpCfg()` : repli sur variables d'environnement `MAIL_*` / `SMTP_*` ; `mailEnvSource` ; `/api/emails/status` renvoie `envPop`, `envSmtp`, `dbType` ; journal de démarrage détaillé (type de base, source de config) ; version API 5.2.0 |
+| `package.json` / `package-lock.json` | version 5.2.0 |
+| `Dockerfile` / `.dockerignore` | inchangés |
+
+---
+
 # CRM v5.1 — Modifications apportées
 
 Version 5.1.0, construite sur la v5.0 (envoi d'emails avec signature + onglet « Envoyés »). **Toutes les fonctions existantes sont conservées** — cette version allège **l'intérieur des pages** : un seul bouton déroulant par barre d'actions, moins d'explications affichées, et les **colonnes des contacts créables/supprimables comme sur Google Sheets** depuis toutes les vues.

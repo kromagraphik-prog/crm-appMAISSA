@@ -2551,6 +2551,53 @@
           transform: rotate(360deg);
         }
       }
+      /* ===== v5.2 : Assistant IA utilisable sur téléphone =====
+         Sur mobile, la fenêtre de chat doit tenir dans l'écran VISIBLE (100dvh et non 100vh),
+         défiler au doigt sans être bloquée par les animations (transform + overflow bloque le
+         défilement tactile sur iOS), et le clavier ne doit pas masquer la zone de saisie. */
+      @media (max-width: 980px) {
+        .aiwrap {
+          height: calc(100vh - 132px);
+          min-height: 320px;
+          animation: none;
+          transform: none;
+        }
+        @supports (height: 100dvh) {
+          .aiwrap {
+            height: calc(100dvh - 132px);
+          }
+        }
+        .aiside,
+        .aichat {
+          animation: none;
+          transform: none;
+        }
+        .am {
+          animation: none;
+        }
+        #msgs2 {
+          -webkit-overflow-scrolling: touch;
+          overscroll-behavior: contain;
+          padding: 18px 14px;
+        }
+        #msgs2 .aw {
+          gap: 16px;
+        }
+        .aihead {
+          padding: 10px 12px;
+        }
+        .ainote {
+          display: none;
+        }
+        .ainput {
+          padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        }
+        .chips button {
+          white-space: normal;
+          text-align: center;
+          hyphens: auto;
+        }
+      }
       /* ===== v4.3 : dossiers de contacts, colonnes modifiables, corbeille des suivis ===== */
       #nav a .trdel {
         position: absolute;
@@ -2755,11 +2802,17 @@
         color: var(--mu);
       }
       .mpit.p {
-        color: var(--ac);
+        background: var(--grad);
+        color: #fff;
         font-weight: 600;
+        box-shadow: 0 1px 2px rgba(63, 55, 201, 0.35);
       }
       .mpit.p .ic {
-        color: var(--ac);
+        color: #fff;
+      }
+      .mpit.p:hover {
+        background: var(--gradh);
+        color: #fff;
       }
       .mpit.d {
         color: var(--er);
@@ -3875,6 +3928,8 @@ pre code {
       const alertBox = (t, m, c = "") => `<div class="alert ${c}">${ic("alert")}<div><b>${t}</b>${m}</div></div>`;
       const cn = (id, n) => (id ? `<a href="#contact/${id}" style="color:var(--ac);text-decoration:none">${e(n)}</a>` : "—");
       const dlg = (h, w) => {
+        // v5.2 : ouvrir une fenêtre referme toujours les menus déroulants ouverts (sinon le menu reste derrière la fenêtre)
+        document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
         $("#dc").innerHTML = h;
         const d = $("#d");
         d.classList.toggle("wide", !!w);
@@ -4076,7 +4131,7 @@ pre code {
           if (prev !== undefined && c > prev && n.items[0]) toast("🔔 " + n.items[0].title);
           const mp = window._MB;
           setMailBadge(n.mail || 0);
-          if (mp !== undefined && (n.mail || 0) > mp && (location.hash || "#dash").startsWith("#mail")) V.mail(); // reste sur la page Email : rafraîchit la liste quand un email arrive
+          if (mp !== undefined && (n.mail || 0) > mp && (location.hash || "#dash").startsWith("#mail")) V.mailList(); // v5.2 : rafraîchit la liste SANS recharger la page (le menu déroulant ouvert ne disparaît plus)
           if ($("#bellpop").classList.contains("open")) V.bellPopRender();
         } catch {}
       };
@@ -4108,10 +4163,14 @@ pre code {
             .filter(Boolean)
             .map(
               (it) =>
-                `<button class="mpit ${it.cls || ""}" onclick="${it.fn}">${ic(it.ic || "next")}<span>${it.lb}</span>${it.sub ? `<small>${it.sub}</small>` : ""}</button>`,
+                `<button class="mpit ${it.cls || ""}" onclick="V.ddClose();${it.fn}">${ic(it.ic || "next")}<span>${it.lb}</span>${it.sub ? `<small>${it.sub}</small>` : ""}</button>`,
             )
             .join("");
           return `<span class="coldd"><button class="${cls}" onclick="V.menuPop(event,'${id}')">${ic(icon)} ${label} ${ic("chev", "ddchev")}</button><div class="card colpop" id="${id}" onclick="event.stopPropagation()" style="min-width:220px">${its}</div></span>`;
+        },
+        // v5.2 : referme tous les menus déroulants (utilisé au clic sur un élément de menu)
+        ddClose() {
+          document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
         },
         // ===== Accueil =====
         // v5.1 : les 4 boutons de création sont regroupés dans un seul menu déroulant « Nouveau »
@@ -4614,6 +4673,8 @@ pre code {
           const st = await api("emails/status");
           dlg(
             `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Réception (POP3) : le CRM surveille votre boîte et vous alerte à chaque nouvel email — <b>seuls les nouveaux emails</b> (reçus après la connexion) sont affichés. Envoi (SMTP) : écrivez vos emails depuis le CRM avec votre signature.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  ${st && (st.envPop || st.envSmtp) ? `<div class="alert in" style="margin-bottom:12px">${ic("shield")}<div><b>Configuration protégée par variables d'environnement</b><span style="font-size:12.5px;color:var(--mu)">${st.envPop ? "Réception définie par <code>MAIL_HOST / MAIL_USER / MAIL_PASS</code>" : ""}${st.envPop && st.envSmtp ? " et " : ""}${st.envSmtp ? "envoi défini par <code>SMTP_HOST / SMTP_USER / SMTP_PASS</code>" : ""} dans Coolify. Ces valeurs survivent aux redéploiements ; les champs ci-dessous restent modifiables et prioritaires.</span></div></div>` : ""}
+  ${st && st.dbType === "sqlite" ? `<div class="alert wa" style="margin-bottom:12px">${ic("db")}<div><b>Persistance : SQLite (volume /data)</b><span style="font-size:12.5px;color:var(--mu)">Après certains redéploiements, la configuration peut être réinitialisée. Pour la rendre permanente, ajoutez la variable <code>POSTGRES_URL</code> (ex. <code>postgres://user:pass@hote:5432/crm</code>) dans Coolify — toutes les données (contacts, emails, réglages) passent alors sur PostgreSQL.</span></div></div>` : `<div class="alert ok" style="margin-bottom:12px">${ic("db")}<div><b>Persistance : PostgreSQL connecté</b><span style="font-size:12.5px;color:var(--mu)">La configuration et vos données (contacts, emails, envoyés, réglages) sont stockées dans PostgreSQL — elles survivent aux redéploiements.</span></div></div>`}
   <label>Fournisseur (préremplit les serveurs)</label><div class="chips">${V.MPROV.map(([n, h, p, sh, sp, sec]) => `<button type="button" onclick="V.mailProv('${e(n)}','${h}',${p},'${sh}',${sp},'${sec}')">${e(n)}</button>`).join("")}</div>
   <label>Serveur de courrier entrant (POP3)</label><input id="mfh" placeholder="pop.gmail.com" value="${e((st && st.host) || "")}">
   <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px"><div><label>Port</label><input id="mfp" placeholder="995" value="${(st && st.port) || 995}"></div><div><label>Sécurité</label><select id="mft"><option value="1"${st && st.tls ? " selected" : ""}>SSL/TLS (recommandé)</option><option value="0"${st && !st.tls ? " selected" : ""}>Sans chiffrement (port 110)</option></select></div></div>
@@ -4771,7 +4832,7 @@ pre code {
             if (S.k === "envois" || S.k === "id") return ((a[S.k] || 0) - (b[S.k] || 0)) * S.d;
             return String(cval(a, S.k) ?? "").localeCompare(String(cval(b, S.k) ?? ""), "fr", { numeric: true }) * S.d;
           });
-          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid && fid !== "all" ? all.filter((x) => String(x.folder_id) === fid) : all;
           const allOn = rows.length > 0 && rows.every((x) => sel.has(x.id));
           const dsh = (v) => (v === "" || v === undefined || v === null ? '<span class="mut">—</span>' : e(v));
           const fol = fid && fid !== "none" ? fd.find((f) => String(f.id) === fid) : null;
@@ -4874,7 +4935,7 @@ pre code {
           const sel = (window._CSEL = window._CSEL || new Set());
           const fid = String(window._CF || "");
           const all = window._CROWS || [];
-          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid && fid !== "all" ? all.filter((x) => String(x.folder_id) === fid) : all;
           for (const x of rows) {
             if (on) sel.add(x.id);
             else sel.delete(x.id);
@@ -4902,7 +4963,7 @@ pre code {
           }
           const fid = String(window._CF || "");
           const all = window._CROWS || [];
-          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid ? all.filter((x) => String(x.folder_id) === fid) : all;
+          const rows = fid === "none" ? all.filter((x) => !x.folder_id) : fid && fid !== "all" ? all.filter((x) => String(x.folder_id) === fid) : all;
           const allOn = rows.length > 0 && rows.every((x) => sel.has(x.id));
           const head = document.querySelector("thead input[type=checkbox]");
           const lab = document.querySelector(".selbar .selall input");
@@ -5242,12 +5303,66 @@ pre code {
         async newC() {
           const fd = await api("folders").catch(() => []);
           const inF = location.hash.match(/^#contacts\/f\/(\d+)$/);
+          // v5.2 : les colonnes personnalisées créées façon Google Sheets sont proposées à la création
           form(
             "Nouveau contact",
             CF(fd),
-            (b) => api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null }),
+            (b) => {
+              const cd = V.ccCollect(null);
+              return api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null, custom_data: JSON.stringify(cd) });
+            },
             inF ? { folder_id: +inF[1] } : {},
           );
+          V.ccAttach(inF ? inF[1] : "", {});
+        },
+        // ===== v5.2 : colonnes personnalisées dans les formulaires contact =====
+        // ccAttach ajoute la zone des colonnes personnalisées au formulaire ouvert et la
+        // réactualise quand le dossier choisi change (colonnes globales + colonnes du dossier).
+        ccAttach(initialF, initVals) {
+          const fsel = document.querySelector("#f select[name='folder_id']");
+          const body = document.querySelector("#f .dbody");
+          if (!fsel || !body) return;
+          V._ccVals = initVals || {};
+          const wrap = document.createElement("div");
+          wrap.id = "ccwrap";
+          body.appendChild(wrap);
+          fsel.addEventListener("change", () => V.ccRender(fsel.value));
+          V.ccRender(initialF === undefined ? fsel.value : initialF);
+        },
+        // (re)dessine les champs des colonnes personnalisées — les valeurs saisies sont conservées
+        ccRender(f) {
+          const wrap = document.getElementById("ccwrap");
+          if (!wrap) return;
+          document.querySelectorAll("#f [name^='cc_']").forEach((inp) => { V._ccVals[inp.name.slice(3)] = inp.value; });
+          apiList("contacts/columns" + (f ? "?folder_id=" + encodeURIComponent(f) : ""))
+            .then((cols) => {
+              const list = Array.isArray(cols) ? (f ? cols : cols.filter((c) => !c.folder_id)) : [];
+              wrap.innerHTML =
+                (list.length
+                  ? `<div style="border-top:1px solid var(--line);margin:14px 0 8px;padding-top:12px;font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--mu2)">Colonnes personnalisées</div>`
+                  : "") +
+                list
+                  .map((col) => `<label>${e(col.name)}</label><input name="cc_${col.id}" value="${e(V._ccVals[col.id] ?? "")}" placeholder="${e(col.name)}" data-ccname="${e(col.name)}">`)
+                  .join("");
+            })
+            .catch(() => {
+              wrap.innerHTML = "";
+            });
+        },
+        // récupère les valeurs des colonnes personnalisées du formulaire ouvert (merge avec l'existant,
+        // une valeur vidée supprime la donnée) et retire les champs cc_* du corps envoyé à l'API
+        ccCollect(existingJson) {
+          const o = {};
+          if (existingJson) {
+            try { Object.assign(o, JSON.parse(existingJson) || {}); } catch {}
+          }
+          document.querySelectorAll("#f [name^='cc_']").forEach((inp) => {
+            const id = inp.name.slice(3);
+            const v = String(inp.value || "").trim();
+            if (v) o[id] = v;
+            else delete o[id];
+          });
+          return o;
         },
         initC: (c) => {
           const n = (c.name || c.company || "?").trim();
@@ -5262,7 +5377,10 @@ pre code {
           const H = await api("contacts/" + id + "/history");
           if (H.error) return M("Erreur", "", alertBox("Erreur", e(H.error), "er"));
           const c = H.contact;
-          const ccols = c.folder_id ? await apiList("contacts/columns?folder_id=" + c.folder_id) : [];
+          // v5.2 : les colonnes GLOBALES s'affichent aussi pour un contact sans dossier
+          const ccols = c.folder_id
+            ? await apiList("contacts/columns?folder_id=" + c.folder_id)
+            : (await apiList("contacts/columns")).filter((x) => !x.folder_id);
           window.CHT = H;
           const ses = await api("chat/sessions");
           const em = String(c.email || "").toLowerCase(),
@@ -5393,9 +5511,16 @@ pre code {
           form(
             "Modifier le contact",
             CF(fd),
-            (b) => api("contacts/" + id, "PUT", { ...b, envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null }),
+            (b) => {
+              // v5.2 : les valeurs des colonnes personnalisées sont enregistrées avec la fiche
+              const cd = V.ccCollect(c && c.custom_data);
+              return api("contacts/" + id, "PUT", { ...b, envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null, custom_data: JSON.stringify(cd) });
+            },
             c,
           );
+          let ccInit = {};
+          try { ccInit = JSON.parse(c && c.custom_data ? c.custom_data : "{}") || {}; } catch {}
+          V.ccAttach(c && c.folder_id ? String(c.folder_id) : "", ccInit);
         },
         newAct(id) {
           form(
