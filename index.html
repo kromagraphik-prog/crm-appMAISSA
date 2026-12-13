@@ -2726,6 +2726,82 @@
         border-top: 1px solid var(--line);
         padding-top: 8px;
       }
+      /* v5.1 : menus déroulants à l'intérieur des pages — un seul bouton par barre d'actions */
+      .coldd .ddchev {
+        opacity: 0.75;
+        margin-left: 1px;
+      }
+      .mpit {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        width: 100%;
+        text-align: left;
+        background: none;
+        border: 0;
+        padding: 9px 8px;
+        font: inherit;
+        font-size: 13px;
+        color: var(--tx);
+        cursor: pointer;
+        border-radius: 8px;
+        white-space: nowrap;
+      }
+      .mpit:hover {
+        background: var(--ac2);
+      }
+      .mpit .ic {
+        flex-shrink: 0;
+        color: var(--mu);
+      }
+      .mpit.p {
+        color: var(--ac);
+        font-weight: 600;
+      }
+      .mpit.p .ic {
+        color: var(--ac);
+      }
+      .mpit.d {
+        color: var(--er);
+      }
+      .mpit.d .ic {
+        color: var(--er);
+      }
+      .mpit small {
+        color: var(--mu);
+        font-weight: 400;
+        margin-left: auto;
+        padding-left: 12px;
+      }
+      /* v5.1 : statistiques compactes de la rubrique Email (remplace la rangée de 4 KPI) */
+      .mstat {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        align-items: center;
+        font-size: 12.5px;
+        color: var(--mu);
+        margin: 2px 0 12px;
+      }
+      .mstat b {
+        color: var(--tx);
+        font-weight: 700;
+      }
+      .mstat .dot {
+        display: inline-block;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: var(--ac);
+        margin-right: 7px;
+        vertical-align: 1px;
+      }
+      .mstat .dot.ok {
+        background: var(--ok);
+      }
+      .mstat .dot.er {
+        background: var(--er);
+      }
       .rowe {
         opacity: 0;
         margin-left: 6px;
@@ -3713,6 +3789,7 @@ pre code {
         bot: '<rect x="4" y="9" width="16" height="11" rx="3"/><path d="M12 9V4M9 4h6"/><circle cx="9" cy="14" r="1.2"/><circle cx="15" cy="14" r="1.2"/><path d="M9.5 17.5h5"/>',
         folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 10h20"/>',
         next: '<path d="m9 18 6-6-6-6"/>',
+        chev: '<path d="m6 9 6 6 6-6"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -4007,27 +4084,53 @@ pre code {
       document.addEventListener("click", (ev) => {
         const p = $("#bellpop");
         if (p && p.classList.contains("open") && !p.contains(ev.target) && !ev.target.closest(".bell")) p.classList.remove("open");
+        // v5.1 : ferme les menus déroulants ouverts quand on clique ailleurs
+        if (!ev.target.closest(".coldd")) document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
       });
 
       // ---- vues ----
     </script>
     <script>
       const V = {
+        // ===== v5.1 : menus déroulants à l'intérieur des pages =====
+        // Un seul bouton par barre d'actions : V.dd(id, label, icon, items[, cls]) construit
+        // le bouton + la liste déroulante ; V.menuPop ouvre/ferme (un seul menu ouvert à la fois).
+        menuPop(ev, id) {
+          ev.stopPropagation();
+          const p = document.getElementById(id);
+          if (!p) return;
+          const was = p.classList.contains("open");
+          document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
+          p.classList.toggle("open", !was);
+        },
+        dd(id, label, icon, items, cls = "") {
+          const its = items
+            .filter(Boolean)
+            .map(
+              (it) =>
+                `<button class="mpit ${it.cls || ""}" onclick="${it.fn}">${ic(it.ic || "next")}<span>${it.lb}</span>${it.sub ? `<small>${it.sub}</small>` : ""}</button>`,
+            )
+            .join("");
+          return `<span class="coldd"><button class="${cls}" onclick="V.menuPop(event,'${id}')">${ic(icon)} ${label} ${ic("chev", "ddchev")}</button><div class="card colpop" id="${id}" onclick="event.stopPropagation()" style="min-width:220px">${its}</div></span>`;
+        },
         // ===== Accueil =====
-        async dash() {
-          M(
-            "Bonjour 👋",
-            '<button class="p" onclick="V.newC()">' +
-              ic("plus") +
-              ' Contact</button><button onclick="V.newTask()">' +
-              ic("plus") +
-              ' Tâche</button><button onclick="V.newContract()">' +
-              ic("plus") +
-              ' Contrat</button><button onclick="V.newPayment()">' +
-              ic("plus") +
-              " Paiement</button>",
-            SK,
+        // v5.1 : les 4 boutons de création sont regroupés dans un seul menu déroulant « Nouveau »
+        ddNew() {
+          return this.dd(
+            "ddnew",
+            "Nouveau",
+            "plus",
+            [
+              { ic: "users", lb: "Contact", fn: "V.newC()", cls: "p" },
+              { ic: "check", lb: "Tâche", fn: "V.newTask()" },
+              { ic: "shield", lb: "Contrat", fn: "V.newContract()" },
+              { ic: "card", lb: "Paiement", fn: "V.newPayment()" },
+            ],
+            "p",
           );
+        },
+        async dash() {
+          M("Bonjour 👋", V.ddNew(), SK);
           const [s, al, tk, au, st] = await Promise.all([
             api("stats"),
             api("alerts?status=unread"),
@@ -4049,18 +4152,7 @@ pre code {
                   : `<p><span class="pill er"><span class="dot er"></span>n8n en erreur</span></p><p class="late">${e(st.error || "")}</p>`
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
-          M(
-            "Bonjour 👋",
-            '<button class="p" onclick="V.newC()">' +
-              ic("plus") +
-              ' Contact</button><button onclick="V.newTask()">' +
-              ic("plus") +
-              ' Tâche</button><button onclick="V.newContract()">' +
-              ic("plus") +
-              ' Contrat</button><button onclick="V.newPayment()">' +
-              ic("plus") +
-              " Paiement</button>",
-            `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
+          M("Bonjour 👋", V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
   <div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>
@@ -4079,18 +4171,24 @@ pre code {
         acard: (a) =>
           `<div class="acard sev-${e(a.severity)} ${a.status == "unread" ? "unread" : ""}"><div class="aico">${ic(typeIco(a.type))}</div><div class="abody2"><div class="at2">${e(a.title)}</div>${a.message ? `<div class="amsg">${e(a.message)}</div>` : ""}<div class="ameta"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><span>${e(typeLb(a.type))}${a.source == "n8n" ? " · n8n" : ""}</span>${a.contact_id ? cn(a.contact_id, a.contact_name) : ""}<span>${ago(a.created)}</span></div></div><div class="aacts">${a.status == "unread" ? `<button class="s d" title="Marquer comme lu" onclick="V.markA(${a.id},'read')">${ic("check")}</button>` : ""}${a.status != "resolved" ? `<button class="s d" title="Résoudre" onclick="V.markA(${a.id},'resolved')">${ic("shield")}</button>` : ""}<button class="g d s" title="Supprimer" onclick="del('alerts',${a.id})">${ic("trash")}</button></div></div>`,
         async alerts(f = "unread") {
-          M(
-            "Alertes et notifications",
-            `<button onclick="pollN()">${ic("refresh")} Actualiser</button>${f == "unread" ? '<button class="p" onclick="V.readAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}`,
-            SK,
-            "Échecs de workflows n8n, retards, échéances",
-          );
+          // v5.1 : un seul menu déroulant, sans sous-titre explicatif
+          const ddAl = (rf) =>
+            this.dd(
+              "ddal",
+              "Menu",
+              "list",
+              [
+                { ic: "refresh", lb: "Actualiser", fn: rf ? "route()" : "pollN()" },
+                f == "unread" ? { ic: "check", lb: "Tout marquer comme lu", fn: "V.readAll()", cls: "p" } : null,
+              ],
+            );
+          M("Alertes et notifications", ddAl(false), SK);
           const q = f == "unread" ? "?status=unread" : f == "resolved" ? "?status=resolved" : f == "critical" ? "?severity=critical" : "";
           const l = await api("alerts" + q);
           const N = ((await api("notifications")) || {}).count || 0;
           M(
             "Alertes et notifications",
-            `<button onclick="route()">${ic("refresh")} Actualiser</button>${f == "unread" ? '<button class="p" onclick="V.readAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}`,
+            ddAl(true),
             `<div class="tabs">${[
               ["unread", "Non lues" + (N ? " (" + N + ")" : "")],
               ["critical", "Critiques"],
@@ -4100,7 +4198,6 @@ pre code {
               .map(([k, lb]) => `<a class="${k == f ? "on" : ""}" href="#alerts/${k}">${lb}</a>`)
               .join("")}</div>
   <div style="display:flex;flex-direction:column;gap:10px">${Array.isArray(l) && l.length ? l.map(V.acard).join("") : '<div class="card empty">Aucune alerte ici. 👍</div>'}</div>`,
-            "Reçues de n8n et générées automatiquement par le CRM",
           );
         },
         async markA(i, s) {
@@ -4181,13 +4278,26 @@ pre code {
           if (window._MQ) u.push("q=" + encodeURIComponent(window._MQ));
           return "emails/sent" + (u.length ? "?" + u.join("&") : "");
         },
-        async mail() {
-          M(
-            "Email",
-            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button><button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
-            SK,
-            "Seuls les nouveaux emails s'affichent — écrivez vos envois avec votre signature (onglet Envoyés)",
+        // v5.1 : un SEUL bouton « Menu » déroulant — toutes les actions de la rubrique Email dedans,
+        // plus aucune explication affichée en permanence dans la page.
+        ddMail() {
+          const sent = V._mTab() === "sent";
+          const unread = (window._MCNT && window._MCNT.unread) || 0;
+          return this.dd(
+            "ddmail",
+            "Menu",
+            "list",
+            [
+              { ic: "send", lb: "Nouvel email", fn: "V.mailCompose()", cls: "p" },
+              { ic: "refresh", lb: "Vérifier maintenant", fn: "V.mailCheckNow()" },
+              unread && !sent ? { ic: "check", lb: "Tout marquer comme lu", fn: "V.mailReadAll()" } : null,
+              { ic: "set", lb: "Réglages de la boîte", fn: "V.mailCfgOpen()" },
+            ],
+            "p",
           );
+        },
+        async mail() {
+          M("Email", V.ddMail(), SK);
           const [st, l] = await Promise.all([api("emails/status"), api(this._mTabURL())]);
           if (st.error) return M("Email", "", `<div class="card">${e(st.error)}</div>`);
           const sent = V._mTab() === "sent";
@@ -4198,38 +4308,35 @@ pre code {
           window._MCNT = (l && l.counts) || { all: list.length, unread, shown: list.length };
           const body =
             (!st.configured
-              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM surveille votre boîte (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un <b>nouvel</b> email arrive : toast 🔔, cloche et badge dans le menu. Les anciens messages de votre boîte ne sont pas importés — vous ne voyez que ce qui arrive à partir de maintenant. Vous pouvez aussi <b>envoyer des emails avec votre signature</b> (réglages → Envoi).</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
-              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(window._MCNT.all || 0), sent ? "Envois affichés" : "Nouveaux emails reçus")}${kpi("send", nb(st.sent || 0), "Emails envoyés")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
+              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:430px;margin:8px auto 18px">Le CRM surveille votre boîte et vous alerte à chaque <b>nouvel</b> email — seuls les nouveaux messages s'affichent. Menu → Réglages pour connecter votre boîte ou écrire vos envois avec votre signature.</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
+              : `<div class="mstat"><span><span class="dot ${unread ? "" : "ok"}"></span><b>${nb(unread)}</b> non lu${unread > 1 ? "s" : ""}</span><span><b>${nb(window._MCNT.all || 0)}</b> ${sent ? "envoi(s) affiché(s)" : "nouveau(x) email(s)"}</span><span><b>${nb(st.sent || 0)}</b> envoyé(s)</span><span>vérifié ${st.lastCheck ? ago(st.lastCheck) : "—"}</span></div>
   ${st.lastError ? alertBox("Erreur de connexion à la boîte", e(st.lastError), "er") : ""}${st.configured && !st.active ? alertBox("Surveillance désactivée", "Le CRM ne vérifie plus l'arrivée de nouveaux emails. Réactivez-la dans Réglages.", "wa") : ""}
   ${V.mfilHTML()}
   <div id="mbulk"></div>
   <div id="mlist" class="mlist">${V.mlistHTML(list)}</div>`);
-          M(
-            "Email",
-            `<button class="p" onclick="V.mailCompose()">${ic("send")} Nouvel email</button><button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${window._MCNT.unread && !sent ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
-            body,
-            "Seuls les nouveaux emails s'affichent — les anciens messages de votre boîte sont ignorés",
-          );
+          M("Email", V.ddMail(), body);
           V.mbulkRender();
         },
-        // barre de filtres : onglets Reçus/Envoyés + recherche (+ puces Tous/Non lus dans les Reçus)
+        // barre de filtres : onglets Reçus/Envoyés + recherche + filtre lu/non lu en liste déroulante (v5.1)
         mfilHTML() {
           const st = window._MST || {}, sent = V._mTab() === "sent";
           return `<div class="mfil">
-    <span class="mfchip ${!sent ? "on" : ""}" title="Boîte de réception — seuls les nouveaux emails s'affichent" onclick="V.mailTab('inbox')">${ic("mail")} Reçus <b>${nb(st.total || 0)}</b></span>
-    <span class="mfchip ${sent ? "on" : ""}" title="Emails envoyés depuis le CRM (avec votre signature)" onclick="V.mailTab('sent')">${ic("send")} Envoyés <b>${nb(st.sent || 0)}</b></span>
+    <span class="mfchip ${!sent ? "on" : ""}" onclick="V.mailTab('inbox')">${ic("mail")} Reçus <b>${nb(st.total || 0)}</b></span>
+    <span class="mfchip ${sent ? "on" : ""}" onclick="V.mailTab('sent')">${ic("send")} Envoyés <b>${nb(st.sent || 0)}</b></span>
     <div class="srch" style="max-width:300px;flex:1;min-width:170px">${ic("search")}<input id="mq" placeholder="${sent ? "Filtrer : destinataire, sujet…" : "Filtrer : expéditeur, sujet, contenu…"}" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
-    ${sent ? "" : `<span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
-    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>`}
+    ${sent ? "" : `<select class="mfchip" style="padding:0 10px;cursor:pointer" onchange="V.mailFilter(this.value)" title="Filtrer les emails">
+      <option value="all"${window._MF !== "unread" ? " selected" : ""}>Tous (${nb(window._MCNT.all || 0)})</option>
+      <option value="unread"${window._MF === "unread" ? " selected" : ""}>Non lus (${nb(window._MCNT.unread || 0)})</option>
+    </select>`}
     <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>
   </div>`;
         },
         mlistHTML(list) {
           if (list.length) return list.map(V.mrow).join("");
           if (window._MQ) return '<div class="card empty">Aucun email ne correspond à ce filtre.</div>';
-          if (V._mTab() === "sent") return `<div class="card empty">Aucun email envoyé pour le moment — cliquez sur « Nouvel email » pour écrire à un client : votre signature est ajoutée automatiquement et chaque envoi apparaît ici.</div>`;
+          if (V._mTab() === "sent") return `<div class="card empty">Aucun email envoyé pour le moment.</div>`;
           if (window._MF === "unread") return '<div class="card empty">Aucun email non lu — tout est traité.</div>';
-          return `<div class="card empty">Aucun nouvel email pour le moment — la boîte est surveillée toutes les 60 s et vous alerte dès qu'un message arrive. Les anciens emails de votre boîte ne sont pas importés.</div>`;
+          return `<div class="card empty">Aucun nouvel email pour le moment.</div>`;
         },
         mrow: (x) =>
           V._mTab() === "sent"
@@ -4578,7 +4685,13 @@ pre code {
           window._CFOLDERS = fd;
           window._CVIEW = !view ? "folders" : "table";
           window._CF = view === "f" ? String(fid || "") : view; // "" (tous), "none", ou l'id du dossier
-          window._CCOLS = view === "f" && fid ? await apiList("contacts/columns?folder_id=" + encodeURIComponent(fid)) : [];
+          // v5.1 : colonnes chargées dans TOUTES les vues tableau — colonnes propres au dossier ouvert
+          // + colonnes GLOBALES (sans dossier) visibles partout, créées depuis « Tous les contacts »
+          window._CCOLS = !view
+            ? []
+            : view === "f" && fid
+              ? await apiList("contacts/columns?folder_id=" + encodeURIComponent(fid))
+              : (await apiList("contacts/columns")).filter((c) => !c.folder_id);
           window._CSEL = new Set();
           this.cView();
         },
@@ -4636,7 +4749,11 @@ pre code {
             `<div class="fcard new" onclick="V.newFolder()" title="Créer un nouveau dossier"><div class="fic new">${ic("plus")}</div><b>Nouveau dossier</b><small>Rangez vos contacts par groupe</small></div>`;
           M(
             "Contacts",
-            `<button onclick="V.impWiz()" title="Importer des contacts depuis Google Sheets (fichier CSV, copier-coller ou feuille partagée)">${ic("up")} Importer</button><button class="p" onclick="V.newFolder()">${ic("plus")} Nouveau dossier</button>`,
+            // v5.1 : un seul menu déroulant
+            this.dd("ddcf", "Menu", "list", [
+              { ic: "folder", lb: "Nouveau dossier", fn: "V.newFolder()", cls: "p" },
+              { ic: "up", lb: "Importer des contacts", fn: "V.impWiz()" },
+            ], "p"),
             `<div class="fgrid">${cards}</div>`,
           );
         },
@@ -4695,20 +4812,38 @@ pre code {
                 `<tr><td class="chk"><input type="checkbox" ${sel.has(x.id) ? "checked" : ""} onchange="V.cSel(${x.id},this.checked)"></td>${vis.map(([k]) => cell(x, k)).join("")}${cc.map((c) => custCell(x, c)).join("")}<td class="num" style="white-space:nowrap"><button class="s d" onclick="V.editC(${x.id})" title="Modifier toute la fiche">${ic("edit")}</button><button class="g d s" onclick="del('contacts',${x.id})" title="Supprimer">${ic("trash")}</button></td></tr>`,
             )
             .join("");
+          // v5.1 : TOUTE la gestion des colonnes dans un seul menu déroulant « Colonnes » —
+          // créer, renommer, supprimer, afficher/masquer (comme sur Google Sheets)
           const colpop =
-            `<span class="coldd"><button class="s" onclick="V.colPop(event)">${ic("set")} Colonnes</button><div class="card colpop" id="colpop" onclick="event.stopPropagation()"><div class="ct">Colonnes affichées</div>` +
+            `<span class="coldd"><button class="s" onclick="V.colPop(event)">${ic("set")} Colonnes ${ic("chev", "ddchev")}</button><div class="card colpop" id="colpop" onclick="event.stopPropagation()" style="min-width:300px">` +
+            `<button class="mpit p" onclick="V.cAddCol()">${ic("plus")}<span>Nouvelle colonne</span></button>` +
+            `<div class="ct" style="margin-top:10px">Colonnes standard — cochez pour afficher</div>` +
             [["name", "Nom"], ["prenom", "Prénom"], ["email", "Adresse email"], ["profile", "Profile"], ["whatsapp", "Numéro WhatsApp"], ["vous_etes", "Vous êtes"], ["company", "Entreprise"], ["formation", "Formation souhaitée"], ["date_inscription", "Date inscription"], ["envois", "Envois"], ["statut", "Statut"]]
               .map(
                 ([k, l]) =>
                   `<label><input type="checkbox" ${k === "name" ? "checked disabled" : vis.some(([vk]) => vk === k) ? "checked" : ""} onchange="${k === "name" ? "" : `V.colTog('${k}',this.checked)`}"> ${l}${k === "name" ? ' <small class="mut">(toujours affichée)</small>' : ""}</label>`,
               )
               .join("") +
-            `<div class="fx">Décochez pour masquer une colonne. « + Colonne » en ajoute ; survolez un titre pour renommer ou supprimer.</div></div></span>`;
-          const addCol = fid && fid !== "none" ? `<button class="s" onclick="V.cAddCol()" title="Ajouter une colonne personnalisée à ce dossier (façon Google Sheets)">${ic("plus")} Colonne</button>` : "";
+            (cc.length
+              ? `<div class="ct" style="margin-top:10px">Colonnes personnalisées (${cc.length})</div>` +
+                cc
+                  .map(
+                    (c) =>
+                      `<div style="display:flex;align-items:center;gap:8px;padding:5px 4px"><span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(c.name)}${c.folder_id ? "" : ' <small class="mut">(globale)</small>'}</span><button class="mb" title="Renommer la colonne" onclick="V.cRenCol(event,${c.id})">${ic("edit")}</button><button class="mb d" title="Supprimer la colonne" onclick="V.cDelCol(event,${c.id})">${ic("trash")}</button></div>`,
+                  )
+                  .join("")
+              : "") +
+            `<div class="fx">Survolez un titre de colonne dans le tableau pour le renommer ou le supprimer.</div></div></span>`;
+          // v5.1 : les actions restantes dans un seul menu déroulant « Menu »
+          const actMenu = this.dd("ddct", "Menu", "list", [
+            { ic: "users", lb: "Nouveau contact", fn: "V.newC()", cls: "p" },
+            { ic: "up", lb: "Importer (Google Sheets, CSV…)", fn: "V.impWiz()" },
+            { ic: "dl", lb: "Exporter en CSV", fn: "V.cExport()" },
+          ], "p");
           const titre = fid === "none" ? "Sans dossier" : fol ? fol.name : "Tous les contacts";
           M(
             "Contacts · " + e(titre) + ` <small class="mut" style="font-weight:400">(${rows.length})</small>`,
-            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${addCol}${colpop}<button class="s" onclick="V.impWiz()" title="Importer des contacts depuis Google Sheets (fichier CSV, copier-coller ou feuille partagée)">${ic("up")} Importer</button><button class="s" onclick="V.cExport()" title="Exporter les contacts affichés en CSV (Excel, Google Sheets)">${ic("dl")} CSV</button><button class="p" onclick="V.newC()">${ic("plus")} Nouveau</button>`,
+            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${colpop}${actMenu}`,
             `${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier." : fid ? "Dossier vide — ajoutez un contact avec « Nouveau », ou importez une feuille avec « Importer »." : "Aucun contact — ajoutez-en un ou importez votre feuille Google Sheets."}</td></tr>`}</tbody></table></div></div>`,
           );
         },
@@ -4850,16 +4985,22 @@ pre code {
           URL.revokeObjectURL(a2.href);
           toast(rows.length + " contact(s) exporté(s) en CSV");
         },
-        // Colonnes personnalisées (façon Google Sheets) : chaque dossier a les siennes
+        // Colonnes personnalisées (façon Google Sheets) : créer / renommer / supprimer.
+        // v5.1 : depuis « Tous les contacts » ou « Sans dossier », la colonne est GLOBALE
+        // (visible dans tous les dossiers) ; dans un dossier, elle reste propre à ce dossier.
         cAddCol() {
           const fid = String(window._CF || "");
-          if (!fid || fid === "none") return toast("Ouvrez d'abord un dossier — chaque dossier a ses propres colonnes");
-          form("Nouvelle colonne", [["name", "Nom de la colonne (ex. Avancement, Source, Référence…)"]], async (b2) => {
-            if (!String(b2.name || "").trim()) return;
-            const r = await api("contacts/columns", "POST", { folder_id: +fid, name: b2.name.trim() });
-            if (r && r.error) return toast("Échec : " + r.error);
-            toast("Colonne ajoutée");
-          });
+          const inFolder = !!fid && fid !== "none";
+          form(
+            "Nouvelle colonne",
+            [["name", "Nom de la colonne (ex. Avancement, Source, Référence…)"]],
+            async (b2) => {
+              if (!String(b2.name || "").trim()) return;
+              const r = await api("contacts/columns", "POST", { folder_id: inFolder ? +fid : null, name: b2.name.trim() });
+              if (r && r.error) return toast("Échec : " + r.error);
+              toast(inFolder ? "Colonne ajoutée au dossier" : "Colonne globale ajoutée — visible dans tous les dossiers");
+            },
+          );
         },
         async cRenCol(ev, id) {
           ev.preventDefault();
@@ -5132,7 +5273,14 @@ pre code {
             return k == "contact-" + id || (em && k == em) || (t9(c.phone).length >= 9 && t9(k) == t9(c.phone));
           });
           window.CHS = chats;
-          const A = `<a href="#contacts"><button>${ic("back")} Contacts</button></a><button onclick="V.editC(${id})">${ic("edit")} Modifier</button><button onclick="V.newTask(${id})">${ic("plus")} Tâche</button><button onclick="V.newAct(${id})">${ic("plus")} Note</button><button onclick="V.newContract(${id})">${ic("plus")} Contrat</button><button class="p" onclick="V.newPayment(${id})">${ic("plus")} Paiement</button>`;
+          // v5.1 : les 5 actions de la fiche sont regroupées dans un seul menu déroulant « Actions »
+          const A = `<a href="#contacts"><button>${ic("back")} Contacts</button></a>` + this.dd("ddcd", "Actions", "list", [
+            { ic: "edit", lb: "Modifier la fiche", fn: `V.editC(${id})`, cls: "p" },
+            { ic: "check", lb: "Nouvelle tâche", fn: `V.newTask(${id})` },
+            { ic: "bot", lb: "Nouvelle note", fn: `V.newAct(${id})` },
+            { ic: "shield", lb: "Nouveau contrat", fn: `V.newContract(${id})` },
+            { ic: "card", lb: "Nouveau paiement", fn: `V.newPayment(${id})` },
+          ], "p");
           M(
             e(c.name),
             A,
@@ -5297,7 +5445,6 @@ pre code {
               .join(
                 "",
               )}</div>${late && f == "today" ? alertBox("Tâches en retard", '<span class="mut">' + late + " tâche(s) ont dépassé leur échéance et sont affichées ci-dessous.</span>", "er") : ""}<div class="card">${t.filter(F[f]).map(V.taskRow).join("") || '<div class="empty">Aucune tâche ici.</div>'}</div>`,
-            "Une tâche arrivée à échéance déclenche automatiquement une notification 🔔",
           );
         },
         // ===== Contrats (assurances) =====
@@ -5426,8 +5573,12 @@ pre code {
         },
         // ===== Dashboard n8n =====
         async n8n() {
-          const refresh = `<button onclick="route()">${ic("refresh")} Actualiser</button><button class="p" onclick="trackerWizard()">${ic("plus")} Nouveau suivi</button>`;
-          M("Automatisations n8n", refresh, SK, "Vue d’ensemble de tous vos workflows");
+          // v5.1 : un seul menu déroulant (Actualiser + Nouveau suivi)
+          const refresh = this.dd("ddn8n", "Menu", "list", [
+            { ic: "refresh", lb: "Actualiser", fn: "route()" },
+            { ic: "plus", lb: "Créer un suivi", fn: "trackerWizard()", cls: "p" },
+          ], "p");
+          M("Automatisations n8n", refresh, SK);
           const [s, o] = await Promise.all([api("n8n/status"), api("n8n/overview")]);
           if (o.error || s.configured === false) {
             return M(
@@ -5494,7 +5645,11 @@ pre code {
           window.EX = ex;
           M(
             e(wf.name),
-            `<a href="#n8n"><button>${ic("back")} Retour</button></a><button onclick="route()">${ic("refresh")} Actualiser</button><button class="p" onclick="trackerWizard({workflow_id:'${e(id)}'})">${ic("plus")} Créer un suivi</button>`,
+            `<a href="#n8n"><button>${ic("back")} Retour</button></a>` +
+              this.dd("ddwf", "Menu", "list", [
+                { ic: "refresh", lb: "Actualiser", fn: "route()" },
+                { ic: "plus", lb: "Créer un suivi", fn: `trackerWizard({workflow_id:'${e(id)}'})`, cls: "p" },
+              ], "p"),
             `<div class="kpis">${kpi("play", ex.length, "Exécutions analysées")}${kpi("check", ex.length ? pct(ok, ex.length) + " %" : "—", "Taux de succès", "ok")}${kpi("alert", er, "Erreurs", er ? "er" : "wa")}${kpi("clock", dur(av && Math.round(av)), "Durée moyenne", "in")}</div>
   <div class="card" id="wfout"><div class="hd" style="padding:14px 20px;border-bottom:1px solid var(--line)"><div><h3>Sortie du workflow (output)</h3><div class="sub" style="margin:0">Le résultat produit par la dernière exécution — la sortie finale du workflow</div></div><div class="act"><button class="s" onclick="V.outLoad('wfoutb',WFID)" title="Actualiser la sortie">${ic("refresh")}</button></div></div><div id="wfoutb" style="padding:16px 20px"></div></div>
   <div class="card"><h3>Exécutions par jour</h3><div class="sub">14 derniers jours</div>${bars(days)}</div>

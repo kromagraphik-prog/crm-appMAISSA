@@ -1,3 +1,53 @@
+# CRM v5.1 — Modifications apportées
+
+Version 5.1.0, construite sur la v5.0 (envoi d'emails avec signature + onglet « Envoyés »). **Toutes les fonctions existantes sont conservées** — cette version allège **l'intérieur des pages** : un seul bouton déroulant par barre d'actions, moins d'explications affichées, et les **colonnes des contacts créables/supprimables comme sur Google Sheets** depuis toutes les vues.
+
+## 1. Un seul bouton « Menu » déroulant dans chaque page
+
+- **Email** : les boutons « Nouvel email / Vérifier maintenant / Tout marquer comme lu / Réglages » sont regroupés dans **un seul bouton « Menu ▾ »** — un clic, une liste déroulante.
+- **Accueil** : les 4 boutons « Contact / Tâche / Contrat / Paiement » deviennent **un seul bouton « Nouveau ▾ »**.
+- **Alertes** : « Actualiser » et « Tout marquer comme lu » dans **un seul « Menu ▾ »**.
+- **Fiche contact** : les 5 actions (Modifier, Tâche, Note, Contrat, Paiement) dans **un seul « Actions ▾ »**.
+- **Contacts (vue dossiers)** : « Nouveau dossier » et « Importer » dans **un seul « Menu ▾ »**.
+- **Contacts (vue tableau)** : « Nouveau contact / Importer / Exporter CSV » dans **un seul « Menu ▾ »**.
+- **Automatisations n8n** et **détail d'un workflow** : « Actualiser / Créer un suivi » dans **un seul « Menu ▾ »**.
+- Le menu déroulant se referme automatiquement quand on clique ailleurs ; un seul menu ouvert à la fois.
+
+## 2. Fin des explications affichées en permanence
+
+- Suppression du texte « Seuls les nouveaux emails s'affichent — les anciens messages de votre boîte sont ignorés » et de tous les sous-titres explicatifs des pages (Email, Alertes, Tâches, n8n).
+- La rubrique Email affiche à la place **une seule ligne compacte** : « 2 non lus · 5 nouveaux emails · 12 envoyés · vérifié il y a 30 s » (remplace les 4 grandes cartes).
+- La fenêtre de filtre garde un filtre lu/non lu **en liste déroulante** (« Tous (5) / Non lus (2) »).
+- Les explications détaillées restent disponibles uniquement dans **Paramètres** et dans les « Réglages » de la boîte.
+
+## 3. Contacts — créer et supprimer des colonnes comme sur Google Sheets
+
+- **Menu « Colonnes ▾ »** dans la vue tableau : **« Nouvelle colonne »**, cases à cocher des colonnes standard, et liste des colonnes personnalisées avec **renommer / supprimer** directement dans le menu.
+- **La création marche maintenant partout** : dans « Tous les contacts » et « Sans dossier », la colonne créée est **GLOBALE** (visible dans tous les dossiers) ; dans un dossier, elle reste propre à ce dossier (v5.0 l'interdisait hors dossier).
+- Toujours façon Google Sheets : **survolez un titre de colonne** dans le tableau pour le renommer ou le supprimer ; clic sur une cellule pour la modifier.
+- API : `POST /api/contacts/columns` accepte désormais `{name}` sans `folder_id` (colonne globale) ; `GET /api/contacts/columns?folder_id=n` renvoie les colonnes du dossier **+ les globales**.
+
+## Conservé de la v5.0 (rappel)
+
+- Envoi d'emails depuis le CRM (« Nouvel email », « Répondre ») avec la **signature Libre École** jointe automatiquement, nom d'expéditeur réglable, onglet **« Envoyés »** archivé, réglages SMTP + éditeur de signature, test d'envoi.
+- MCP CRM 22 outils (`send_email`, `list_sent_emails`), OpenAPI 5.1.0.
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés).
+2. Variables : aucune nouvelle variable obligatoire. Redéployez — rien à faire en base : les colonnes globales utilisent la table `contact_columns` existante (`folder_id` à NULL).
+
+## Fichiers
+
+| Fichier | Changements v5.1 |
+|---|---|
+| `index.html` | Menus déroulants uniques (Email, Accueil, Alertes, Fiche contact, Contacts dossiers/tableau, n8n, workflow) via helper `V.dd()`/`V.menuPop()` + fermeture automatique ; suppression des sous-titres explicatifs ; Email : ligne de stats compacte `.mstat` + filtre lu/non lu en `<select>` ; Contacts : menu « Colonnes » complet (+ Nouvelle colonne, cases standard, colonnes personnalisées renommer/supprimer) et menu « Menu » (Nouveau/Importer/CSV) |
+| `server.mjs` | Colonnes personnalisées GLOBALES (`folder_id` NULL) : POST sans dossier + anti-doublon global, GET dossier renvoie globales + dossier ; version API 5.1.0 |
+| `package.json` / `package-lock.json` | version 5.1.0 |
+| `Dockerfile` / `.dockerignore` | inchangés |
+
+---
+
 # CRM v5.0 — Modifications apportées
 
 Version 5.0.0, construite sur la v4.9 (boîte Email « nouveaux emails seulement »). **Toutes les fonctions existantes sont conservées** — cette version ajoute **l'envoi d'emails depuis le CRM avec votre signature** et **l'onglet « Envoyés »**.

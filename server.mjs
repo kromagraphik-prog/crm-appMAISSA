@@ -915,7 +915,7 @@ const spec = base => {
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.0.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.1.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1110,7 +1110,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.0.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.1.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1524,29 +1524,37 @@ http.createServer(async (req, res) => {
     // ----- colonnes personnalisées du tableau contacts (façon Google Sheets) -----
     // Chaque dossier possède ses propres colonnes : GET liste, POST crée, PUT renomme,
     // DELETE supprime (les contacts et les autres colonnes ne sont pas touchés).
-    // GET    /api/contacts/columns?folder_id=5
-    // POST   /api/contacts/columns        { folder_id: 5, name: 'Avancement' }
+    // GET    /api/contacts/columns?folder_id=5   → colonnes du dossier 5 + colonnes GLOBALES (v5.1)
+    // GET    /api/contacts/columns              → toutes les colonnes (globales + tous les dossiers)
+    // POST   /api/contacts/columns        { name: 'Avancement', folder_id: 5 }  → colonne du dossier
+    //                                     { name: 'Avancement' }                → colonne GLOBALE (v5.1, tous les dossiers)
     // PUT    /api/contacts/columns/12     { name: 'Nouveau nom' }
     // DELETE /api/contacts/columns/12
     if (r === 'contacts' && id === 'columns') {
       if (req.method === 'GET' && !sub) {
         const fNum = parseInt(q.get('folder_id'), 10);
-        return send(200, fNum > 0
-          ? await all('SELECT * FROM contact_columns WHERE folder_id=? ORDER BY position, id', fNum)
-          : await all('SELECT * FROM contact_columns ORDER BY folder_id, position, id'));
+        if (fNum > 0) {
+          // v5.1 : colonnes globales (sans dossier) d'abord, puis celles du dossier ouvert
+          const g = await all('SELECT * FROM contact_columns WHERE folder_id IS NULL ORDER BY position, id');
+          const fc = await all('SELECT * FROM contact_columns WHERE folder_id=? ORDER BY position, id', fNum);
+          return send(200, [...g, ...fc]);
+        }
+        return send(200, await all('SELECT * FROM contact_columns ORDER BY folder_id, position, id'));
       }
       if (req.method === 'POST' && !sub) {
         const nm = String(b.name || '').trim().slice(0, 60);
         const f = parseInt(b.folder_id, 10) || null;
         if (!nm) return send(400, { error: 'Nom de colonne requis' });
-        if (!f) return send(400, { error: "Les colonnes personnalisées sont propres à chaque dossier — ouvrez d'abord un dossier, puis ajoutez la colonne." });
-        const ex = await one('SELECT id FROM contact_columns WHERE folder_id=? AND lower(name)=lower(?)', f, nm);
-        if (ex) return send(400, { error: 'Une colonne « ' + nm + ' » existe déjà dans ce dossier.' });
-        const nb = await one('SELECT COUNT(*) n FROM contact_columns WHERE folder_id=?', f);
-        if ((nb.n || 0) >= 25) return send(400, { error: 'Maximum 25 colonnes personnalisées par dossier.' });
+        // v5.1 : folder_id absent → colonne GLOBALE, visible dans tous les dossiers
+        const ex = f
+          ? await one('SELECT id FROM contact_columns WHERE folder_id=? AND lower(name)=lower(?)', f, nm)
+          : await one('SELECT id FROM contact_columns WHERE folder_id IS NULL AND lower(name)=lower(?)', nm);
+        if (ex) return send(400, { error: 'Une colonne « ' + nm + ' » existe déjà' + (f ? ' dans ce dossier.' : '.') });
+        const nb = await one('SELECT COUNT(*) n FROM contact_columns WHERE folder_id ' + (f ? '=?' : 'IS NULL'), ...(f ? [f] : []));
+        if ((nb.n || 0) >= 25) return send(400, { error: 'Maximum 25 colonnes personnalisées' + (f ? ' par dossier.' : '.') });
         const rr = await run('INSERT INTO contact_columns(folder_id,name,position) VALUES(?,?,?)', f, nm, nb.n || 0);
         const col = await one('SELECT * FROM contact_columns WHERE id=?', rr.lastInsertRowid);
-        await audit(null, 'contacts', f, 'colonne ajoutée', 'Colonne « ' + nm + ' » ajoutée au dossier');
+        await audit(null, 'contacts', f, 'colonne ajoutée', 'Colonne « ' + nm + ' » ajoutée' + (f ? ' au dossier' : ' (globale, tous les dossiers)'));
         emit('contact_columns.created', col);
         return send(200, col);
       }
