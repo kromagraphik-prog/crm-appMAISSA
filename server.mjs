@@ -166,6 +166,11 @@ try { await (pool ? pool.query("ALTER TABLE contacts ADD COLUMN custom_data TEXT
 try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)')); } catch {}
 // v4.8 : boîte email — l'uid POP3 (UIDL) identifie un message de façon stable, l'index unique évite les doublons
 try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)')); } catch {}
+// v4.9 : liste d'oubli — uids des emails supprimés par l'utilisateur ou ignorés à la première connexion.
+// Un uid présent ici n'est JAMAIS réimporté ni réalerté : corrige le bug où les emails supprimés
+// (ou sortis par la rétention) revenaient à chaque vérification, rechargement d'alertes et de pages.
+try { await (pool ? pool.query('CREATE TABLE IF NOT EXISTS mail_deleted(id SERIAL PRIMARY KEY, uid TEXT, created TIMESTAMPTZ DEFAULT now())') : db.exec("CREATE TABLE IF NOT EXISTS mail_deleted(id INTEGER PRIMARY KEY, uid TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")); } catch {}
+try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -489,6 +494,23 @@ const mailCfg = async () => ({
   active: ((await getSetting('mail_active')) || '1') !== '0',
 });
 const mailUnread = async () => (await one('SELECT COUNT(*) n FROM emails WHERE seen=0')).n;
+// v4.9 : ajoute un uid à la liste d'oubli (jamais réimporté, jamais réalerté) + plafonne la table
+const mailForget = async uid => {
+  if (!uid) return 0;
+  try { await run(pool ? 'INSERT INTO mail_deleted(uid) VALUES(?) ON CONFLICT (uid) DO NOTHING' : 'INSERT OR IGNORE INTO mail_deleted(uid) VALUES(?)', uid); return 1; } catch { return 0; }
+};
+const mailForgetCap = async () => { try { const mx = await one('SELECT MAX(id) m FROM mail_deleted'); if (mx && mx.m > 8000) await run('DELETE FROM mail_deleted WHERE id <= ?', mx.m - 6000); } catch {} };
+// résout les alertes « email » liées aux emails supprimés (sinon elles restent dans la cloche pour rien)
+// uids = uids POP3 des emails supprimés ; undefined = reset complet (toutes les alertes email)
+const mailAlertsOff = async uids => {
+  try {
+    if (Array.isArray(uids)) {
+      if (!uids.length) return; // liste explicite vide : rien à résoudre
+      const ph = uids.map(() => '?').join(',');
+      await run(`UPDATE alerts SET status='resolved' WHERE type='email' AND dedupe IN (${ph})`, ...uids.map(u => 'email:' + u));
+    } else await run(`UPDATE alerts SET status='resolved' WHERE type='email'`); // undefined : reset complet
+  } catch {}
+};
 
 // décodages MIME : en-têtes RFC 2047 (=?UTF-8?B?…?= / Q), quoted-printable, base64, entités HTML
 const decodeWords = s => String(s ?? '').replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g, (m, cs, k, v) => {
@@ -639,7 +661,23 @@ const popSync = async (cfg, countOnly = false) => {
       const ul = await cmdB('UIDL');
       uids = ul.split('\r\n').map(l => l.trim()).filter(Boolean).map(l => { const i2 = l.indexOf(' '); return i2 < 0 ? [l, l] : [l.slice(0, i2), l.slice(i2 + 1)]; });
     }
+    // v4.9 : première vérification d'une boîte (baseline) → tout ce qui existe déjà sur le serveur est
+    // ignoré : le CRM n'affiche et n'alerte que les emails qui arrivent APRÈS la connexion. Les anciens
+    // messages ne sont jamais téléchargés — pas de rafale d'import ni d'alertes sur le stock existant.
+    if ((await getSetting('mail_baseline')) !== '1') {
+      for (const [, u] of uids) await mailForget(u);
+      await run('DELETE FROM emails'); // vide aussi les anciens emails importés par une version précédente
+      await setSetting('mail_baseline', '1');
+      await mailForgetCap();
+      if (uids.length) {
+        try { sock.write('QUIT\r\n'); sock.destroy(); } catch {}
+        return { messages: total, added: 0, baseline: uids.length };
+      }
+    }
+    // v4.9 : un uid supprimé/ignoré (mail_deleted) n'est plus jamais considéré comme nouveau —
+    // corrige le bug où chaque vérification réimportait les emails supprimés ou sortis par rétention
     const known = new Set((await all('SELECT uid FROM emails')).map(x => x.uid));
+    for (const g of await all('SELECT uid FROM mail_deleted')) known.add(g.uid);
     const fresh = uids.filter(x => !known.has(x[1])).slice(0, 50);
     let added = 0;
     for (const [n, u] of fresh) {
@@ -654,7 +692,11 @@ const popSync = async (cfg, countOnly = false) => {
     }
     try { sock.write('QUIT\r\n'); sock.destroy(); } catch {}
     const mx = await one('SELECT MAX(id) m FROM emails');
-    if (mx && mx.m > 400) await run('DELETE FROM emails WHERE id <= ?', mx.m - 400); // rétention : 400 derniers
+    if (mx && mx.m > 400) { // rétention : 400 derniers — les uids sortis passent en liste d'oubli (sinon ils reviendraient à chaque vérification)
+      for (const o of await all('SELECT uid FROM emails WHERE id <= ?', mx.m - 400)) await mailForget(o.uid);
+      await run('DELETE FROM emails WHERE id <= ?', mx.m - 400);
+      await mailForgetCap();
+    }
     return { messages: total, added };
   } catch (e) { try { sock.destroy(); } catch {} throw e; }
 };
@@ -696,8 +738,8 @@ const spec = base => {
   res('contracts', 'Contracts', { contact_id: I, name: S, type: S, insurer: S, reference: S, premium: N, start: S, expiry: S, status: { type: 'string', description: 'actif|suspendu|terminé' }, notes: S });
   res('payments', 'Payments', { contact_id: I, contract_id: I, label: S, amount: N, due: { type: 'string', description: 'YYYY-MM-DD' }, status: { type: 'string', description: 'en attente|payé|annulé' }, method: S, notes: S });
   paths['/api/leads'] = { post: op('createLead', 'Créer ou mettre à jour un contact (lead)', { requestBody: body({ name: S, email: S, phone: S, company: S, source: S }) }) };
-  paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu)') };
-  paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }) };
+  paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu) — filtres q (recherche) et unread=1, renvoie aussi des compteurs') };
+  paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }), delete: op('deleteEmail', 'Supprimer un email de la boîte du CRM — il n\'est plus jamais réimporté ni réalerté', { parameters: idp }) };
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
@@ -733,6 +775,7 @@ const MCP_TOOLS = [
   ['get_tracker_data', 'Lire les dernières statistiques archivées d\'un suivi de workflow (compteurs, taux de succès, lignes)', { type: 'object', properties: { id: { type: 'integer', description: 'id du suivi' } }, required: ['id'] }],
   ['list_emails', 'Lister les derniers emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu) — l\'arrivée d\'un email déclenche une alerte', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (expéditeur, sujet, contenu…)' }, unread: { type: 'boolean', description: 'true = seulement les emails non lus' }, limit: { type: 'integer' } } }],
   ['get_email', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
+  ['delete_email', 'Supprimer un email de la boîte Email du CRM — il n\'est plus jamais réimporté ni réalerté (v4.9)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
 ];
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
@@ -865,6 +908,14 @@ const mcpCall = async (name, a = {}) => {
       if (!row) return { error: 'Email introuvable' };
       if (!row.seen) await run('UPDATE emails SET seen=1 WHERE id=?', a.id);
       return { id: row.id, from: (row.from_name || '') + ' <' + (row.from_addr || '') + '>', subject: row.subject, received: row.received, text: String(row.body || row.preview || '').slice(0, 8000) };
+    }
+    case 'delete_email': {
+      const row = await one('SELECT uid FROM emails WHERE id=?', a.id);
+      if (!row) return { error: 'Email introuvable' };
+      await mailForget(row.uid);
+      await mailAlertsOff([row.uid]);
+      await run('DELETE FROM emails WHERE id=?', a.id);
+      return { ok: 1, deleted: a.id };
     }
     default: return { error: 'Outil inconnu : ' + name };
   }
@@ -1334,18 +1385,26 @@ http.createServer(async (req, res) => {
       }
     }
 
-    // ----- v4.8 : boîte email (rubrique Email) — liste, lecture, vu/non vu, réglages POP3, vérification -----
+    // ----- v4.8/v4.9 : boîte email (rubrique Email) — liste filtrée, lecture, vu/non vu, suppression
+    // (jamais réimportés), réglages POP3, vérification, reset « nouveaux emails seulement » -----
     if (r === 'emails') {
       if (req.method === 'GET' && !id) {
-        const s2 = (q.get('q') || '').trim();
-        const rows = s2
-          ? await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails WHERE from_name LIKE ? OR from_addr LIKE ? OR subject LIKE ? OR preview LIKE ? ORDER BY id DESC LIMIT 200', '%' + s2 + '%', '%' + s2 + '%', '%' + s2 + '%', '%' + s2 + '%')
-          : await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails ORDER BY id DESC LIMIT 200');
-        return send(200, rows);
+        // v4.9 : filtres q (recherche), unread (1 = non lus seulement) + compteurs pour les puces de filtre.
+        // La boîte ne contient que les emails arrivés après la connexion (les anciens sont ignorés).
+        const s2 = (q.get('q') || '').trim().toLowerCase();
+        const unread = q.get('unread') === '1';
+        const rows = await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails ORDER BY id DESC LIMIT 400');
+        const flt = rows.filter(x =>
+          (!unread || !x.seen) &&
+          (!s2 || [x.from_name, x.from_addr, x.subject, x.preview].some(v => String(v || '').toLowerCase().includes(s2))));
+        return send(200, {
+          emails: flt.slice(0, 200),
+          counts: { all: rows.length, unread: rows.filter(x => !x.seen).length, shown: flt.length },
+        });
       }
       if (req.method === 'GET' && id === 'status') {
         const cfg = await mailCfg();
-        return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n });
+        return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n, baseline: (await getSetting('mail_baseline')) === '1' });
       }
       if (req.method === 'GET' && id) {
         const row = await one('SELECT * FROM emails WHERE id=?', id);
@@ -1359,7 +1418,11 @@ http.createServer(async (req, res) => {
         const port = parseInt(b.port, 10) || 995;
         if (!host || !user) return send(400, { error: 'Serveur et identifiant requis' });
         const old = await mailCfg();
-        if (old.host !== host || old.user !== user) await run('DELETE FROM emails'); // changement de compte : la boîte repart à zéro
+        if (old.host !== host || old.user !== user) { // changement de compte : la boîte repart à zéro, baseline refaite au prochain contrôle
+          await run('DELETE FROM emails');
+          await run('DELETE FROM mail_deleted');
+          await setSetting('mail_baseline', '0');
+        }
         await setSetting('mail_host', host.slice(0, 120));
         await setSetting('mail_port', String(port));
         await setSetting('mail_user', user.slice(0, 200));
@@ -1377,8 +1440,60 @@ http.createServer(async (req, res) => {
       }
       if (req.method === 'POST' && id === 'check') return send(200, await mailCheck(true));
       if (req.method === 'POST' && id === 'read-all') { await run('UPDATE emails SET seen=1 WHERE seen=0'); return send(200, { ok: 1 }); }
+      if (req.method === 'POST' && id === 'bulk-delete') {
+        // v4.9 : suppression en lot — { ids: [..] } (sélection précise) ou sans ids (tout le filtre
+        // courant : q / unread, sinon toute la boîte du CRM). Les emails supprimés entrent en liste
+        // d'oubli : jamais réimportés, jamais réalertés.
+        let n = 0;
+        if (Array.isArray(b.ids) && b.ids.length) {
+          const ids = b.ids.map(Number).filter(Number.isFinite);
+          if (!ids.length) return send(200, { ok: 1, deleted: 0 });
+          const ph = ids.map(() => '?').join(',');
+          const olds = await all(`SELECT uid FROM emails WHERE id IN (${ph})`, ...ids);
+          for (const o of olds) await mailForget(o.uid);
+          await mailAlertsOff(olds.map(o => o.uid));
+          await run(`DELETE FROM emails WHERE id IN (${ph})`, ...ids);
+          n = olds.length;
+        } else {
+          const s2 = String(b.q || '').trim().toLowerCase();
+          const unr = b.unread === '1' || b.unread === 1 || b.unread === true;
+          const rows = await all('SELECT id,uid,from_name,from_addr,subject,preview,seen FROM emails ORDER BY id DESC LIMIT 400');
+          const olds = rows.filter(x =>
+            (!unr || !x.seen) &&
+            (!s2 || [x.from_name, x.from_addr, x.subject, x.preview].some(v => String(v || '').toLowerCase().includes(s2))));
+          for (const o of olds) await mailForget(o.uid);
+          await mailAlertsOff(olds.length === rows.length ? undefined : olds.map(o => o.uid));
+          for (const o of olds) await run('DELETE FROM emails WHERE id=?', o.id);
+          n = olds.length;
+          await mailForgetCap();
+        }
+        return send(200, { ok: 1, deleted: n });
+      }
+      if (req.method === 'POST' && id === 'bulk-seen') {
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Number.isFinite);
+        if (!ids.length) return send(200, { ok: 1, updated: 0 });
+        const ph = ids.map(() => '?').join(',');
+        const r2 = await run(`UPDATE emails SET seen=? WHERE id IN (${ph})`, 1, ...ids);
+        return send(200, { ok: 1, updated: r2.changes || ids.length });
+      }
+      if (req.method === 'POST' && id === 'reset') {
+        // v4.9 : efface la boîte du CRM et repart de zéro — au prochain contrôle, tout ce qui est encore
+        // sur le serveur est traité comme ancien (ignoré) : seuls les futurs nouveaux emails s'afficheront.
+        await run('DELETE FROM emails');
+        await run('DELETE FROM mail_deleted');
+        await setSetting('mail_baseline', '0');
+        await setSetting('mail_last_error', '');
+        await mailAlertsOff();
+        return send(200, { ok: 1 });
+      }
       if (req.method === 'PUT' && id) { await run('UPDATE emails SET seen=? WHERE id=?', b.seen ? 1 : 0, id); return send(200, { ok: 1 }); }
-      if (req.method === 'DELETE' && id) { await run('DELETE FROM emails WHERE id=?', id); return send(200, { ok: 1 }); }
+      if (req.method === 'DELETE' && id) { // v4.9 : suppression unitaire — l'email ne revient plus à chaque vérification
+        const row = await one('SELECT uid FROM emails WHERE id=?', id);
+        await mailForget(row && row.uid);
+        await mailAlertsOff(row && row.uid ? [row.uid] : []);
+        await run('DELETE FROM emails WHERE id=?', id);
+        return send(200, { ok: 1 });
+      }
     }
 
     // ----- CRUD générique -----
@@ -1558,7 +1673,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.8 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.9 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

@@ -2185,6 +2185,90 @@
         font-size: 14px;
         color: var(--tx);
       }
+      /* ===== v4.9 : filtres + sélection + suppression en lot des emails ===== */
+      .mfil {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 14px 0;
+      }
+      .mfchip {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--line);
+        background: var(--sf);
+        color: var(--mu);
+        border-radius: 999px;
+        padding: 7px 14px;
+        font-size: 12.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: all 0.15s;
+        user-select: none;
+      }
+      .mfchip b {
+        font-weight: 700;
+        color: var(--tx);
+      }
+      .mfchip:hover {
+        border-color: var(--line2);
+        color: var(--tx);
+      }
+      .mfchip.on {
+        background: var(--ac2);
+        border-color: transparent;
+        color: var(--ac);
+        box-shadow: 0 1px 4px -1px rgba(79, 70, 229, 0.4);
+      }
+      .mfchip.on b {
+        color: var(--ac);
+      }
+      .mck {
+        width: 16px;
+        height: 16px;
+        accent-color: var(--ac);
+        cursor: pointer;
+        flex-shrink: 0;
+        margin-top: 3px;
+      }
+      .mrow.sel {
+        border-color: var(--ac) !important;
+        box-shadow: 0 0 0 1px var(--ac);
+        background: var(--ac2);
+      }
+      .mbulk {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        background: var(--ac2);
+        border: 1px solid transparent;
+        border-radius: 12px;
+        padding: 10px 14px;
+        margin: 0 0 12px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--ac);
+        animation: mbkin 0.18s ease;
+      }
+      .mbulk .mbcnt {
+        margin-right: auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      @keyframes mbkin {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+        to {
+          opacity: 1;
+          transform: none;
+        }
+      }
     </style>
     <script>
       function toast(t) {
@@ -4047,7 +4131,10 @@ pre code {
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
         },
-        // ===== v4.8 : rubrique Email — boîte de réception lue par le serveur (POP3) + alerte à l'arrivée =====
+        // ===== v4.9 : rubrique Email — seuls les NOUVEAUX emails (arrivés après la connexion) sont
+        // affichés ; les anciens messages de la boîte sont ignorés à la première vérification.
+        // Filtres (recherche + Tous/Non lus), sélection par cases à cocher, suppression en lot
+        // (les emails supprimés ne reviennent plus à chaque vérification — fin du rechargement permanent).
         MPROV: [
           ["Gmail", "pop.gmail.com", 995],
           ["Outlook / Office 365", "outlook.office365.com", 995],
@@ -4058,58 +4145,140 @@ pre code {
           ["Yahoo", "pop.mail.yahoo.com", 995],
           ["iCloud", "pop.mail.me.com", 995],
         ],
+        _sel: () => (window._MSel = window._MSel || new Set()),
+        _mURL() {
+          const u = [];
+          if (window._MQ) u.push("q=" + encodeURIComponent(window._MQ));
+          if (window._MF === "unread") u.push("unread=1");
+          return "emails" + (u.length ? "?" + u.join("&") : "");
+        },
         async mail() {
           M(
             "Email",
             `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button><button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
             SK,
-            "Boîte de réception surveillée toutes les 60 s — alerte dès qu'un email arrive",
+            "Seuls les nouveaux emails s'affichent — alerte dès qu'un email arrive",
           );
-          const [st, l] = await Promise.all([api("emails/status"), apiList("emails" + (window._MQ ? "?q=" + encodeURIComponent(window._MQ) : ""))]);
+          const [st, l] = await Promise.all([api("emails/status"), api(this._mURL())]);
           if (st.error) return M("Email", "", `<div class="card">${e(st.error)}</div>`);
-          const unread = st.unread || 0;
-          const list = Array.isArray(l) ? l : [];
+          const unread = (l && l.counts && l.counts.unread) || st.unread || 0;
+          const list = (l && l.emails) || [];
+          window._MLIST = list;
+          window._MCNT = (l && l.counts) || { all: list.length, unread, shown: list.length };
           const body =
             (!st.configured
-              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM lit votre boîte de réception (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un nouvel email arrive : toast 🔔, cloche et badge dans le menu.</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
-              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(st.total || 0), "Emails dans la boîte")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
+              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM surveille votre boîte (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un <b>nouvel</b> email arrive : toast 🔔, cloche et badge dans le menu. Les anciens messages de votre boîte ne sont pas importés — vous ne voyez que ce qui arrive à partir de maintenant.</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
+              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(window._MCNT.all || 0), "Nouveaux emails reçus")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
   ${st.lastError ? alertBox("Erreur de connexion à la boîte", e(st.lastError), "er") : ""}${st.configured && !st.active ? alertBox("Surveillance désactivée", "Le CRM ne vérifie plus l'arrivée de nouveaux emails. Réactivez-la dans Réglages.", "wa") : ""}
-  <div class="srch" style="max-width:340px;margin:14px 0">${ic("search")}<input id="mq" placeholder="Rechercher un email (expéditeur, sujet…)…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
-  <div id="mlist" class="mlist">${list.length ? list.map(V.mrow).join("") : `<div class="card empty">${window._MQ ? "Aucun email ne correspond à cette recherche." : "Aucun email pour le moment — cliquez sur « Vérifier maintenant » ou attendez la prochaine vérification automatique."}</div>`}</div>`);
+  <div class="mfil">
+    <div class="srch" style="max-width:320px;flex:1;min-width:200px">${ic("search")}<input id="mq" placeholder="Filtrer : expéditeur, sujet, contenu…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
+    <span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
+    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>
+  </div>
+  <div id="mbulk"></div>
+  <div id="mlist" class="mlist">${V.mlistHTML(list)}</div>`);
           M(
             "Email",
-            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${unread ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button class="p" onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
+            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${window._MCNT.unread ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button class="p" onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
             body,
-            "Boîte de réception surveillée toutes les 60 s — alerte dès qu'un email arrive",
+            "Seuls les nouveaux emails s'affichent — les anciens messages de votre boîte sont ignorés",
           );
+          V.mbulkRender();
+        },
+        mlistHTML(list) {
+          if (list.length) return list.map(V.mrow).join("");
+          if (window._MQ || window._MF === "unread") return '<div class="card empty">Aucun email ne correspond à ce filtre.</div>';
+          return `<div class="card empty">Aucun nouvel email pour le moment — la boîte est surveillée toutes les 60 s et vous alerte dès qu'un message arrive. Les anciens emails de votre boîte ne sont pas importés.</div>`;
         },
         mrow: (x) =>
-          `<div class="mrow ${x.seen ? "" : "unread"}" onclick="V.mailOpen(${x.id})"><span class="mdot ${x.seen ? "rd" : ""}"></span><div class="mava">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.from_name || x.from_addr || "Inconnu")}</span>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? `<small>&lt;${e(x.from_addr)}&gt;</small>` : ""}</div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.received)}">${ago(x.received)}</span><div class="macts"><button class="s d" title="${x.seen ? "Marquer comme non lu" : "Marquer comme lu"}" onclick="V.mailSeen(event,${x.id},${x.seen ? 0 : 1})">${ic(x.seen ? "mail" : "check")}</button><button class="g d s" title="Supprimer" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`,
+          `<div class="mrow ${x.seen ? "" : "unread"}${V._sel().has(x.id) ? " sel" : ""}" data-mid="${x.id}" onclick="V.mailOpen(${x.id})"><input type="checkbox" class="mck" title="Sélectionner" ${V._sel().has(x.id) ? "checked" : ""} onclick="V.mailSel(event,${x.id})"><span class="mdot ${x.seen ? "rd" : ""}"></span><div class="mava">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.from_name || x.from_addr || "Inconnu")}</span>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? `<small>&lt;${e(x.from_addr)}&gt;</small>` : ""}</div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.received)}">${ago(x.received)}</span><div class="macts"><button class="s d" title="${x.seen ? "Marquer comme non lu" : "Marquer comme lu"}" onclick="V.mailSeen(event,${x.id},${x.seen ? 0 : 1})">${ic(x.seen ? "mail" : "check")}</button><button class="g d s" title="Supprimer" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`,
+        // barre d'actions en lot (visible dès qu'au moins un email est coché)
+        mbulkRender() {
+          const el = $("#mbulk");
+          if (!el) return;
+          const n = V._sel().size;
+          el.innerHTML = n
+            ? `<div class="mbulk"><span class="mbcnt">${ic("check")} ${n} email${n > 1 ? "s" : ""} sélectionné${n > 1 ? "s" : ""}</span><button class="s" onclick="V.mailBulkSeen()">${ic("check")} Marquer comme lus</button><button class="g" onclick="V.mailSelAll(false)">Désélectionner</button><button class="g" onclick="V.mailDelSel()">${ic("trash")} Supprimer la sélection</button></div>`
+            : "";
+        },
+        // rafraîchit uniquement la liste + les compteurs (sans recharger toute la page)
+        async mailList(focus) {
+          const [l, st] = await Promise.all([api(this._mURL()), api("emails/status").catch(() => null)]);
+          if (!l || l.error) return toast("Erreur : " + ((l && l.error) || "chargement impossible"));
+          const list = l.emails || [];
+          window._MLIST = list;
+          window._MCNT = l.counts || { all: list.length, unread: 0, shown: list.length };
+          const el = $("#mlist");
+          if (el) el.innerHTML = V.mlistHTML(list);
+          const fil = document.querySelector(".mfil");
+          if (fil)
+            fil.innerHTML = `<div class="srch" style="max-width:320px;flex:1;min-width:200px">${ic("search")}<input id="mq" placeholder="Filtrer : expéditeur, sujet, contenu…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
+    <span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
+    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>`;
+          V.mbulkRender();
+          pollN();
+          if (focus) {
+            const i = $("#mq");
+            if (i) {
+              i.focus();
+              i.setSelectionRange(i.value.length, i.value.length);
+            }
+          }
+        },
         async mailSearch(q) {
           window._MQ = q || "";
-          const l = await apiList("emails" + (window._MQ ? "?q=" + encodeURIComponent(window._MQ) : ""));
-          const el = $("#mlist");
-          if (el)
-            el.innerHTML = l.length
-              ? l
-                  .map(V.mrow)
-                  .join("")
-              : '<div class="card empty">Aucun email ne correspond à cette recherche.</div>';
-          const i = $("#mq");
-          if (i) {
-            i.focus();
-            i.setSelectionRange(i.value.length, i.value.length);
+          await V.mailList(true);
+        },
+        mailFilter(f) {
+          window._MF = f === "unread" ? "unread" : "all";
+          V.mailList();
+        },
+        mailSel(ev, id) {
+          ev.stopPropagation();
+          const s = V._sel();
+          if (s.has(id)) s.delete(id);
+          else s.add(id);
+          const row = document.querySelector(`.mrow[data-mid="${id}"]`);
+          if (row) {
+            row.classList.toggle("sel", s.has(id));
+            const ck = row.querySelector(".mck");
+            if (ck) ck.checked = s.has(id);
           }
+          V.mbulkRender();
+        },
+        mailSelAll(on) {
+          const s = V._sel();
+          if (on) for (const x of window._MLIST || []) s.add(x.id);
+          else s.clear();
+          document.querySelectorAll("#mlist .mrow").forEach((row) => {
+            const id = +row.dataset.mid;
+            row.classList.toggle("sel", s.has(id));
+            const ck = row.querySelector(".mck");
+            if (ck) ck.checked = s.has(id);
+          });
+          const all = document.querySelector(".mfil .mck");
+          if (all) all.checked = !!on;
+          V.mbulkRender();
         },
         async mailOpen(id) {
           const x = await api("emails/" + id);
           if (!x || x.error) return toast("Erreur : " + ((x && x.error) || "email introuvable"));
           dlg(
-            `<div class="hd" style="gap:14px"><div class="mava" style="width:44px;height:44px;font-size:17px">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0"><b>${e(x.from_name || x.from_addr || "Inconnu")}</b>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? " &lt;" + e(x.from_addr) + "&gt;" : ""} · ${fd(x.received)}</div></div><button class="s d" onclick="cl()">${ic("x")}</button></div><div class="dbody"><div class="mbody2">${e(x.body || x.preview || "(message vide)")}</div></div><div class="fa"><button class="s" onclick="V.mailUnreadToggle(${x.id})">${ic("mail")} Marquer comme non lu</button><button class="g" onclick="cl()">Fermer</button></div>`,
+            `<div class="hd" style="gap:14px"><div class="mava" style="width:44px;height:44px;font-size:17px">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0"><b>${e(x.from_name || x.from_addr || "Inconnu")}</b>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? " &lt;" + e(x.from_addr) + "&gt;" : ""} · ${fd(x.received)}</div></div><button class="s d" onclick="cl()">${ic("x")}</button></div><div class="dbody"><div class="mbody2">${e(x.body || x.preview || "(message vide)")}</div></div><div class="fa"><button class="s" onclick="V.mailUnreadToggle(${x.id})">${ic("mail")} Marquer comme non lu</button><button class="g" onclick="V.mailDelFromDlg(${x.id})">${ic("trash")} Supprimer</button><button class="p" onclick="cl()">Fermer</button></div>`,
             1,
           );
           pollN();
-          if ((location.hash || "#dash").startsWith("#mail")) route();
+          V.mailList(); // v4.9 : la ligne passe en « lu » sans recharger toute la page
+        },
+        async mailDelFromDlg(id) {
+          if (!confirm("Supprimer cet email ? Il ne sera plus jamais réimporté ni réalerté.")) return;
+          await api("emails/" + id, "DELETE");
+          cl();
+          toast("Email supprimé");
+          pollN();
+          route();
         },
         async mailUnreadToggle(id) {
           await api("emails/" + id, "PUT", { seen: 0 });
@@ -4121,14 +4290,16 @@ pre code {
           ev.stopPropagation();
           await api("emails/" + id, "PUT", { seen });
           pollN();
-          route();
+          V.mailList(); // v4.9 : pas de rechargement complet — la liste se met à jour sur place
         },
         async mailDel(ev, id) {
           ev.stopPropagation();
-          if (!confirm("Supprimer cet email ?")) return;
+          if (!confirm("Supprimer cet email ? Il ne sera plus jamais réimporté ni réalerté.")) return;
           await api("emails/" + id, "DELETE");
+          V._sel().delete(id);
+          toast("Email supprimé");
           pollN();
-          route();
+          V.mailList();
         },
         async mailReadAll() {
           await api("emails/read-all", "POST");
@@ -4136,11 +4307,51 @@ pre code {
           pollN();
           route();
         },
+        // v4.9 : actions en lot sur la sélection (cases à cocher)
+        async mailBulkSeen() {
+          const ids = [...V._sel()];
+          if (!ids.length) return;
+          await api("emails/bulk-seen", "POST", { ids });
+          V._sel().clear();
+          toast(ids.length + " email" + (ids.length > 1 ? "s" : "") + " marqué" + (ids.length > 1 ? "s" : "") + " comme lu" + (ids.length > 1 ? "s" : ""));
+          pollN();
+          route();
+        },
+        async mailDelSel() {
+          const ids = [...V._sel()];
+          if (!ids.length) return;
+          if (!confirm("Supprimer " + ids.length + " email" + (ids.length > 1 ? "s" : "") + " ? Ils ne seront plus jamais réimportés ni réalertés.")) return;
+          const r = await api("emails/bulk-delete", "POST", { ids });
+          V._sel().clear();
+          toast(((r && r.deleted) || ids.length) + " email" + (ids.length > 1 ? "s" : "") + " supprimé" + (ids.length > 1 ? "s" : ""));
+          pollN();
+          route();
+        },
+        async mailDelAll() {
+          if (!confirm("Supprimer TOUS les emails du filtre actuel dans la boîte du CRM ? Ils ne seront plus jamais réimportés ni réalertés.")) return;
+          const r = await api("emails/bulk-delete", "POST", { q: window._MQ || "", unread: window._MF === "unread" });
+          V._sel().clear();
+          toast(((r && r.deleted) || 0) + " email" + ((r && r.deleted) > 1 ? "s" : "") + " supprimé" + ((r && r.deleted) > 1 ? "s" : ""));
+          pollN();
+          route();
+        },
+        async mailReset() {
+          if (!confirm("Effacer la boîte du CRM et repartir de zéro ? Au prochain contrôle, tous les emails encore présents sur votre serveur seront considérés comme anciens et ignorés — seuls les futurs nouveaux emails seront affichés et alertés.")) return;
+          await api("emails/reset", "POST");
+          cl();
+          toast("Boîte effacée — seuls les nouveaux emails seront affichés");
+          V._sel().clear();
+          window._MQ = "";
+          window._MF = "all";
+          pollN();
+          route();
+        },
         async mailCheckNow() {
           toast("Vérification de la boîte…");
           const r = await api("emails/check", "POST");
           if (r.ok) {
-            toast(r.added ? r.added + " nouvel(s) email(s) reçu(s)" : "Aucun nouvel email");
+            if (r.baseline) toast("Boîte connectée — " + nb(r.baseline) + " ancien(s) email(s) ignoré(s). Seuls les nouveaux messages seront affichés.");
+            else toast(r.added ? r.added + " nouvel(s) email(s) reçu(s)" : "Aucun nouvel email");
             route();
             pollN();
           } else toast("Erreur : " + (r.error || "vérification impossible"));
@@ -4154,15 +4365,16 @@ pre code {
         async mailCfgOpen() {
           const st = await api("emails/status");
           dlg(
-            `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Le CRM se connecte en POP3 pour lire votre boîte de réception et détecter les nouveaux emails.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+            `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Le CRM surveille votre boîte en POP3 et vous alerte à chaque nouvel email. <b>Seuls les nouveaux emails</b> (reçus après la connexion) sont affichés — les anciens messages de votre boîte sont ignorés.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
   <label>Fournisseur (préremplit le serveur)</label><div class="chips">${V.MPROV.map(([n, h, p]) => `<button type="button" onclick="V.mailProv('${e(n)}','${h}',${p})">${e(n)}</button>`).join("")}</div>
   <label>Serveur de courrier entrant (POP3)</label><input id="mfh" placeholder="pop.gmail.com" value="${e((st && st.host) || "")}">
   <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px"><div><label>Port</label><input id="mfp" placeholder="995" value="${(st && st.port) || 995}"></div><div><label>Sécurité</label><select id="mft"><option value="1"${st && st.tls ? " selected" : ""}>SSL/TLS (recommandé)</option><option value="0"${st && !st.tls ? " selected" : ""}>Sans chiffrement (port 110)</option></select></div></div>
   <label>Identifiant (votre adresse email)</label><input id="mfu" placeholder="vous@exemple.com" value="${e((st && st.user) || "")}">
   <label>Mot de passe${st && st.configured ? ' <span class="mut" style="font-weight:400">— déjà enregistré, laissez vide pour le conserver</span>' : ""}</label><input id="mfc" type="password" placeholder="${st && st.configured ? "••••••••••••" : "mot de passe ou mot de passe d'application"}">
   <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:4px"><input id="mfa" type="checkbox" style="width:auto"${st && !st.active ? "" : " checked"}> <span style="font-size:13.5px">Surveillance active — vérification automatique toutes les 60 s + alerte à chaque nouvel email</span></label>
-  <details class="doc" style="margin-top:10px"><summary>Gmail : où trouver le mot de passe ?</summary><div class="dc"><p>1. Sur <b>myaccount.google.com</b> → Sécurité : activez la <b>validation en deux étapes</b>.</p><p>2. Toujours dans Sécurité → « Mots de passe d'application » : créez-en un (16 caractères) — c'est <b>lui</b> qu'il faut coller ici, pas votre mot de passe habituel.</p><p>3. Dans Gmail → ⚙️ Paramètres → Transfert et POP/IMAP → « Activer POP pour tous les messages ».</p><p class="mut">La lecture se fait en POP3 : seuls les messages de la boîte de réception principale sont remontés (pas les libellés ni les archives). Les emails déjà présents à la première connexion sont récupérés, puis chaque nouveau message déclenche une alerte.</p></div></details>
-  <div class="fa" style="border:0;padding:14px 0 0"><button type="button" class="s" onclick="V.mailTest()">${ic("zap")} Tester la connexion</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></div></form>`,
+  <div class="alert in" style="margin-top:10px">${ic("mail")}<div><b>Nouveaux emails seulement</b><span style="font-size:12.5px;color:var(--mu)">À la première vérification, tous les messages déjà présents dans votre boîte sont marqués comme anciens et ignorés : ils ne sont ni téléchargés, ni affichés, ni alertés. Vous ne voyez que ce qui arrive à partir de maintenant. Utilisez « Effacer et repartir de zéro » pour refaire cette baseline à tout moment.</span></div></div>
+  <details class="doc" style="margin-top:10px"><summary>Gmail : où trouver le mot de passe ?</summary><div class="dc"><p>1. Sur <b>myaccount.google.com</b> → Sécurité : activez la <b>validation en deux étapes</b>.</p><p>2. Toujours dans Sécurité → « Mots de passe d'application » : créez-en un (16 caractères) — c'est <b>lui</b> qu'il faut coller ici, pas votre mot de passe habituel.</p><p>3. Dans Gmail → ⚙️ Paramètres → Transfert et POP/IMAP → « Activer POP pour tous les messages ».</p><p class="mut">La lecture se fait en POP3 : seuls les messages de la boîte de réception principale sont surveillés (pas les libellés ni les archives). Chaque message arrivant après la connexion déclenche une alerte.</p></div></details>
+  <div class="fa" style="border:0;padding:14px 0 0"><button type="button" class="g" onclick="V.mailReset()" title="Efface la boîte du CRM et réignore les emails encore présents sur le serveur">${ic("trash")} Effacer et repartir de zéro</button><button type="button" class="s" onclick="V.mailTest()">${ic("zap")} Tester la connexion</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></div></form>`,
             1,
           );
           $("#mf").onsubmit = async (ev) => {
@@ -5681,7 +5893,7 @@ pre code {
   <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
   <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
 
-  <div class="card" id="cx-f"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · Boîte email — surveillance &amp; alertes</h3><div class="sub" style="margin:0">Le CRM lit votre boîte de réception (POP3) toutes les 60 secondes : chaque nouvel email déclenche une alerte — toast 🔔, cloche, badge « Email » dans le menu et alerte de type « Email reçu » dans l'onglet Alertes. Le serveur, l'identifiant et le mot de passe se règlent dans l'onglet Email → Réglages (jamais affichés ici).</div><div class="act" style="display:flex;gap:8px"><a href="#mail" style="text-decoration:none"><button class="s">${ic("mail")} Ouvrir la boîte</button></a></div></div>
+  <div class="card" id="cx-f"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · Boîte email — surveillance &amp; alertes</h3><div class="sub" style="margin:0">Le CRM surveille votre boîte (POP3) toutes les 60 secondes et vous alerte à chaque <b>nouvel</b> email — toast 🔔, cloche, badge « Email » dans le menu et alerte de type « Email reçu » dans l'onglet Alertes. <b>Nouveaux emails seulement</b> : à la première vérification, les messages déjà présents dans la boîte sont ignorés (ni téléchargés, ni affichés, ni alertés). Les emails supprimés dans le CRM ne reviennent plus. Le serveur, l'identifiant et le mot de passe se règlent dans l'onglet Email → Réglages (jamais affichés ici).</div><div class="act" style="display:flex;gap:8px"><a href="#mail" style="text-decoration:none"><button class="s">${ic("mail")} Ouvrir la boîte</button></a></div></div>
   <div style="padding:2px 20px 14px">${mst && mst.configured ? (mst.active ? '<span class="pill ok"><span class="dot ok"></span>Surveillance active</span>' : '<span class="pill wa"><span class="dot wa"></span>Surveillance désactivée</span>') : '<span class="pill wa"><span class="dot wa"></span>Boîte non connectée</span>'} <code>${mst && mst.host ? e(mst.host) + ' · port ' + e(String(mst.port)) + ' — ' + e(mst.user || '') : 'Configurez votre serveur POP3 dans l\u2019onglet Email \u2192 R\u00e9glages'}</code></div>
   <details class="doc"><summary>Fournisseurs compatibles &amp; Gmail (mot de passe d'application)</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fournisseur</th><th>Serveur POP3</th><th>Port</th></tr></thead><tbody>${(V.MPROV || []).map(function (pr) { return '<tr><td>' + e(pr[0]) + '</td><td class="mono">' + pr[1] + '</td><td class="mono">' + pr[2] + '</td></tr>'; }).join('')}</tbody></table></div><p class="mut" style="margin-top:8px">Pour Gmail : activez la validation en deux étapes, créez un <b>mot de passe d'application</b> (Sécurité → Mots de passe d'application) et activez POP dans Gmail (Paramètres → Transfert et POP/IMAP). C'est ce mot de passe à 16 caractères qui va dans l'onglet Email → Réglages.</p></div></details></div>
 
