@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.9.0",
-  "description": "CRM v4.8 : nouvelle rubrique Email (entre Dashboard n8n et Consignes du chatbot) — lecture de la boîte de réception en POP3 (aucune dépendance), vérification automatique toutes les 60 s (MAIL_POLL), alerte à chaque nouvel email (toast, cloche, badge dans le menu), réglages avec test de connexion et presets Gmail/Outlook/OVH/Orange/Free/La Poste/Yahoo/iCloud ; conserve le design SaaS UI kit, contacts façon Google Sheets, import, interface épurée",
+  "version": "5.0.0",
+  "description": "CRM v5.0 : envoi d'emails depuis le CRM (Nouvel email / Répondre) via un client SMTP natif sans dépendance, signature HTML de l'entreprise jointe automatiquement et modifiable dans Réglages, onglet « Envoyés » (liste, lecture, suppression en lot) ; conserve la v4.9 : seuls les NOUVEAUX emails affichés (anciens ignorés), filtres recherche + Tous/Non lus, suppression définitive avec liste d'oubli, interface sans rechargements ; design SaaS UI kit, contacts façon Google Sheets, Assistant IA, MCP CRM (22 outils), API CRM Bearer, connexion identifiant/mot de passe",
   "private": true,
   "type": "module",
   "main": "server.mjs",

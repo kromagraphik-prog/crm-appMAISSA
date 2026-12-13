@@ -4131,92 +4131,132 @@ pre code {
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
         },
-        // ===== v4.9 : rubrique Email — seuls les NOUVEAUX emails (arrivés après la connexion) sont
+        // ===== v4.9/v5.0 : rubrique Email — seuls les NOUVEAUX emails (arrivés après la connexion) sont
         // affichés ; les anciens messages de la boîte sont ignorés à la première vérification.
         // Filtres (recherche + Tous/Non lus), sélection par cases à cocher, suppression en lot
         // (les emails supprimés ne reviennent plus à chaque vérification — fin du rechargement permanent).
+        // v5.0 : onglets « Reçus » / « Envoyés », envoi d'emails (Nouvel email / Répondre) avec signature.
         MPROV: [
-          ["Gmail", "pop.gmail.com", 995],
-          ["Outlook / Office 365", "outlook.office365.com", 995],
-          ["OVH", "ssl0.ovh.net", 995],
-          ["Orange", "pop.orange.fr", 995],
-          ["Free", "pop.free.fr", 995],
-          ["La Poste", "pop.laposte.net", 995],
-          ["Yahoo", "pop.mail.yahoo.com", 995],
-          ["iCloud", "pop.mail.me.com", 995],
+          ["Gmail", "pop.gmail.com", 995, "smtp.gmail.com", 465, "ssl"],
+          ["Outlook / Office 365", "outlook.office365.com", 995, "smtp.office365.com", 587, "starttls"],
+          ["OVH", "ssl0.ovh.net", 995, "ssl0.ovh.net", 465, "ssl"],
+          ["Orange", "pop.orange.fr", 995, "smtp.orange.fr", 465, "ssl"],
+          ["Free", "pop.free.fr", 995, "smtp.free.fr", 465, "ssl"],
+          ["La Poste", "pop.laposte.net", 995, "smtp.laposte.net", 465, "ssl"],
+          ["Yahoo", "pop.mail.yahoo.com", 995, "smtp.mail.yahoo.com", 465, "ssl"],
+          ["iCloud", "pop.mail.me.com", 995, "smtp.mail.me.com", 587, "starttls"],
         ],
+        // signature d'origine (identique côté serveur) — bouton « Remettre ma signature d'origine » dans Réglages
+        MSIG: `<p>Cordialement,</p>
+<table cellspacing="0" cellpadding="0" border="0" style="font-family: Arial, sans-serif; max-width: 500px;">
+  <tr>
+    <td style="padding: 0; border-top: 3px solid #1c1c1c;">
+      <table cellspacing="0" cellpadding="0" border="0" style="margin-top:12px;">
+        <tr>
+          <td style="padding-right: 15px;">
+            <img src="https://i.imgur.com/Il6C8IA.png" width="80" alt="Libre École" style="display:block; max-width:80px;">
+          </td>
+          <td style="border-left:2px solid #1c1c1c; padding-left:15px;">
+            <div style="margin:0 0 5px 0; font-size:16px; font-weight:bold; color:#1c1c1c;">Yacine Seniani</div>
+            <div style="margin:0 0 8px 0; font-size:13px; color:#666666;">Manager de Libre École</div>
+            <div style="margin:0 0 5px 0; font-size:12px; color:#666666;">0775 16 78 56</div>
+            <div style="margin:0 0 8px 0; font-size:11px; color:#888888;">Rue Ahmed Faouci, Villa N°107, Reghaia, ALGER</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>`,
         _sel: () => (window._MSel = window._MSel || new Set()),
+        _mTab: () => (window._MTAB = window._MTAB || "inbox"),
         _mURL() {
           const u = [];
           if (window._MQ) u.push("q=" + encodeURIComponent(window._MQ));
           if (window._MF === "unread") u.push("unread=1");
           return "emails" + (u.length ? "?" + u.join("&") : "");
         },
+        _mTabURL() {
+          if (V._mTab() !== "sent") return this._mURL();
+          const u = [];
+          if (window._MQ) u.push("q=" + encodeURIComponent(window._MQ));
+          return "emails/sent" + (u.length ? "?" + u.join("&") : "");
+        },
         async mail() {
           M(
             "Email",
             `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button><button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
             SK,
-            "Seuls les nouveaux emails s'affichent — alerte dès qu'un email arrive",
+            "Seuls les nouveaux emails s'affichent — écrivez vos envois avec votre signature (onglet Envoyés)",
           );
-          const [st, l] = await Promise.all([api("emails/status"), api(this._mURL())]);
+          const [st, l] = await Promise.all([api("emails/status"), api(this._mTabURL())]);
           if (st.error) return M("Email", "", `<div class="card">${e(st.error)}</div>`);
+          const sent = V._mTab() === "sent";
           const unread = (l && l.counts && l.counts.unread) || st.unread || 0;
-          const list = (l && l.emails) || [];
+          const list = sent ? (l && l.sent) || [] : (l && l.emails) || [];
+          window._MST = st;
           window._MLIST = list;
           window._MCNT = (l && l.counts) || { all: list.length, unread, shown: list.length };
           const body =
             (!st.configured
-              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM surveille votre boîte (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un <b>nouvel</b> email arrive : toast 🔔, cloche et badge dans le menu. Les anciens messages de votre boîte ne sont pas importés — vous ne voyez que ce qui arrive à partir de maintenant.</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
-              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(window._MCNT.all || 0), "Nouveaux emails reçus")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
+              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM surveille votre boîte (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un <b>nouvel</b> email arrive : toast 🔔, cloche et badge dans le menu. Les anciens messages de votre boîte ne sont pas importés — vous ne voyez que ce qui arrive à partir de maintenant. Vous pouvez aussi <b>envoyer des emails avec votre signature</b> (réglages → Envoi).</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
+              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(window._MCNT.all || 0), sent ? "Envois affichés" : "Nouveaux emails reçus")}${kpi("send", nb(st.sent || 0), "Emails envoyés")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
   ${st.lastError ? alertBox("Erreur de connexion à la boîte", e(st.lastError), "er") : ""}${st.configured && !st.active ? alertBox("Surveillance désactivée", "Le CRM ne vérifie plus l'arrivée de nouveaux emails. Réactivez-la dans Réglages.", "wa") : ""}
-  <div class="mfil">
-    <div class="srch" style="max-width:320px;flex:1;min-width:200px">${ic("search")}<input id="mq" placeholder="Filtrer : expéditeur, sujet, contenu…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
-    <span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
-    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>
-    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>
-  </div>
+  ${V.mfilHTML()}
   <div id="mbulk"></div>
   <div id="mlist" class="mlist">${V.mlistHTML(list)}</div>`);
           M(
             "Email",
-            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${window._MCNT.unread ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button class="p" onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
+            `<button class="p" onclick="V.mailCompose()">${ic("send")} Nouvel email</button><button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${window._MCNT.unread && !sent ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
             body,
             "Seuls les nouveaux emails s'affichent — les anciens messages de votre boîte sont ignorés",
           );
           V.mbulkRender();
         },
+        // barre de filtres : onglets Reçus/Envoyés + recherche (+ puces Tous/Non lus dans les Reçus)
+        mfilHTML() {
+          const st = window._MST || {}, sent = V._mTab() === "sent";
+          return `<div class="mfil">
+    <span class="mfchip ${!sent ? "on" : ""}" title="Boîte de réception — seuls les nouveaux emails s'affichent" onclick="V.mailTab('inbox')">${ic("mail")} Reçus <b>${nb(st.total || 0)}</b></span>
+    <span class="mfchip ${sent ? "on" : ""}" title="Emails envoyés depuis le CRM (avec votre signature)" onclick="V.mailTab('sent')">${ic("send")} Envoyés <b>${nb(st.sent || 0)}</b></span>
+    <div class="srch" style="max-width:300px;flex:1;min-width:170px">${ic("search")}<input id="mq" placeholder="${sent ? "Filtrer : destinataire, sujet…" : "Filtrer : expéditeur, sujet, contenu…"}" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
+    ${sent ? "" : `<span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
+    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>`}
+    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>
+  </div>`;
+        },
         mlistHTML(list) {
           if (list.length) return list.map(V.mrow).join("");
-          if (window._MQ || window._MF === "unread") return '<div class="card empty">Aucun email ne correspond à ce filtre.</div>';
+          if (window._MQ) return '<div class="card empty">Aucun email ne correspond à ce filtre.</div>';
+          if (V._mTab() === "sent") return `<div class="card empty">Aucun email envoyé pour le moment — cliquez sur « Nouvel email » pour écrire à un client : votre signature est ajoutée automatiquement et chaque envoi apparaît ici.</div>`;
+          if (window._MF === "unread") return '<div class="card empty">Aucun email non lu — tout est traité.</div>';
           return `<div class="card empty">Aucun nouvel email pour le moment — la boîte est surveillée toutes les 60 s et vous alerte dès qu'un message arrive. Les anciens emails de votre boîte ne sont pas importés.</div>`;
         },
         mrow: (x) =>
-          `<div class="mrow ${x.seen ? "" : "unread"}${V._sel().has(x.id) ? " sel" : ""}" data-mid="${x.id}" onclick="V.mailOpen(${x.id})"><input type="checkbox" class="mck" title="Sélectionner" ${V._sel().has(x.id) ? "checked" : ""} onclick="V.mailSel(event,${x.id})"><span class="mdot ${x.seen ? "rd" : ""}"></span><div class="mava">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.from_name || x.from_addr || "Inconnu")}</span>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? `<small>&lt;${e(x.from_addr)}&gt;</small>` : ""}</div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.received)}">${ago(x.received)}</span><div class="macts"><button class="s d" title="${x.seen ? "Marquer comme non lu" : "Marquer comme lu"}" onclick="V.mailSeen(event,${x.id},${x.seen ? 0 : 1})">${ic(x.seen ? "mail" : "check")}</button><button class="g d s" title="Supprimer" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`,
-        // barre d'actions en lot (visible dès qu'au moins un email est coché)
+          V._mTab() === "sent"
+            ? `<div class="mrow${V._sel().has(x.id) ? " sel" : ""}" data-mid="${x.id}" onclick="V.mailOpen(${x.id})"><input type="checkbox" class="mck" title="Sélectionner" ${V._sel().has(x.id) ? "checked" : ""} onclick="V.mailSel(event,${x.id})"><div class="mava" style="background:var(--ac2);color:var(--ac)">${e((((x.to_addr || "?").trim()[0] || "?").toUpperCase()))}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">À ${e(x.to_addr || "—")}</span></div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.sent)}">${ago(x.sent)}</span><div class="macts"><button class="g d s" title="Supprimer de la liste" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`
+            : `<div class="mrow ${x.seen ? "" : "unread"}${V._sel().has(x.id) ? " sel" : ""}" data-mid="${x.id}" onclick="V.mailOpen(${x.id})"><input type="checkbox" class="mck" title="Sélectionner" ${V._sel().has(x.id) ? "checked" : ""} onclick="V.mailSel(event,${x.id})"><span class="mdot ${x.seen ? "rd" : ""}"></span><div class="mava">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.from_name || x.from_addr || "Inconnu")}</span>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? `<small>&lt;${e(x.from_addr)}&gt;</small>` : ""}</div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.received)}">${ago(x.received)}</span><div class="macts"><button class="s d" title="${x.seen ? "Marquer comme non lu" : "Marquer comme lu"}" onclick="V.mailSeen(event,${x.id},${x.seen ? 0 : 1})">${ic(x.seen ? "mail" : "check")}</button><button class="g d s" title="Supprimer" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`,
+        // barre d'actions en lot (visible dès qu'au moins un email est coché) — « Marquer comme lus »
+        // n'a de sens que dans les Reçus
         mbulkRender() {
           const el = $("#mbulk");
           if (!el) return;
           const n = V._sel().size;
           el.innerHTML = n
-            ? `<div class="mbulk"><span class="mbcnt">${ic("check")} ${n} email${n > 1 ? "s" : ""} sélectionné${n > 1 ? "s" : ""}</span><button class="s" onclick="V.mailBulkSeen()">${ic("check")} Marquer comme lus</button><button class="g" onclick="V.mailSelAll(false)">Désélectionner</button><button class="g" onclick="V.mailDelSel()">${ic("trash")} Supprimer la sélection</button></div>`
+            ? `<div class="mbulk"><span class="mbcnt">${ic("check")} ${n} email${n > 1 ? "s" : ""} sélectionné${n > 1 ? "s" : ""}</span>${V._mTab() === "sent" ? "" : `<button class="s" onclick="V.mailBulkSeen()">${ic("check")} Marquer comme lus</button>`}<button class="g" onclick="V.mailSelAll(false)">Désélectionner</button><button class="g" onclick="V.mailDelSel()">${ic("trash")} Supprimer la sélection</button></div>`
             : "";
         },
         // rafraîchit uniquement la liste + les compteurs (sans recharger toute la page)
         async mailList(focus) {
-          const [l, st] = await Promise.all([api(this._mURL()), api("emails/status").catch(() => null)]);
+          const [l, st] = await Promise.all([api(this._mTabURL()), api("emails/status").catch(() => null)]);
           if (!l || l.error) return toast("Erreur : " + ((l && l.error) || "chargement impossible"));
-          const list = l.emails || [];
+          if (st && !st.error) window._MST = st;
+          const list = V._mTab() === "sent" ? l.sent || [] : l.emails || [];
           window._MLIST = list;
           window._MCNT = l.counts || { all: list.length, unread: 0, shown: list.length };
           const el = $("#mlist");
           if (el) el.innerHTML = V.mlistHTML(list);
           const fil = document.querySelector(".mfil");
-          if (fil)
-            fil.innerHTML = `<div class="srch" style="max-width:320px;flex:1;min-width:200px">${ic("search")}<input id="mq" placeholder="Filtrer : expéditeur, sujet, contenu…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
-    <span class="mfchip ${window._MF !== "unread" ? "on" : ""}" onclick="V.mailFilter('all')">Tous <b>${nb(window._MCNT.all || 0)}</b></span>
-    <span class="mfchip ${window._MF === "unread" ? "on" : ""}" onclick="V.mailFilter('unread')">Non lus <b>${nb(window._MCNT.unread || 0)}</b></span>
-    <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--mu);cursor:pointer;margin-left:auto"><input type="checkbox" class="mck" style="margin-top:0" ${window._MCNT.shown && V._sel().size && V._sel().size === window._MCNT.shown ? "checked" : ""} onchange="V.mailSelAll(this.checked)"> Tout sélectionner</label>`;
+          if (fil) fil.outerHTML = V.mfilHTML();
           V.mbulkRender();
           pollN();
           if (focus) {
@@ -4226,6 +4266,12 @@ pre code {
               i.setSelectionRange(i.value.length, i.value.length);
             }
           }
+        },
+        // v5.0 : changement d'onglet Reçus / Envoyés
+        mailTab(t) {
+          window._MTAB = t === "sent" ? "sent" : "inbox";
+          V._sel().clear();
+          route();
         },
         async mailSearch(q) {
           window._MQ = q || "";
@@ -4263,16 +4309,88 @@ pre code {
           V.mbulkRender();
         },
         async mailOpen(id) {
-          const x = await api("emails/" + id);
+          const sent = V._mTab() === "sent";
+          const x = await api(sent ? "emails/sent/" + id : "emails/" + id);
           if (!x || x.error) return toast("Erreur : " + ((x && x.error) || "email introuvable"));
+          window._MOPEN = x;
+          const head = sent
+            ? `<div class="mava" style="width:44px;height:44px;font-size:17px;background:var(--ac2);color:var(--ac)">${e((((x.to_addr || "?").trim()[0] || "?").toUpperCase()))}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0">Envoyé à <b>${e(x.to_addr || "—")}</b> · ${fd(x.sent)}</div></div>`
+            : `<div class="mava" style="width:44px;height:44px;font-size:17px">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0"><b>${e(x.from_name || x.from_addr || "Inconnu")}</b>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? " &lt;" + e(x.from_addr) + "&gt;" : ""} · ${fd(x.received)}</div></div>`;
           dlg(
-            `<div class="hd" style="gap:14px"><div class="mava" style="width:44px;height:44px;font-size:17px">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0"><b>${e(x.from_name || x.from_addr || "Inconnu")}</b>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? " &lt;" + e(x.from_addr) + "&gt;" : ""} · ${fd(x.received)}</div></div><button class="s d" onclick="cl()">${ic("x")}</button></div><div class="dbody"><div class="mbody2">${e(x.body || x.preview || "(message vide)")}</div></div><div class="fa"><button class="s" onclick="V.mailUnreadToggle(${x.id})">${ic("mail")} Marquer comme non lu</button><button class="g" onclick="V.mailDelFromDlg(${x.id})">${ic("trash")} Supprimer</button><button class="p" onclick="cl()">Fermer</button></div>`,
+            `<div class="hd" style="gap:14px">${head}<button class="s d" onclick="cl()">${ic("x")}</button></div><div class="dbody"><div class="mbody2">${e(x.body || x.preview || "(message vide)")}</div></div><div class="fa">${sent ? "" : `<button class="p" onclick="V.mailReply()">${ic("send")} Répondre</button>`}<button class="s" onclick="V.mailUnreadToggle(${x.id})" title="Marquer comme non lu">${ic("mail")} Non lu</button><button class="g" onclick="V.mailDelFromDlg(${x.id})">${ic("trash")} Supprimer</button><button class="s" onclick="cl()">Fermer</button></div>`,
             1,
           );
+          if (!sent) {
+            pollN();
+            V.mailList(); // v4.9 : la ligne passe en « lu » sans recharger toute la page
+          }
+        },
+        // v5.0 : répondre à l'email ouvert — la fenêtre d'envoi s'ouvre préremplie (Re: + citation)
+        mailReply() {
+          const x = window._MOPEN;
+          if (!x) return;
+          const to0 = x.from_addr || "";
+          if (!to0) return toast("Adresse de l'expéditeur inconnue");
+          const s0 = String(x.subject || "");
+          const q = String(x.body || x.preview || "").trim().split(/\r?\n/).map((l) => "> " + l).join("\n");
+          const body0 = "Bonjour,\n\n\n\n----- Message d'origine -----\nDe : " + (x.from_name || to0) + " <" + to0 + ">\nLe : " + fd(x.received) + "\n\n" + q;
+          cl();
+          V.mailCompose({ to: to0, subject: /^re\s*:/i.test(s0) ? s0 : "Re: " + s0, body: body0 });
+        },
+        // ===== v5.0 : Nouvel email — envoi via SMTP avec la signature ajoutée automatiquement =====
+        async mailCompose(pre = {}) {
+          const st = window._MST && window._MST.configured ? window._MST : await api("emails/status").catch(() => null);
+          if (!st || st.error || !st.configured) {
+            toast("Connectez d'abord votre boîte dans Réglages");
+            return V.mailCfgOpen();
+          }
+          if (!st.smtpConfigured) {
+            toast("Ajoutez le serveur d'envoi (SMTP) dans Réglages pour envoyer des emails");
+            return V.mailCfgOpen();
+          }
+          dlg(
+            `<form id="mcf"><div class="dhead"><div><h3>Nouvel email</h3><div class="sub">Envoyé depuis ${st.user ? "votre boîte <b>" + e(st.user) + "</b>" : "votre boîte connectée"} — votre signature est ajoutée automatiquement.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Pour (destinataires — plusieurs adresses séparées par des virgules)</label><input id="mct" placeholder="client@exemple.com" value="${e(pre.to || "")}" autocomplete="off" required>
+  <label>Sujet</label><input id="mcs" placeholder="Objet de votre email" value="${e(pre.subject || "")}" required>
+  <label>Message</label><textarea id="mcb" rows="10" style="width:100%;resize:vertical;min-height:150px" placeholder="Écrivez votre message…">${e(pre.body || "")}</textarea>
+  <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:8px"><input id="mcsg" type="checkbox" style="width:auto" checked> <span style="font-size:13.5px">Ajouter ma signature en fin de message</span></label>
+  ${st.sigPreview ? `<div class="alert in" style="margin-top:8px">${ic("mail")}<div><b>Signature jointe</b><span style="font-size:12px;color:var(--mu);display:block">${e(st.sigPreview)}…</span><span style="font-size:11.5px;color:var(--mu)">Modifiable dans Réglages → Email → Signature.</span></div></div>` : ""}
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit" id="mcgo">${ic("send")} Envoyer l'email</button></div></form>`,
+            1,
+          );
+          $("#mcf").onsubmit = async (ev) => {
+            ev.preventDefault();
+            await V.mailSendGo();
+          };
+        },
+        async mailSendGo() {
+          const to = $("#mct").value.trim(), su = $("#mcs").value.trim();
+          if (!to || !su) return toast("Destinataire et sujet sont requis");
+          const bt = $("#mcgo");
+          bt.disabled = true;
+          bt.textContent = "Envoi en cours…";
+          const r = await api("emails/send", "POST", { to, subject: su, body: $("#mcb").value, sig: $("#mcsg").checked ? "1" : "0" });
+          if (r && r.error) {
+            bt.disabled = false;
+            bt.textContent = "Envoyer l'email";
+            return toast("Échec de l'envoi : " + r.error);
+          }
+          cl();
+          toast("Email envoyé à " + to);
+          window._MTAB = "sent"; // l'envoi apparaît dans l'onglet Envoyés
+          window._MQ = "";
           pollN();
-          V.mailList(); // v4.9 : la ligne passe en « lu » sans recharger toute la page
+          route();
         },
         async mailDelFromDlg(id) {
+          const sent = V._mTab() === "sent";
+          if (sent) {
+            if (!confirm("Supprimer cet email envoyé de la liste du CRM ? (il reste dans votre boîte d'origine)")) return;
+            await api("emails/sent/" + id, "DELETE");
+            cl();
+            toast("Email envoyé supprimé de la liste");
+            return route();
+          }
           if (!confirm("Supprimer cet email ? Il ne sera plus jamais réimporté ni réalerté.")) return;
           await api("emails/" + id, "DELETE");
           cl();
@@ -4281,6 +4399,7 @@ pre code {
           route();
         },
         async mailUnreadToggle(id) {
+          if (V._mTab() === "sent") return cl();
           await api("emails/" + id, "PUT", { seen: 0 });
           cl();
           pollN();
@@ -4294,6 +4413,14 @@ pre code {
         },
         async mailDel(ev, id) {
           ev.stopPropagation();
+          const sent = V._mTab() === "sent";
+          if (sent) {
+            if (!confirm("Supprimer cet email envoyé de la liste du CRM ? (il reste dans votre boîte d'origine)")) return;
+            await api("emails/sent/" + id, "DELETE");
+            V._sel().delete(id);
+            toast("Email envoyé supprimé de la liste");
+            return V.mailList();
+          }
           if (!confirm("Supprimer cet email ? Il ne sera plus jamais réimporté ni réalerté.")) return;
           await api("emails/" + id, "DELETE");
           V._sel().delete(id);
@@ -4320,6 +4447,14 @@ pre code {
         async mailDelSel() {
           const ids = [...V._sel()];
           if (!ids.length) return;
+          const sent = V._mTab() === "sent";
+          if (sent) {
+            if (!confirm("Supprimer " + ids.length + " email" + (ids.length > 1 ? "s" : "") + " envoyé" + (ids.length > 1 ? "s" : "") + " de la liste ?")) return;
+            const r = await api("emails/sent/bulk-delete", "POST", { ids });
+            V._sel().clear();
+            toast(((r && r.deleted) || ids.length) + " email" + (ids.length > 1 ? "s" : "") + " supprimé" + (ids.length > 1 ? "s" : "") + " de la liste");
+            return route();
+          }
           if (!confirm("Supprimer " + ids.length + " email" + (ids.length > 1 ? "s" : "") + " ? Ils ne seront plus jamais réimportés ni réalertés.")) return;
           const r = await api("emails/bulk-delete", "POST", { ids });
           V._sel().clear();
@@ -4356,25 +4491,37 @@ pre code {
             pollN();
           } else toast("Erreur : " + (r.error || "vérification impossible"));
         },
-        mailProv(name, host, port) {
+        mailProv(name, host, port, sh, sp, sec) {
           if ($("#mfh")) $("#mfh").value = host;
           if ($("#mfp")) $("#mfp").value = port;
           if ($("#mft")) $("#mft").value = "1";
-          toast("Serveur « " + name + " » prérempli — ajoutez votre identifiant et mot de passe");
+          if (sh && $("#msh")) { $("#msh").value = sh; if ($("#msp")) $("#msp").value = sp; if ($("#mss")) $("#mss").value = sec; }
+          toast("Serveurs « " + name + " » préremplis (réception + envoi) — ajoutez votre identifiant et mot de passe");
+        },
+        // v5.0 : signature d'origine restaurée dans l'éditeur (puis Enregistrer)
+        mailSigReset() {
+          const t = $("#mfsig");
+          if (t) { t.value = V.MSIG; toast("Signature d'origine restaurée — cliquez sur Enregistrer"); }
         },
         async mailCfgOpen() {
           const st = await api("emails/status");
           dlg(
-            `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Le CRM surveille votre boîte en POP3 et vous alerte à chaque nouvel email. <b>Seuls les nouveaux emails</b> (reçus après la connexion) sont affichés — les anciens messages de votre boîte sont ignorés.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
-  <label>Fournisseur (préremplit le serveur)</label><div class="chips">${V.MPROV.map(([n, h, p]) => `<button type="button" onclick="V.mailProv('${e(n)}','${h}',${p})">${e(n)}</button>`).join("")}</div>
+            `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Réception (POP3) : le CRM surveille votre boîte et vous alerte à chaque nouvel email — <b>seuls les nouveaux emails</b> (reçus après la connexion) sont affichés. Envoi (SMTP) : écrivez vos emails depuis le CRM avec votre signature.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Fournisseur (préremplit les serveurs)</label><div class="chips">${V.MPROV.map(([n, h, p, sh, sp, sec]) => `<button type="button" onclick="V.mailProv('${e(n)}','${h}',${p},'${sh}',${sp},'${sec}')">${e(n)}</button>`).join("")}</div>
   <label>Serveur de courrier entrant (POP3)</label><input id="mfh" placeholder="pop.gmail.com" value="${e((st && st.host) || "")}">
   <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px"><div><label>Port</label><input id="mfp" placeholder="995" value="${(st && st.port) || 995}"></div><div><label>Sécurité</label><select id="mft"><option value="1"${st && st.tls ? " selected" : ""}>SSL/TLS (recommandé)</option><option value="0"${st && !st.tls ? " selected" : ""}>Sans chiffrement (port 110)</option></select></div></div>
   <label>Identifiant (votre adresse email)</label><input id="mfu" placeholder="vous@exemple.com" value="${e((st && st.user) || "")}">
   <label>Mot de passe${st && st.configured ? ' <span class="mut" style="font-weight:400">— déjà enregistré, laissez vide pour le conserver</span>' : ""}</label><input id="mfc" type="password" placeholder="${st && st.configured ? "••••••••••••" : "mot de passe ou mot de passe d'application"}">
   <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:4px"><input id="mfa" type="checkbox" style="width:auto"${st && !st.active ? "" : " checked"}> <span style="font-size:13.5px">Surveillance active — vérification automatique toutes les 60 s + alerte à chaque nouvel email</span></label>
+  <div style="border-top:1px solid var(--line);margin:16px 0 4px;padding-top:14px"><b style="font-size:13.5px;display:inline-flex;align-items:center;gap:7px">${ic("send")} Envoi d'emails (SMTP)</b><div class="mut" style="font-size:12.5px;margin-top:3px">Pour écrire des emails depuis le CRM (« Nouvel email », « Répondre »). Le même identifiant et mot de passe que votre boîte sont utilisés pour l'envoi.</div></div>
+  <label>Serveur de courrier sortant (SMTP)</label><input id="msh" placeholder="smtp.gmail.com" value="${e((st && st.smtpHost) || "")}">
+  <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px"><div><label>Port</label><input id="msp" placeholder="465" value="${(st && st.smtpPort) || 465}"></div><div><label>Sécurité</label><select id="mss"><option value="ssl"${st && st.smtpSec === "ssl" ? " selected" : ""}>SSL/TLS (port 465 — recommandé)</option><option value="starttls"${st && st.smtpSec === "starttls" ? " selected" : ""}>STARTTLS (port 587)</option><option value="none"${st && st.smtpSec === "none" ? " selected" : ""}>Sans chiffrement</option></select></div></div>
+  <label>Nom d'expéditeur (affiché chez le destinataire)</label><input id="mfn" placeholder="Yacine Seniani — Libre École" value="${e((st && st.fromName) || "")}">
+  <label style="margin-top:6px">Signature ajoutée à vos emails envoyés</label><textarea id="mfsig" rows="8" style="width:100%;font-family:ui-monospace,SFMono-Regular,monospace;font-size:11.5px;resize:vertical">${e((st && st.sig) || "")}</textarea>
+  <div class="chips" style="margin-top:8px"><button type="button" onclick="V.mailSigReset()">Remettre ma signature d'origine</button></div>
   <div class="alert in" style="margin-top:10px">${ic("mail")}<div><b>Nouveaux emails seulement</b><span style="font-size:12.5px;color:var(--mu)">À la première vérification, tous les messages déjà présents dans votre boîte sont marqués comme anciens et ignorés : ils ne sont ni téléchargés, ni affichés, ni alertés. Vous ne voyez que ce qui arrive à partir de maintenant. Utilisez « Effacer et repartir de zéro » pour refaire cette baseline à tout moment.</span></div></div>
-  <details class="doc" style="margin-top:10px"><summary>Gmail : où trouver le mot de passe ?</summary><div class="dc"><p>1. Sur <b>myaccount.google.com</b> → Sécurité : activez la <b>validation en deux étapes</b>.</p><p>2. Toujours dans Sécurité → « Mots de passe d'application » : créez-en un (16 caractères) — c'est <b>lui</b> qu'il faut coller ici, pas votre mot de passe habituel.</p><p>3. Dans Gmail → ⚙️ Paramètres → Transfert et POP/IMAP → « Activer POP pour tous les messages ».</p><p class="mut">La lecture se fait en POP3 : seuls les messages de la boîte de réception principale sont surveillés (pas les libellés ni les archives). Chaque message arrivant après la connexion déclenche une alerte.</p></div></details>
-  <div class="fa" style="border:0;padding:14px 0 0"><button type="button" class="g" onclick="V.mailReset()" title="Efface la boîte du CRM et réignore les emails encore présents sur le serveur">${ic("trash")} Effacer et repartir de zéro</button><button type="button" class="s" onclick="V.mailTest()">${ic("zap")} Tester la connexion</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></div></form>`,
+  <details class="doc" style="margin-top:10px"><summary>Gmail : où trouver le mot de passe ?</summary><div class="dc"><p>1. Sur <b>myaccount.google.com</b> → Sécurité : activez la <b>validation en deux étapes</b>.</p><p>2. Toujours dans Sécurité → « Mots de passe d'application » : créez-en un (16 caractères) — c'est <b>lui</b> qu'il faut coller ici, pas votre mot de passe habituel.</p><p>3. Dans Gmail → ⚙️ Paramètres → Transfert et POP/IMAP → « Activer POP pour tous les messages ».</p><p class="mut">La lecture se fait en POP3 : seuls les messages de la boîte de réception principale sont surveillés. L'envoi utilise le SMTP du même compte (smtp.gmail.com, port 465). Chaque envoi est archivé dans l'onglet « Envoyés ».</p></div></details>
+  <div class="fa" style="border:0;padding:14px 0 0"><button type="button" class="g" onclick="V.mailReset()" title="Efface la boîte du CRM et réignore les emails encore présents sur le serveur">${ic("trash")} Effacer et repartir de zéro</button><button type="button" class="s" onclick="V.mailTest()">${ic("zap")} Tester la réception</button><button type="button" class="s" onclick="V.mailSmtpTest()">${ic("send")} Tester l'envoi</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></div></form>`,
             1,
           );
           $("#mf").onsubmit = async (ev) => {
@@ -4383,7 +4530,7 @@ pre code {
           };
         },
         async mailSave(silent) {
-          const b = { host: $("#mfh").value.trim(), port: $("#mfp").value.trim(), user: $("#mfu").value.trim(), tls: $("#mft").value, active: $("#mfa").checked ? "1" : "0" };
+          const b = { host: $("#mfh").value.trim(), port: $("#mfp").value.trim(), user: $("#mfu").value.trim(), tls: $("#mft").value, active: $("#mfa").checked ? "1" : "0", smtp_host: $("#msh").value.trim(), smtp_port: $("#msp").value.trim(), smtp_sec: $("#mss").value, mail_from_name: $("#mfn").value.trim(), mail_sig: $("#mfsig").value };
           const p = $("#mfc").value;
           if (p) b.pass = p;
           const r = await api("emails/settings", "POST", b);
@@ -4400,9 +4547,17 @@ pre code {
           }
           return true;
         },
+        // v5.0 : test de la connexion sortante (authentification SMTP, sans envoi de message)
+        async mailSmtpTest() {
+          if (!(await V.mailSave(true))) return;
+          toast("Test de la connexion d'envoi (SMTP)…");
+          const r = await api("emails/smtp-test", "POST");
+          if (r.ok) toast("Connexion SMTP réussie — vous pouvez envoyer des emails avec votre signature");
+          else toast("Échec SMTP : " + (r.error || "connexion impossible"));
+        },
         async mailTest() {
           if (!(await V.mailSave(true))) return;
-          toast("Test de connexion…");
+          toast("Test de la connexion de réception (POP3)…");
           const r = await api("emails/test", "POST");
           if (r.ok) toast("Connexion réussie — " + r.messages + " message(s) sur le serveur");
           else toast("Échec : " + (r.error || "boîte injoignable"));

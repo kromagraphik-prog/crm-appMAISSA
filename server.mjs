@@ -130,6 +130,7 @@ CREATE INDEX IF NOT EXISTS idx_snap ON tracker_snapshots(tracker_id,id);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS alerts(id ${ID}, contact_id INTEGER, source TEXT DEFAULT 'system', type TEXT, severity TEXT DEFAULT 'info', title TEXT, message TEXT, meta TEXT DEFAULT '{}', dedupe TEXT, status TEXT DEFAULT 'unread', created ${TS});
 CREATE TABLE IF NOT EXISTS emails(id ${ID}, uid TEXT, from_name TEXT, from_addr TEXT, subject TEXT, preview TEXT, body TEXT, received TEXT, size INTEGER DEFAULT 0, seen INTEGER DEFAULT 0, created ${TS});
+CREATE TABLE IF NOT EXISTS mail_sent(id ${ID}, to_addr TEXT, to_name TEXT, subject TEXT, preview TEXT, body TEXT, sent TEXT, size INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_alerts ON alerts(status,created);
 CREATE TABLE IF NOT EXISTS audit_log(id ${ID}, contact_id INTEGER, entity TEXT, entity_id INTEGER, action TEXT, detail TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_audit ON audit_log(contact_id,id);
@@ -484,7 +485,30 @@ const unreadCount = async () => (await one('SELECT COUNT(*) n FROM alerts WHERE 
 // Réglages stockés dans la table settings : mail_host, mail_port, mail_user, mail_pass, mail_tls (1/0), mail_active (1/0).
 // À chaque vérification : connexion POP3, comparaison des UIDL avec la table emails, les nouveaux messages sont
 // enregistrés (aperçu + texte) et une alerte « email » est créée → toast 🔔, cloche et onglet Alertes.
+// v5.0 : ENVOI d'emails — client SMTP natif (sans dépendance), signature jointe automatiquement,
+// chaque envoi est archivé dans mail_sent → onglet « Envoyés ».
 const MAIL_POLL = Math.max(30, parseInt(env.MAIL_POLL, 10) || 60) * 1000;
+// signature par défaut jointe aux emails envoyés (modifiable dans Réglages → Email → Signature)
+const DEFAULT_SIG = `<p>Cordialement,</p>
+<table cellspacing="0" cellpadding="0" border="0" style="font-family: Arial, sans-serif; max-width: 500px;">
+  <tr>
+    <td style="padding: 0; border-top: 3px solid #1c1c1c;">
+      <table cellspacing="0" cellpadding="0" border="0" style="margin-top:12px;">
+        <tr>
+          <td style="padding-right: 15px;">
+            <img src="https://i.imgur.com/Il6C8IA.png" width="80" alt="Libre École" style="display:block; max-width:80px;">
+          </td>
+          <td style="border-left:2px solid #1c1c1c; padding-left:15px;">
+            <div style="margin:0 0 5px 0; font-size:16px; font-weight:bold; color:#1c1c1c;">Yacine Seniani</div>
+            <div style="margin:0 0 8px 0; font-size:13px; color:#666666;">Manager de Libre École</div>
+            <div style="margin:0 0 5px 0; font-size:12px; color:#666666;">0775 16 78 56</div>
+            <div style="margin:0 0 8px 0; font-size:11px; color:#888888;">Rue Ahmed Faouci, Villa N°107, Reghaia, ALGER</div>
+          </td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>`;
 const mailCfg = async () => ({
   host: (await getSetting('mail_host')) || '',
   port: parseInt((await getSetting('mail_port')) || '', 10) || 995,
@@ -493,6 +517,23 @@ const mailCfg = async () => ({
   tls: ((await getSetting('mail_tls')) || '1') !== '0',
   active: ((await getSetting('mail_active')) || '1') !== '0',
 });
+// v5.0 : réglages d'envoi (serveur sortant SMTP). Identifiant et mot de passe : par défaut ceux de
+// la boîte (mail_user / mail_pass) — des champs smtp_user / smtp_pass permettent une exception.
+const smtpCfg = async () => {
+  const m = await mailCfg();
+  const s2 = k => getSetting(k);
+  const sec = ['ssl', 'starttls', 'none'].includes((await s2('smtp_sec')) || '') ? (await s2('smtp_sec')) : 'ssl';
+  const sig = await s2('mail_sig');
+  return {
+    host: (await s2('smtp_host')) || '',
+    port: parseInt((await s2('smtp_port')) || '', 10) || (sec === 'starttls' ? 587 : 465),
+    sec,
+    user: (await s2('smtp_user')) || m.user,
+    pass: (await s2('smtp_pass')) || m.pass,
+    fromName: (await s2('mail_from_name')) || '',
+    sig: sig === undefined || sig === null ? DEFAULT_SIG : sig,
+  };
+};
 const mailUnread = async () => (await one('SELECT COUNT(*) n FROM emails WHERE seen=0')).n;
 // v4.9 : ajoute un uid à la liste d'oubli (jamais réimporté, jamais réalerté) + plafonne la table
 const mailForget = async uid => {
@@ -721,6 +762,135 @@ const mailCheck = async manual => {
 setTimeout(() => mailCheck().catch(() => {}), 6000);
 setInterval(() => mailCheck().catch(() => {}), MAIL_POLL);
 
+// ---------- v5.0 : ENVOI d'emails — client SMTP natif (tls/net, sans dépendance) + signature ----------
+// L'email est construit en multipart/alternative (texte brut + HTML), la signature (Réglages → Email)
+// est ajoutée à la fin, le message est envoyé puis archivé dans mail_sent → onglet « Envoyés ».
+// encode le sujet en RFC 2047 (UTF-8 base64) si des accents sont présents
+const encWord = s => /^[\x00-\x7F]*$/.test(s) ? s : '=?UTF-8?B?' + Buffer.from(String(s), 'utf8').toString('base64') + '?=';
+// quoted-printable UTF-8 : chaque ligne ≤ 75 caractères, séquences =XX jamais coupées
+const qpEnc = s => {
+  const b = Buffer.from(String(s).replace(/\r?\n/g, '\r\n'), 'utf8');
+  let out = '', line = '';
+  const push = tok => { if (line.length + tok.length > 74) { out += line + '=\r\n'; line = ''; } line += tok; };
+  for (const byte of b) {
+    if (byte === 0x0a) { out += line + '\r\n'; line = ''; continue; }
+    if (byte === 0x0d) continue;
+    if (byte === 0x3d || byte < 0x20 || byte > 0x7e) push('=' + byte.toString(16).toUpperCase().padStart(2, '0'));
+    else push(String.fromCharCode(byte));
+  }
+  return out + line;
+};
+// construit le message complet (en-têtes + texte + HTML) — lignes séparées par CRLF, comme l'exige SMTP
+const smtpBuild = ({ from, fromName, tos, subject, text, html }) => {
+  const bnd = '=_crm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const H = [
+    'From: ' + (fromName ? '"' + String(fromName).replace(/["\\]/g, '') + '" ' : '') + '<' + from + '>',
+    'To: ' + tos.map(t => '<' + t + '>').join(', '),
+    'Subject: ' + encWord(subject),
+    'Date: ' + new Date().toUTCString(),
+    'Message-ID: <' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@crm>',
+    'MIME-Version: 1.0',
+    'Content-Type: multipart/alternative; boundary="' + bnd + '"',
+  ].join('\r\n');
+  const part = (ct, c) => '--' + bnd + '\r\nContent-Type: ' + ct + '\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n' + c + '\r\n';
+  return H + '\r\n\r\n' + part('text/plain; charset=UTF-8', qpEnc(text)) + part('text/html; charset=UTF-8', qpEnc(html)) + '--' + bnd + '--\r\n';
+};
+const smtpOpen = cfg => new Promise((res, rej) => {
+  let sock;
+  const to = setTimeout(() => { try { sock.destroy(); } catch {} rej(new Error('Délai dépassé — serveur SMTP ' + cfg.host + ':' + cfg.port + ' injoignable')); }, 20000);
+  const up = () => { clearTimeout(to); res(sock); };
+  try {
+    if (cfg.sec === 'ssl') { sock = tls.connect({ host: cfg.host, port: cfg.port, servername: cfg.host, rejectUnauthorized: false }); sock.once('secureConnect', up); }
+    else { sock = net.connect({ host: cfg.host, port: cfg.port }); sock.once('connect', up); }
+  } catch (e) { clearTimeout(to); return rej(new Error('Connexion SMTP impossible : ' + e.message)); }
+  sock.once('error', e => { clearTimeout(to); rej(new Error('Connexion SMTP impossible (' + (e.code || e.message) + ') — vérifiez le serveur, le port et le mode de sécurité')); });
+});
+// session SMTP : EHLO → STARTTLS (optionnel) → AUTH LOGIN → MAIL/RCPT/DATA → QUIT
+// msg.test = simple vérification d'authentification sans envoi ; msg.raw = message complet à transmettre
+const smtpSession = async (cfg, msg) => {
+  let sock = await smtpOpen(cfg);
+  let buf = '', pending = null;
+  const attach = s => s.on('data', d => { buf += d.toString('utf8'); const p = pending; if (p) { pending = null; p(); } });
+  attach(sock);
+  const until = pred => new Promise((res, rej) => {
+    const to = setTimeout(() => { pending = null; rej(new Error('Délai dépassé — réponse SMTP incomplète')); }, 60000);
+    const run = () => { let r; try { r = pred(); } catch (e) { clearTimeout(to); pending = null; rej(e); return undefined; } return r; };
+    let r = run();
+    if (r === undefined) return;
+    if (r !== null) { clearTimeout(to); res(r); return; }
+    const poll = () => {
+      const r2 = run();
+      if (r2 === undefined) return;
+      if (r2 !== null) { clearTimeout(to); pending = null; res(r2); } else pending = poll;
+    };
+    pending = poll;
+  });
+  const line1 = () => until(() => { const i = buf.indexOf('\r\n'); if (i < 0) return null; const l = buf.slice(0, i); buf = buf.slice(i + 2); return l; });
+  // réponse SMTP complète : lignes « 250-… » suivies d'une ligne finale « 250 … »
+  const resp = async () => {
+    let l = await line1();
+    while (/^\d{3}-/.test(l)) l = await line1();
+    const code = parseInt(l.slice(0, 3), 10);
+    if (isNaN(code) || code >= 400) throw new Error('Le serveur SMTP a refusé : ' + String(l || '?').trim().slice(0, 160));
+    return l;
+  };
+  const cmd = async c => { sock.write(c + '\r\n'); return resp(); };
+  try {
+    await resp(); // bannière 220
+    await cmd('EHLO crm');
+    if (cfg.sec === 'starttls') {
+      await cmd('STARTTLS');
+      const s2 = await new Promise((res, rej) => { const s = tls.connect({ socket: sock, servername: cfg.host, rejectUnauthorized: false }, () => res(s)); s.once('error', e => rej(new Error('Négociation TLS impossible : ' + (e.code || e.message)))); });
+      sock.removeAllListeners('data');
+      buf = ''; pending = null;
+      attach(s2); sock = s2;
+      await cmd('EHLO crm');
+    }
+    if (cfg.user && cfg.pass) {
+      await cmd('AUTH LOGIN');
+      await cmd(Buffer.from(cfg.user, 'utf8').toString('base64'));
+      await cmd(Buffer.from(cfg.pass, 'utf8').toString('base64'));
+    }
+    if (msg && !msg.test) {
+      await cmd('MAIL FROM:<' + msg.from + '>');
+      for (const t of msg.tos) await cmd('RCPT TO:<' + t + '>');
+      await cmd('DATA'); // 354 : le message suit, terminé par « . » (les lignes commençant par un point sont doublées)
+      sock.write(msg.raw.replace(/(^|\r\n)\./g, '$1..') + '\r\n.\r\n');
+      await resp();
+      await cmd('QUIT');
+    } else await cmd('QUIT');
+    try { sock.destroy(); } catch {}
+    return { ok: 1 };
+  } catch (e) { try { sock.destroy(); } catch {} throw e; }
+};
+// envoi réel : valide les destinataires, construit le message (texte + HTML + signature), envoie en SMTP
+// puis archive dans mail_sent (onglet « Envoyés », rétention 1000 derniers). Renvoie { ok, id } ou { error }.
+const mailSend = async a => {
+  const cfg = await smtpCfg();
+  if (!cfg.host || !cfg.user || !cfg.pass) return { error: "Serveur sortant (SMTP) non configuré — ouvrez Réglages dans la rubrique Email et renseignez la partie « Envoi d'emails »." };
+  const tos = [...new Set(String(a.to || '').split(/[,;\n]+/).map(s => s.trim().replace(/^<+|>+$/g, '')).filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)))];
+  if (!tos.length) return { error: 'Destinataire invalide — indiquez au moins une adresse email valide.' };
+  const subject = String(a.subject || '').trim().slice(0, 300) || '(sans objet)';
+  const bodyText = String(a.body || '').trim();
+  if (!bodyText) return { error: 'Le message est vide.' };
+  const wantSig = a.sig === undefined || a.sig === '1' || a.sig === 1 || a.sig === true;
+  const sig = wantSig && cfg.sig ? cfg.sig : '';
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const bodyHtml = bodyText.split(/\n{2,}/).map(par => '<p style="margin:0 0 12px 0;line-height:1.55">' + esc(par).replace(/\n/g, '<br>') + '</p>').join('\n');
+  const html = bodyHtml + (sig ? '\n<div style="margin-top:20px">' + sig + '</div>' : '');
+  const text = bodyText + (sig ? '\n\n' + htmlText(sig) : '');
+  const raw = smtpBuild({ from: cfg.user, fromName: cfg.fromName, tos, subject, text, html });
+  try { await smtpSession(cfg, { from: cfg.user, tos, raw }); }
+  catch (e) { return { error: String(e.message || e).slice(0, 250) }; }
+  let id = null;
+  try {
+    id = (await run('INSERT INTO mail_sent(to_addr,to_name,subject,preview,body,sent,size) VALUES(?,?,?,?,?,?,?)', tos.join(', '), '', subject, text.replace(/\s+/g, ' ').slice(0, 180), text, tsStr(new Date()), raw.length)).lastInsertRowid;
+    const mx = await one('SELECT MAX(id) m FROM mail_sent');
+    if (mx && mx.m > 1000) await run('DELETE FROM mail_sent WHERE id <= ?', mx.m - 1000);
+  } catch {}
+  return { ok: 1, id, to: tos.join(', '), subject };
+};
+
 // ---------- OpenAPI pour LibreChat ----------
 const spec = base => {
   const S = { type: 'string' }, N = { type: 'number' }, I = { type: 'integer' };
@@ -740,10 +910,12 @@ const spec = base => {
   paths['/api/leads'] = { post: op('createLead', 'Créer ou mettre à jour un contact (lead)', { requestBody: body({ name: S, email: S, phone: S, company: S, source: S }) }) };
   paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu) — filtres q (recherche) et unread=1, renvoie aussi des compteurs') };
   paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }), delete: op('deleteEmail', 'Supprimer un email de la boîte du CRM — il n\'est plus jamais réimporté ni réalerté', { parameters: idp }) };
+  paths['/api/emails/send'] = { post: op('sendEmail', 'Envoyer un email depuis la boîte connectée (SMTP) — la signature configurée est ajoutée automatiquement et l\'email est archivé dans l\'onglet « Envoyés »', { requestBody: body({ to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: S, body: S, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' } }) }) };
+  paths['/api/emails/sent'] = { get: op('listSentEmails', 'Lister les emails envoyés depuis le CRM (destinataire, sujet, aperçu, date) — filtre q') };
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '3.0.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.0.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -776,6 +948,8 @@ const MCP_TOOLS = [
   ['list_emails', 'Lister les derniers emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu) — l\'arrivée d\'un email déclenche une alerte', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (expéditeur, sujet, contenu…)' }, unread: { type: 'boolean', description: 'true = seulement les emails non lus' }, limit: { type: 'integer' } } }],
   ['get_email', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
   ['delete_email', 'Supprimer un email de la boîte Email du CRM — il n\'est plus jamais réimporté ni réalerté (v4.9)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
+  ['send_email', 'Envoyer un email depuis le CRM via la boîte connectée (SMTP) — la signature de l\'entreprise est ajoutée automatiquement et l\'email apparaît dans l\'onglet « Envoyés » (v5.0)', { type: 'object', properties: { to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: { type: 'string' }, body: { type: 'string', description: 'texte du message' }, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' } }, required: ['to', 'subject', 'body'] }],
+  ['list_sent_emails', 'Lister les emails envoyés depuis le CRM (destinataire, sujet, aperçu, date) — onglet « Envoyés » (v5.0)', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (destinataire, sujet, contenu…)' }, limit: { type: 'integer' } } }],
 ];
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
@@ -917,6 +1091,16 @@ const mcpCall = async (name, a = {}) => {
       await run('DELETE FROM emails WHERE id=?', a.id);
       return { ok: 1, deleted: a.id };
     }
+    case 'send_email': {
+      const r2 = await mailSend({ to: a.to, subject: a.subject, body: a.body, sig: a.sig });
+      return r2.error ? r2 : { ok: 1, id: r2.id, to: r2.to, subject: r2.subject, note: "email archivé dans l'onglet « Envoyés »" };
+    }
+    case 'list_sent_emails': {
+      const s2 = String(a.q || '').trim().toLowerCase();
+      const rows = await all('SELECT id,to_addr,subject,preview,sent FROM mail_sent ORDER BY id DESC LIMIT ?', lim);
+      const flt = rows.filter(x => !s2 || [x.to_addr, x.subject, x.preview].some(v => String(v || '').toLowerCase().includes(s2)));
+      return { count: flt.length, sent: flt };
+    }
     default: return { error: 'Outil inconnu : ' + name };
   }
 };
@@ -926,7 +1110,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.8.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.0.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1385,8 +1569,9 @@ http.createServer(async (req, res) => {
       }
     }
 
-    // ----- v4.8/v4.9 : boîte email (rubrique Email) — liste filtrée, lecture, vu/non vu, suppression
-    // (jamais réimportés), réglages POP3, vérification, reset « nouveaux emails seulement » -----
+    // ----- v4.8/v4.9/v5.0 : boîte email (rubrique Email) — liste filtrée, lecture, vu/non vu, suppression
+    // (jamais réimportés), réglages POP3/SMTP, vérification, reset « nouveaux emails seulement »,
+    // ENVOI d'emails avec signature + onglet « Envoyés » -----
     if (r === 'emails') {
       if (req.method === 'GET' && !id) {
         // v4.9 : filtres q (recherche), unread (1 = non lus seulement) + compteurs pour les puces de filtre.
@@ -1402,9 +1587,45 @@ http.createServer(async (req, res) => {
           counts: { all: rows.length, unread: rows.filter(x => !x.seen).length, shown: flt.length },
         });
       }
+      // ----- v5.0 : emails ENVOYÉS (onglet « Envoyés ») — liste filtrée, lecture, suppression (unitaire et en lot)
+      if (req.method === 'GET' && id === 'sent') {
+        if (sub) {
+          const row = await one('SELECT * FROM mail_sent WHERE id=?', sub);
+          if (!row) return send(404, { error: 'Email envoyé introuvable' });
+          return send(200, row);
+        }
+        const s2 = (q.get('q') || '').trim().toLowerCase();
+        const rows = await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent ORDER BY id DESC LIMIT 500');
+        const flt = rows.filter(x => !s2 || [x.to_addr, x.to_name, x.subject, x.preview].some(v => String(v || '').toLowerCase().includes(s2)));
+        return send(200, { sent: flt.slice(0, 200), counts: { all: rows.length, unread: 0, shown: flt.length } });
+      }
+      if (req.method === 'DELETE' && id === 'sent' && sub) { await run('DELETE FROM mail_sent WHERE id=?', sub); return send(200, { ok: 1 }); }
+      if (req.method === 'POST' && id === 'sent' && sub === 'bulk-delete') {
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(Number).filter(Number.isFinite);
+        if (!ids.length) return send(200, { ok: 1, deleted: 0 });
+        const ph = ids.map(() => '?').join(',');
+        const r2 = await run(`DELETE FROM mail_sent WHERE id IN (${ph})`, ...ids);
+        return send(200, { ok: 1, deleted: r2.changes || ids.length });
+      }
+      // ----- v5.0 : envoi d'un email (Nouvel email / Répondre / MCP) — signature jointe automatiquement
+      if (req.method === 'POST' && id === 'send') {
+        const r2 = await mailSend(b);
+        return r2.error ? send(502, r2) : send(200, r2);
+      }
+      // ----- v5.0 : test de la connexion sortante (SMTP) sans envoi
+      if (req.method === 'POST' && id === 'smtp-test') {
+        const sc = await smtpCfg();
+        if (!sc.host || !sc.user || !sc.pass) return send(400, { error: "Renseignez le serveur sortant (SMTP), l'identifiant et le mot de passe, puis enregistrez." });
+        try { await smtpSession(sc, { test: 1 }); return send(200, { ok: 1 }); }
+        catch (e) { return send(502, { error: String(e.message || e).slice(0, 250) }); }
+      }
       if (req.method === 'GET' && id === 'status') {
         const cfg = await mailCfg();
-        return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n, baseline: (await getSetting('mail_baseline')) === '1' });
+        const sc = await smtpCfg();
+        return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n, baseline: (await getSetting('mail_baseline')) === '1',
+          sent: (await one('SELECT COUNT(*) n FROM mail_sent')).n,
+          smtpConfigured: !!(sc.host && sc.user && sc.pass), smtpHost: sc.host, smtpPort: sc.port, smtpSec: sc.sec, hasSmtpPass: !!(await getSetting('smtp_pass')) || !!cfg.pass,
+          fromName: sc.fromName, sig: sc.sig, sigPreview: htmlText(sc.sig).replace(/\s+/g, ' ').slice(0, 150) });
       }
       if (req.method === 'GET' && id) {
         const row = await one('SELECT * FROM emails WHERE id=?', id);
@@ -1430,6 +1651,16 @@ http.createServer(async (req, res) => {
         await setSetting('mail_tls', b.tls === '0' || b.tls === 0 || b.tls === false ? '0' : '1');
         await setSetting('mail_active', b.active === '0' || b.active === 0 || b.active === false ? '0' : '1');
         await setSetting('mail_last_error', '');
+        // v5.0 : réglages d'envoi (serveur sortant SMTP) + nom d'expéditeur + signature — identifiant et
+        // mot de passe d'envoi : par défaut ceux de la boîte (smtp_user / smtp_pass pour une exception)
+        if (b.smtp_host !== undefined) await setSetting('smtp_host', String(b.smtp_host).trim().replace(/[\r\n]/g, '').slice(0, 120));
+        if (b.smtp_port !== undefined) await setSetting('smtp_port', String(parseInt(b.smtp_port, 10) || 0));
+        if (b.smtp_sec !== undefined) await setSetting('smtp_sec', ['ssl', 'starttls', 'none'].includes(String(b.smtp_sec)) ? String(b.smtp_sec) : 'ssl');
+        if (b.smtp_user !== undefined) await setSetting('smtp_user', String(b.smtp_user).trim().replace(/[\r\n]/g, '').slice(0, 200));
+        if (b.smtp_pass !== undefined && String(b.smtp_pass).trim()) await setSetting('smtp_pass', String(b.smtp_pass).trim().replace(/[\r\n]/g, ''));
+        if (b.mail_from_name !== undefined) await setSetting('mail_from_name', String(b.mail_from_name).trim().slice(0, 120));
+        if (b.mail_sig !== undefined) await setSetting('mail_sig', String(b.mail_sig).slice(0, 8000));
+        await setSetting('smtp_last_error', '');
         return send(200, { ok: 1 });
       }
       if (req.method === 'POST' && id === 'test') {
@@ -1670,10 +1901,10 @@ http.createServer(async (req, res) => {
       push({ done: true, reply: full, session });
       return res.end();
     }
-    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
+    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.9 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.0 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
