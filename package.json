@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "4.7.0",
-  "description": "CRM v4.7 : design « SaaS UI kit » — tokens raffinés (palette, rayons, ombres), boutons dégradés, anneaux de focus, tableaux et cartes façon kit UI SaaS, thème sombre retravaillé ; conserve contacts façon Google Sheets (dossiers, cases à cocher, actions groupées, colonnes), import Google Sheets (CSV, copier-coller, feuille partagée), interface épurée avec documentation repliée dans Paramètres",
+  "version": "4.8.0",
+  "description": "CRM v4.8 : nouvelle rubrique Email (entre Dashboard n8n et Consignes du chatbot) — lecture de la boîte de réception en POP3 (aucune dépendance), vérification automatique toutes les 60 s (MAIL_POLL), alerte à chaque nouvel email (toast, cloche, badge dans le menu), réglages avec test de connexion et presets Gmail/Outlook/OVH/Orange/Free/La Poste/Yahoo/iCloud ; conserve le design SaaS UI kit, contacts façon Google Sheets, import, interface épurée",
   "private": true,
   "type": "module",
   "main": "server.mjs",

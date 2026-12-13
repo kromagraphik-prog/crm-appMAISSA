@@ -2,6 +2,8 @@ import http from 'node:http';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import tls from 'node:tls';
+import net from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 
 const env = process.env;
@@ -127,6 +129,7 @@ CREATE TABLE IF NOT EXISTS tracker_snapshots(id ${ID}, tracker_id INTEGER, kpis 
 CREATE INDEX IF NOT EXISTS idx_snap ON tracker_snapshots(tracker_id,id);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS alerts(id ${ID}, contact_id INTEGER, source TEXT DEFAULT 'system', type TEXT, severity TEXT DEFAULT 'info', title TEXT, message TEXT, meta TEXT DEFAULT '{}', dedupe TEXT, status TEXT DEFAULT 'unread', created ${TS});
+CREATE TABLE IF NOT EXISTS emails(id ${ID}, uid TEXT, from_name TEXT, from_addr TEXT, subject TEXT, preview TEXT, body TEXT, received TEXT, size INTEGER DEFAULT 0, seen INTEGER DEFAULT 0, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_alerts ON alerts(status,created);
 CREATE TABLE IF NOT EXISTS audit_log(id ${ID}, contact_id INTEGER, entity TEXT, entity_id INTEGER, action TEXT, detail TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_audit ON audit_log(contact_id,id);
@@ -161,6 +164,8 @@ try {
 } catch {}
 try { await (pool ? pool.query("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'") : db.exec("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'")); } catch {}
 try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)')); } catch {}
+// v4.8 : boîte email — l'uid POP3 (UIDL) identifie un message de façon stable, l'index unique évite les doublons
+try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -470,6 +475,210 @@ let lastScan = 0;
 const maybeScan = async () => { if (Date.now() - lastScan < 60000) return; lastScan = Date.now(); try { await scanAlerts(); } catch (e) { console.error('scanAlerts : ' + e.message); } };
 const unreadCount = async () => (await one('SELECT COUNT(*) n FROM alerts WHERE status=\'unread\'')).n;
 
+// ---------- v4.8 : rubrique Email — lecture de la boîte (client POP3 natif tls/net, sans dépendance) + alerte à l'arrivée ----------
+// Réglages stockés dans la table settings : mail_host, mail_port, mail_user, mail_pass, mail_tls (1/0), mail_active (1/0).
+// À chaque vérification : connexion POP3, comparaison des UIDL avec la table emails, les nouveaux messages sont
+// enregistrés (aperçu + texte) et une alerte « email » est créée → toast 🔔, cloche et onglet Alertes.
+const MAIL_POLL = Math.max(30, parseInt(env.MAIL_POLL, 10) || 60) * 1000;
+const mailCfg = async () => ({
+  host: (await getSetting('mail_host')) || '',
+  port: parseInt((await getSetting('mail_port')) || '', 10) || 995,
+  user: (await getSetting('mail_user')) || '',
+  pass: (await getSetting('mail_pass')) || '',
+  tls: ((await getSetting('mail_tls')) || '1') !== '0',
+  active: ((await getSetting('mail_active')) || '1') !== '0',
+});
+const mailUnread = async () => (await one('SELECT COUNT(*) n FROM emails WHERE seen=0')).n;
+
+// décodages MIME : en-têtes RFC 2047 (=?UTF-8?B?…?= / Q), quoted-printable, base64, entités HTML
+const decodeWords = s => String(s ?? '').replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g, (m, cs, k, v) => {
+  try {
+    const utf = /utf-?8/i.test(cs);
+    if (k.toLowerCase() === 'b') return Buffer.from(v, 'base64').toString(utf ? 'utf8' : 'latin1');
+    return Buffer.from(v.replace(/_/g, ' ').replace(/=([0-9a-fA-F]{2})/g, (x, h) => String.fromCharCode(parseInt(h, 16))), 'binary').toString(utf ? 'utf8' : 'latin1');
+  } catch { return m; }
+});
+const qpDec = (s, utf) => decBytes(Buffer.from(String(s).replace(/=\r?\n/g, '').replace(/=([0-9a-fA-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))), 'binary'), utf);
+const b64Dec = (s, utf) => decBytes(Buffer.from(String(s).replace(/[^A-Za-z0-9+/=]/g, ''), 'base64'), utf);
+// décode des octets : UTF-8 si demandé, avec repli latin1 si des séquences invalides (souvent
+// des messages « charset=UTF-8 » mal encodés en latin1) produiraient des caractères illisibles
+const decBytes = (b, utf) => { const u = b.toString('utf8'); return utf && !u.includes('\uFFFD') ? u : b.toString('latin1'); };
+const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', ccedil: 'ç', ugrave: 'ù', ocirc: 'ô', icirc: 'î', auml: 'ä', ouml: 'ö', uuml: 'ü', euro: '€', deg: '°', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–' };
+// en-têtes bruts envoyés en UTF-8 sans encodage RFC 2047 (courant chez certains expéditeurs) :
+// réassemble les octets latin1 en UTF-8 valide, sans toucher aux accents latin1 déjà corrects
+const tryUtf8 = s => {
+  try {
+    s = String(s);
+    if (!/[^\x00-\x7f]/.test(s)) return s;
+    const b = Buffer.from(s, 'binary');
+    const out = b.toString('utf8');
+    if (out.includes('\uFFFD') || Buffer.from(out, 'utf8').toString('latin1') !== s) return s;
+    return out;
+  } catch { return String(s); }
+};
+const htmlText = h => String(h || '')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/li|\/table)\s*\/?>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&#(\d+);/g, (m, n) => { try { return String.fromCodePoint(parseInt(n, 10)); } catch { return ' '; } })
+  .replace(/&#x([0-9a-fA-F]+);/g, (m, n) => { try { return String.fromCodePoint(parseInt(n, 16)); } catch { return ' '; } })
+  .replace(/&([a-zA-Z]+);/g, (m, w) => ENT[w.toLowerCase()] || ' ')
+  .split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+// découpe en-têtes / corps (les en-têtes multi-lignes sont recollés)
+const mailSplit = raw => {
+  const m = raw.match(/\r?\n\r?\n/);
+  const hRaw = m ? raw.slice(0, m.index) : raw;
+  const body = m ? raw.slice(m.index + m[0].length) : '';
+  const H = { __last: '' };
+  for (const line of hRaw.split(/\r?\n/)) {
+    if (/^[ \t]/.test(line) && H.__last) H[H.__last] += ' ' + line.trim();
+    else { const i = line.indexOf(':'); if (i > 0) { const k = line.slice(0, i).trim().toLowerCase(); H[k] = line.slice(i + 1).trim(); H.__last = k; } }
+  }
+  return { H, body };
+};
+// extrait le texte lisible d'un message (ou d'une partie MIME) : préfère text/plain, sinon text/html nettoyé
+const partText = (raw, depth = 0) => {
+  if (depth > 5) return '';
+  const { H, body } = mailSplit(raw);
+  const ct = H['content-type'] || '';
+  const cte = (H['content-transfer-encoding'] || '').toLowerCase().trim();
+  const utf = /utf-?8/i.test(ct) || !/charset/i.test(ct);
+  const bm = ct.match(/boundary\s*=\s*"?([^";]+)"?/i);
+  if (/multipart/i.test(ct) && bm) {
+    const b = bm[1].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const parts = body.split(new RegExp('--' + b + '(?:--)?'));
+    let plain = '', any = '';
+    for (const p0 of parts) {
+      const p = p0.replace(/^\r?\n/, '').replace(/\r?\n$/, ''); // chaque segment suit immédiatement la ligne frontière
+      if (!p.trim()) continue;
+      if (!/^[a-z0-9-]+\s*:/i.test(p.slice(0, 150))) continue; // préambule / épilogue sans en-têtes
+      const { H: H2 } = mailSplit(p);
+      const t = partText(p, depth + 1);
+      if (!t) continue;
+      if (/text\/plain/i.test(H2['content-type'] || '')) plain = plain ? plain + '\n\n' + t : t;
+      else any = any ? any + '\n\n' + t : t;
+    }
+    return plain || any;
+  }
+  if (ct && !/^text\//i.test(ct) && !/message\//i.test(ct)) return '';
+  let t = body;
+  if (cte.includes('quoted-printable')) t = qpDec(body, utf);
+  else if (cte.includes('base64')) t = b64Dec(body, utf);
+  else t = decBytes(Buffer.from(body, 'binary'), utf);
+  if (/text\/html/i.test(ct) || (!ct && /^\s*</.test(t))) t = htmlText(t);
+  return t.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
+};
+const mailParse = raw => {
+  const { H } = mailSplit(raw);
+  const from = tryUtf8(decodeWords(H.from || ''));
+  let fromName = '', fromAddr = from || '';
+  const am = from.match(/^\s*"?(.*?)"?\s*<\s*([^>\s]+)\s*>\s*$/);
+  if (am) { fromName = (am[1] || '').trim(); fromAddr = am[2].trim(); }
+  else { const b = from.match(/^\s*([^\s<]+@[^\s>]+)\s*$/); if (b) fromAddr = b[1].trim(); }
+  const subject = tryUtf8(decodeWords(H.subject || '')).replace(/\s+/g, ' ').trim() || '(sans objet)';
+  let received = '';
+  try { const d = new Date(H.date || ''); if (!isNaN(d)) received = tsStr(d); } catch {}
+  const text = partText(raw).slice(0, 200000);
+  return { fromName: fromName || fromAddr, fromAddr, subject, preview: text.replace(/\s+/g, ' ').slice(0, 180), text, received: received || tsStr(new Date()) };
+};
+// session POP3 : ouverture, authentification, liste des UIDL, téléchargement des nouveaux messages
+const popOpen = cfg => new Promise((res, rej) => {
+  let sock;
+  const to = setTimeout(() => { try { sock.destroy(); } catch {} rej(new Error('Délai dépassé — serveur ' + cfg.host + ':' + cfg.port + ' injoignable')); }, 20000);
+  const up = () => { clearTimeout(to); res(sock); };
+  try {
+    if (cfg.tls) { sock = tls.connect({ host: cfg.host, port: cfg.port, servername: cfg.host, rejectUnauthorized: false }); sock.once('secureConnect', up); }
+    else { sock = net.connect({ host: cfg.host, port: cfg.port }); sock.once('connect', up); }
+  } catch (e) { clearTimeout(to); return rej(new Error('Connexion impossible : ' + e.message)); }
+  sock.once('error', e => { clearTimeout(to); rej(new Error('Connexion impossible (' + (e.code || e.message) + ') — vérifiez le serveur, le port et le réglage TLS')); });
+});
+const popSync = async (cfg, countOnly = false) => {
+  const sock = await popOpen(cfg);
+  let buf = '', pending = null;
+  sock.on('data', d => { buf += d.toString('latin1'); const p = pending; if (p) { pending = null; p(); } });
+  const until = pred => new Promise((res, rej) => {
+    const to = setTimeout(() => { pending = null; rej(new Error('Délai dépassé — réponse POP3 incomplète')); }, 60000);
+    // pred() scanne le tampon et renvoie la valeur complète (en consommant buf) ou null s'il faut attendre ;
+    // il n'est JAMAIS rappelé après avoir produit une valeur (sinon il lirait un tampon déjà consommé)
+    const run = () => { let r; try { r = pred(); } catch (e) { clearTimeout(to); pending = null; rej(e); return undefined; } return r; };
+    let r = run();
+    if (r === undefined) return; // exception déjà transmise à rej
+    if (r !== null) { clearTimeout(to); res(r); return; }
+    const poll = () => {
+      const r2 = run();
+      if (r2 === undefined) return;
+      if (r2 !== null) { clearTimeout(to); pending = null; res(r2); } else pending = poll;
+    };
+    pending = poll;
+  });
+  const check = l => { if (/^\+OK/i.test(l)) return l; throw new Error(String(l).replace(/^-ERR\s*/i, '').trim() || 'Refus du serveur POP3'); };
+  const line1 = () => until(() => { const i = buf.indexOf('\r\n'); if (i < 0) return null; const l = buf.slice(0, i); buf = buf.slice(i + 2); return l; });
+  const cmd1 = async c => { sock.write(c + '\r\n'); return check(await line1()); };
+  const block = () => until(() => {
+    const j = buf.indexOf('\r\n');
+    if (j < 0) return null;
+    const st = buf.slice(0, j);
+    if (/^-ERR/i.test(st)) { buf = buf.slice(j + 2); throw new Error(st.replace(/^-ERR\s*/i, '').trim() || 'Refus du serveur POP3'); }
+    const end = buf.indexOf('\r\n.\r\n', j);
+    if (end < 0) return null;
+    const payload = buf.slice(j + 2, end);
+    buf = buf.slice(end + 5);
+    return payload;
+  });
+  const cmdB = async c => { sock.write(c + '\r\n'); return (await block()).replace(/\r\n\.\./g, '\r\n.'); };
+  try {
+    check(await line1()); // bannière d'accueil du serveur
+    await cmd1('USER ' + cfg.user);
+    await cmd1('PASS ' + cfg.pass);
+    const stat = await cmd1('STAT'); // +OK <nb messages> <taille>
+    const total = parseInt(String(stat).split(/\s+/)[1], 10) || 0;
+    if (countOnly) { try { sock.write('QUIT\r\n'); sock.destroy(); } catch {} return { messages: total, added: 0 }; }
+    let uids = [];
+    if (total > 0) {
+      const ul = await cmdB('UIDL');
+      uids = ul.split('\r\n').map(l => l.trim()).filter(Boolean).map(l => { const i2 = l.indexOf(' '); return i2 < 0 ? [l, l] : [l.slice(0, i2), l.slice(i2 + 1)]; });
+    }
+    const known = new Set((await all('SELECT uid FROM emails')).map(x => x.uid));
+    const fresh = uids.filter(x => !known.has(x[1])).slice(0, 50);
+    let added = 0;
+    for (const [n, u] of fresh) {
+      try {
+        const raw = await cmdB('RETR ' + n);
+        const p = mailParse(raw.slice(0, 15000000));
+        try { await run('INSERT INTO emails(uid,from_name,from_addr,subject,preview,body,received,size,seen) VALUES(?,?,?,?,?,?,?,?,0)', u, p.fromName.slice(0, 200), p.fromAddr.slice(0, 200), p.subject.slice(0, 300), p.preview, p.text, p.received, raw.length); }
+        catch { continue; } // déjà présent (index unique sur uid)
+        await notify({ source: 'mail', type: 'email', severity: 'info', title: 'Nouvel email de ' + (p.fromName || p.fromAddr) + ' — ' + p.subject, message: p.preview, meta: { from: p.fromAddr }, dedupe: 'email:' + u });
+        added++;
+      } catch (e2) { console.error('email #' + n + ' : ' + (e2.message || e2)); }
+    }
+    try { sock.write('QUIT\r\n'); sock.destroy(); } catch {}
+    const mx = await one('SELECT MAX(id) m FROM emails');
+    if (mx && mx.m > 400) await run('DELETE FROM emails WHERE id <= ?', mx.m - 400); // rétention : 400 derniers
+    return { messages: total, added };
+  } catch (e) { try { sock.destroy(); } catch {} throw e; }
+};
+let MAILBUSY = 0;
+const mailCheck = async manual => {
+  const cfg = await mailCfg();
+  if (!cfg.host || !cfg.user || !cfg.pass) return { ok: 0, error: 'non configuré' };
+  if (!cfg.active && !manual) return { ok: 0, error: 'surveillance désactivée' };
+  if (MAILBUSY) return { ok: 1, skipped: 1, added: 0 };
+  MAILBUSY = 1;
+  try {
+    const r = await popSync(cfg);
+    await setSetting('mail_last_check', tsStr(new Date()));
+    await setSetting('mail_last_error', '');
+    return { ok: 1, ...r };
+  } catch (e) {
+    console.error('vérification email : ' + (e && e.stack ? e.stack : e));
+    await setSetting('mail_last_error', String(e.message || e).slice(0, 250));
+    return { ok: 0, error: String(e.message || e).slice(0, 250) };
+  } finally { MAILBUSY = 0; }
+};
+setTimeout(() => mailCheck().catch(() => {}), 6000);
+setInterval(() => mailCheck().catch(() => {}), MAIL_POLL);
+
 // ---------- OpenAPI pour LibreChat ----------
 const spec = base => {
   const S = { type: 'string' }, N = { type: 'number' }, I = { type: 'integer' };
@@ -487,6 +696,8 @@ const spec = base => {
   res('contracts', 'Contracts', { contact_id: I, name: S, type: S, insurer: S, reference: S, premium: N, start: S, expiry: S, status: { type: 'string', description: 'actif|suspendu|terminé' }, notes: S });
   res('payments', 'Payments', { contact_id: I, contract_id: I, label: S, amount: N, due: { type: 'string', description: 'YYYY-MM-DD' }, status: { type: 'string', description: 'en attente|payé|annulé' }, method: S, notes: S });
   paths['/api/leads'] = { post: op('createLead', 'Créer ou mettre à jour un contact (lead)', { requestBody: body({ name: S, email: S, phone: S, company: S, source: S }) }) };
+  paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu)') };
+  paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }) };
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
@@ -520,6 +731,8 @@ const MCP_TOOLS = [
   ['list_folders', 'Lister les dossiers de classement des contacts avec le nombre de contacts de chacun', { type: 'object', properties: {} }],
   ['create_folder', 'Créer un dossier de classement pour organiser les contacts', { type: 'object', properties: { name: { type: 'string', description: 'nom du dossier' } }, required: ['name'] }],
   ['get_tracker_data', 'Lire les dernières statistiques archivées d\'un suivi de workflow (compteurs, taux de succès, lignes)', { type: 'object', properties: { id: { type: 'integer', description: 'id du suivi' } }, required: ['id'] }],
+  ['list_emails', 'Lister les derniers emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu) — l\'arrivée d\'un email déclenche une alerte', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (expéditeur, sujet, contenu…)' }, unread: { type: 'boolean', description: 'true = seulement les emails non lus' }, limit: { type: 'integer' } } }],
+  ['get_email', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
 ];
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
@@ -639,6 +852,20 @@ const mcpCall = async (name, a = {}) => {
       const s = await one('SELECT created,total,kpis,rows FROM tracker_snapshots WHERE tracker_id=? ORDER BY id DESC LIMIT 1', a.id);
       return s ? { tracker: t, snapshot: { created: s.created, total: s.total, kpis: JSON.parse(s.kpis || '{}'), rows: JSON.parse(s.rows || '[]').slice(0, 50) } } : { tracker: t, note: 'Aucun archivage pour le moment : ouvrez ce suivi dans le CRM pour créer le premier.' };
     }
+    case 'list_emails': {
+      const s3 = String(a.q || '').trim();
+      const w3 = [], p3 = [];
+      if (s3) { w3.push('(from_name LIKE ? OR from_addr LIKE ? OR subject LIKE ? OR preview LIKE ?)'); for (let i = 0; i < 4; i++) p3.push('%' + s3 + '%'); }
+      if (a.unread) w3.push('seen=0');
+      const rows = await all('SELECT id,from_name,from_addr,subject,preview,received,seen FROM emails' + (w3.length ? ' WHERE ' + w3.join(' AND ') : '') + ' ORDER BY id DESC LIMIT ?', ...p3, lim);
+      return { count: rows.length, unread: await mailUnread(), emails: rows };
+    }
+    case 'get_email': {
+      const row = await one('SELECT * FROM emails WHERE id=?', a.id);
+      if (!row) return { error: 'Email introuvable' };
+      if (!row.seen) await run('UPDATE emails SET seen=1 WHERE id=?', a.id);
+      return { id: row.id, from: (row.from_name || '') + ' <' + (row.from_addr || '') + '>', subject: row.subject, received: row.received, text: String(row.body || row.preview || '').slice(0, 8000) };
+    }
     default: return { error: 'Outil inconnu : ' + name };
   }
 };
@@ -648,7 +875,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.7.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '4.8.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -875,7 +1102,7 @@ http.createServer(async (req, res) => {
       await maybeScan();
       const count = await unreadCount();
       const items = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE a.status=\'unread\' ORDER BY a.id DESC LIMIT 12');
-      return send(200, { count, items: items.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) });
+      return send(200, { count, mail: await mailUnread(), items: items.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) });
     }
     // Webhook entrant : les workflows n8n poussent leurs alertes ici
     if (r === 'hooks' && req.method === 'POST') {
@@ -1107,6 +1334,53 @@ http.createServer(async (req, res) => {
       }
     }
 
+    // ----- v4.8 : boîte email (rubrique Email) — liste, lecture, vu/non vu, réglages POP3, vérification -----
+    if (r === 'emails') {
+      if (req.method === 'GET' && !id) {
+        const s2 = (q.get('q') || '').trim();
+        const rows = s2
+          ? await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails WHERE from_name LIKE ? OR from_addr LIKE ? OR subject LIKE ? OR preview LIKE ? ORDER BY id DESC LIMIT 200', '%' + s2 + '%', '%' + s2 + '%', '%' + s2 + '%', '%' + s2 + '%')
+          : await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails ORDER BY id DESC LIMIT 200');
+        return send(200, rows);
+      }
+      if (req.method === 'GET' && id === 'status') {
+        const cfg = await mailCfg();
+        return send(200, { configured: !!(cfg.host && cfg.user && cfg.pass), active: cfg.active, host: cfg.host, port: cfg.port, user: cfg.user, tls: cfg.tls, lastCheck: (await getSetting('mail_last_check')) || '', lastError: (await getSetting('mail_last_error')) || '', unread: await mailUnread(), total: (await one('SELECT COUNT(*) n FROM emails')).n });
+      }
+      if (req.method === 'GET' && id) {
+        const row = await one('SELECT * FROM emails WHERE id=?', id);
+        if (!row) return send(404, { error: 'Email introuvable' });
+        if (!row.seen) { await run('UPDATE emails SET seen=1 WHERE id=?', id); row.seen = 1; }
+        return send(200, row);
+      }
+      if (req.method === 'POST' && id === 'settings') {
+        const host = String(b.host ?? '').trim().replace(/[\r\n]/g, '');
+        const user = String(b.user ?? '').trim().replace(/[\r\n]/g, '');
+        const port = parseInt(b.port, 10) || 995;
+        if (!host || !user) return send(400, { error: 'Serveur et identifiant requis' });
+        const old = await mailCfg();
+        if (old.host !== host || old.user !== user) await run('DELETE FROM emails'); // changement de compte : la boîte repart à zéro
+        await setSetting('mail_host', host.slice(0, 120));
+        await setSetting('mail_port', String(port));
+        await setSetting('mail_user', user.slice(0, 200));
+        if (b.pass !== undefined && String(b.pass).trim()) await setSetting('mail_pass', String(b.pass).trim().replace(/[\r\n]/g, ''));
+        await setSetting('mail_tls', b.tls === '0' || b.tls === 0 || b.tls === false ? '0' : '1');
+        await setSetting('mail_active', b.active === '0' || b.active === 0 || b.active === false ? '0' : '1');
+        await setSetting('mail_last_error', '');
+        return send(200, { ok: 1 });
+      }
+      if (req.method === 'POST' && id === 'test') {
+        const cfg = await mailCfg();
+        if (!cfg.host || !cfg.user || !(await getSetting('mail_pass'))) return send(400, { error: "Renseignez le serveur, l'identifiant et le mot de passe, puis enregistrez avant de tester." });
+        try { const n = await popSync(cfg, true); return send(200, { ok: 1, messages: n.messages }); }
+        catch (e) { return send(502, { error: String(e.message || e).slice(0, 250) }); }
+      }
+      if (req.method === 'POST' && id === 'check') return send(200, await mailCheck(true));
+      if (req.method === 'POST' && id === 'read-all') { await run('UPDATE emails SET seen=1 WHERE seen=0'); return send(200, { ok: 1 }); }
+      if (req.method === 'PUT' && id) { await run('UPDATE emails SET seen=? WHERE id=?', b.seen ? 1 : 0, id); return send(200, { ok: 1 }); }
+      if (req.method === 'DELETE' && id) { await run('DELETE FROM emails WHERE id=?', id); return send(200, { ok: 1 }); }
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -1174,7 +1448,7 @@ http.createServer(async (req, res) => {
     }
     // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
     if (r === 'settings') {
-      if (req.method === 'GET') return send(200, Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])));
+      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; return send(200, o); } // mot de passe email jamais renvoyé
       if (id === 'hook-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (id === 'alert-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (req.method === 'POST') {
@@ -1281,10 +1555,10 @@ http.createServer(async (req, res) => {
       push({ done: true, reply: full, session });
       return res.end();
     }
-    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all('SELECT * FROM settings'), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
+    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v4.7 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v4.8 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

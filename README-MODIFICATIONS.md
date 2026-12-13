@@ -1,42 +1,52 @@
-# CRM v4.7 — Modifications apportées
+# CRM v4.8 — Modifications apportées
 
-Version 4.7.0, construite sur la v4.6 (contacts façon Google Sheets + import). **Toutes les fonctions sont conservées** — cette version ne change que l'habillage : l'interface entière adopte un style **« SaaS UI kit »** moderne, comparable aux grands outils SaaS actuels.
+Version 4.8.0, construite sur la v4.7 (design « SaaS UI kit »). **Toutes les fonctions existantes sont conservées** — cette version ajoute une nouvelle rubrique : **Email**.
 
-## Le nouveau design en détail
+## La nouvelle rubrique Email
 
-- **Palette raffinée** : fond gris clair légèrement plus profond, surfaces blanches, bordures plus discrètes, accents indigo conservés — et un **mode sombre entièrement recalibré** (fond presque noir, surfaces et bordures redessinées, mêmes garanties de contraste que la v4.2).
-- **Boutons** : bouton principal en **dégradé indigo** avec ombre colorée et léger reflet intérieur ; boutons secondaires blancs avec bordure fine ; **anneaux de focus visibles** sur tous les éléments interactifs (navigation au clavier).
-- **Typographie** : Inter en police variable (graisse 400→800), chiffres et titres resserrés, en-têtes de page plus affirmés.
-- **Cartes & KPI** : coins plus arrondis (16 px), ombres douces à deux niveaux, icônes KPI en pastilles colorées plus grandes, chiffres plus grands et plus gras.
-- **Tableaux** : en-têtes plus compacts et plus lisibles, lignes plus aérées, la ligne **cochée** (cases à cocher Google Sheets) se surligne légèrement.
-- **Barre latérale** : élément actif en **pastille indigo** (plus de barre latérale dure), sections et libellés harmonisés ; réduction en icônes et menu mobile inchangés.
-- **Modales** : coins 18 px, ombre profonde à deux niveaux, arrière-plan flouté plus doux.
-- **Formulaire de connexion** : mêmes couleurs et mêmes rayons que l'application (police Inter, bouton dégradé, focus rings).
-- **Divers** : toasts en pastille sombre, scrollbars fines, états vides encadrés de pointillés, cartes de dossiers façon Google Drive repolies, barre de sélection multiple teintée indigo, assistant d'import et documentation repliée inchangés.
+Placée dans la barre latérale **entre « Dashboard n8n » et « Consignes du chatbot »** (section Automatisation), avec un **badge indigo** du nombre d'emails non lus.
 
-## Aucun changement côté serveur (sauf cosmétique)
+- **Lecture de votre boîte de réception** : le serveur du CRM se connecte lui-même à votre messagerie en **POP3** — aucune dépendance ajoutée, le client est écrit avec les modules natifs de Node (tls/net). Presets d'un clic : **Gmail, Outlook/Office 365, OVH, Orange, Free, La Poste, Yahoo, iCloud** (serveur et port préremplis), ou serveur personnalisé.
+- **Surveillance automatique** : vérification **toutes les 60 secondes** (réglable via la variable `MAIL_POLL`, minimum 30 s) + bouton **« Vérifier maintenant »**.
+- **Alerte à l'arrivée d'un email** : dès qu'un nouveau message arrive, le CRM crée une alerte de type « Email reçu » → **toast 🔔 immédiat**, **cloche de notifications**, **badge « Email »** dans le menu et apparition dans l'onglet **Alertes** (filtres existants conservés).
+- **Boîte de réception façon messagerie** : liste avec point indigo pour les non-lus, avatar de l'expéditeur, sujet, aperçu du message, date relative ; **recherche** (expéditeur, sujet, contenu) ; clic pour lire le message complet dans une fenêtre ; marquer lu / non lu ; supprimer ; « Tout marquer comme lu ».
+- **Réglages de la boîte** : serveur, port, sécurité SSL/TLS, identifiant, mot de passe, surveillance activable/désactivable, bouton **« Tester la connexion »** (renvoie le nombre de messages sur le serveur). Le mot de passe est stocké uniquement dans la base du CRM et **n'est jamais renvoyé** à l'interface ni dans l'export.
+- **Aide** : les explications (mot de passe d'application Gmail, fournisseurs compatibles) sont repliées dans « ▸ Détails » — la fenêtre de réglages et la carte « 6 · Boîte email » de Paramètres suivent le principe « interface épurée » de la v4.6.
 
-- Page de connexion réhabillée ; version MCP renvoyée en `4.7.0`.
-- **Aucune migration, aucune nouvelle variable d'environnement** : remplissez `server.mjs`, `index.html`, `package.json` et redéployez.
+## Aucune migration, aucune nouvelle dépendance
 
-## Conservé de la v4.6 (rappel)
+- Table `emails` créée automatiquement au démarrage (`CREATE TABLE IF NOT EXISTS`, index unique sur l'UID POP3) — SQLite comme PostgreSQL. Vos contacts, dossiers, colonnes, tâches, contrats et paiements existants sont conservés.
+- Le dossier `emails` est reparti à zéro si vous changez de compte (serveur ou identifiant) pour ne jamais mélanger deux boîtes.
+- Rétention automatique : les **400 derniers emails** sont conservés dans la boîte du CRM.
+- Variable optionnelle : `MAIL_POLL` (secondes, défaut 60).
 
-- **Interface épurée** : toute la documentation technique (API, webhooks, JSON, curl, endpoints, outils MCP) reste repliée dans Paramètres sous « ▸ Détails ».
-- **Contacts façon Google Sheets** : liste des dossiers d'abord, tableau avec **cases à cocher** (tout cocher / quelques-uns), **Déplacer vers**, **Supprimer la sélection**, **Tout supprimer**, **Export CSV**, **« + Colonne »** avec renommage / suppression au survol et saisie en ligne.
-- **Import façon Google Sheets** : bouton « Importer » (fichier CSV/TSV, copier-coller de cellules, adresse de feuille partagée), mapping automatique des colonnes, aperçu, choix du dossier, option anti-doublons, résumé final.
-- Barre latérale réductible, menu mobile, corbeille des suivis, Assistant IA (conversations, agents), sortie (output) des workflows n8n, journal des envois, connexion identifiant/mot de passe, MCP CRM (17 outils), API CRM (Bearer API_KEY) avec `custom_data` dans `/openapi.json`.
+## Côté API & agents (inclus)
+
+- `GET /api/emails` (liste + recherche `?q=`), `GET /api/emails/{id}` (lecture complète, marque comme lu), `POST /api/emails/check`, `POST /api/emails/test`, `POST /api/emails/settings`, `POST /api/emails/read-all`, `PUT /api/emails/{id}`, `DELETE /api/emails/{id}`, `GET /api/emails/status`.
+- `GET /api/notifications` renvoie aussi `mail` (non-lus) pour le badge.
+- **MCP CRM : 19 outils** — ajout de `list_emails` (avec filtre non-lus) et `get_email` : vos agents IA peuvent lire les emails reçus.
+- `/openapi.json` documente les nouveaux endpoints pour LibreChat.
 
 ## Déploiement (Coolify)
 
 1. Remplacez `server.mjs`, `index.html`, `package.json` par ceux de ce dossier (`package-lock.json`, `Dockerfile`, `.dockerignore` inchangés).
-2. **Variables** : aucune nouvelle variable obligatoire.
-3. Redéployez. **Aucune migration manuelle** — vos contacts, dossiers, colonnes, tâches, contrats et paiements existants sont conservés.
+2. **Variables** : aucune nouvelle variable obligatoire (`MAIL_POLL` est facultatif).
+3. Redéployez, ouvrez l'onglet **Email → Réglages**, choisissez votre fournisseur, collez votre identifiant et mot de passe, **Enregistrer** — la première vérification remplit la boîte et les alertes commencent.
 
 ## Fichiers
 
-| Fichier | Changements v4.7 |
+| Fichier | Changements v4.8 |
 |---|---|
-| `index.html` | Bloc `v47` en fin de `<head>` : tokens clair/sombre redéfinis, boutons dégradés + focus rings, cartes/KPI/tableaux/modales/toasts/scrollbars repolisés, barre latérale en pastille, dossiers et barre de sélection façon Sheets repolisés ; police Inter variable (400..800) ; aucun changement fonctionnel |
-| `server.mjs` | Page de connexion réhabillée (Inter, dégradé, focus rings) ; version MCP `4.7.0` ; rien d'autre |
-| `package.json` | version 4.7.0 |
-| `Dockerfile` / `.dockerignore` / `package-lock.json` | inchangés |
+| `index.html` | Entrée « Email » dans la barre latérale (entre Dashboard n8n et Consignes du chatbot) avec badge indigo non-lus ; vue Email complète (KPIs, recherche, liste façon messagerie, lecture en fenêtre, réglages avec presets fournisseurs et test de connexion) ; badge email dans le polling ; alertes de type « Email reçu » (icône + libellé) ; carte « 6 · Boîte email » dans Paramètres ; styles v4.8 (liste `.mrow`, badge `.mbadge`) |
+| `server.mjs` | Table `emails` + index unique ; client POP3 natif (tls/net) avec parsing MIME (RFC 2047, quoted-printable, base64, multipart, HTML nettoyé) ; vérification automatique 60 s + `MAIL_POLL` ; routes `/api/emails` (liste, status, lecture, vu/non-vu, read-all, réglages, test, check) ; alertes à l'arrivée ; champ `mail` dans `/api/notifications` ; mot de passe masqué dans `/api/settings` et l'export ; MCP 19 outils ; OpenAPI emails |
+| `package.json` | version 4.8.0 |
+| `package-lock.json` | version 4.8.0 |
+| `Dockerfile` / `.dockerignore` | inchangés |
+
+## Conservé de la v4.7 (rappel)
+
+- Design **« SaaS UI kit »** complet (tokens, boutons dégradés, focus rings, cartes/KPI, tableaux, modales, thème sombre recalibré).
+- **Contacts façon Google Sheets** : dossiers d'abord, cases à cocher, Déplacer vers, Supprimer la sélection, Tout supprimer, Export CSV, « + Colonne » avec renommage/suppression, saisie en ligne.
+- **Import** : fichier CSV/TSV, copier-coller, feuille Google Sheets partagée avec mapping automatique.
+- Interface épurée : documentation technique repliée dans Paramètres « ▸ Détails ».
+- Barre latérale réductible, menu mobile, Assistant IA (conversations, agents), sortie des workflows n8n, journal des envois, connexion identifiant/mot de passe, MCP CRM, API CRM (Bearer API_KEY).

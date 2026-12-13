@@ -2064,6 +2064,127 @@
       [data-theme="dark"] {
         color-scheme: dark;
       }
+
+      /* ===== v4.8 : rubrique Email — badge indigo + liste façon messagerie ===== */
+      .navb.mbadge {
+        background: var(--ac);
+        box-shadow: 0 1px 3px rgba(79, 70, 229, 0.4);
+      }
+      .mlist {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .mrow {
+        display: flex;
+        gap: 12px;
+        align-items: flex-start;
+        background: var(--sf);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        padding: 13px 16px;
+        cursor: pointer;
+        transition: border 0.15s, box-shadow 0.15s;
+      }
+      .mrow:hover {
+        border-color: var(--line2);
+        box-shadow: var(--sh2);
+      }
+      .mrow.unread {
+        background: var(--ac2);
+        border-color: transparent;
+        box-shadow: inset 3px 0 0 var(--ac);
+      }
+      .mdot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--ac);
+        margin-top: 7px;
+        flex-shrink: 0;
+        box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+      }
+      .mdot.rd {
+        background: var(--mu2);
+        box-shadow: none;
+        opacity: 0.55;
+      }
+      .mava {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        background: var(--ac2);
+        color: var(--ac);
+        display: grid;
+        place-items: center;
+        font-weight: 700;
+        font-size: 15px;
+        flex-shrink: 0;
+        user-select: none;
+      }
+      .mrow.unread .mava {
+        background: var(--ac);
+        color: #fff;
+        box-shadow: 0 2px 6px -1px rgba(79, 70, 229, 0.5);
+      }
+      .mbody {
+        flex: 1;
+        min-width: 0;
+      }
+      .mfr {
+        font-size: 13.5px;
+        font-weight: 600;
+        color: var(--tx);
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+      }
+      .mfr small {
+        font-weight: 400;
+        color: var(--mu2);
+        font-size: 11.5px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .msu {
+        font-size: 13px;
+        color: var(--tx);
+        margin-top: 1px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mrow.unread .msu {
+        font-weight: 600;
+      }
+      .mpv {
+        font-size: 12.5px;
+        color: var(--mu);
+        margin-top: 2px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .mdt {
+        font-size: 11.5px;
+        color: var(--mu2);
+        flex-shrink: 0;
+        text-align: right;
+        white-space: nowrap;
+      }
+      .macts {
+        display: flex;
+        gap: 6px;
+        flex-shrink: 0;
+        align-items: center;
+      }
+      .mbody2 {
+        white-space: pre-wrap;
+        line-height: 1.65;
+        font-size: 14px;
+        color: var(--tx);
+      }
     </style>
     <script>
       function toast(t) {
@@ -3575,9 +3696,9 @@ pre code {
       };
       const sevBd = (s) => ({ critical: "er", warning: "wa", info: "in" })[s] || "";
       const sevLb = (s) => ({ critical: "Critique", warning: "Avertissement", info: "Info" })[s] || s || "Info";
-      const typeIco = (t) => ({ workflow: "bolt", task: "check", contract: "shield", payment: "card", lead: "spark", info: "alert" })[t] || "alert";
+      const typeIco = (t) => ({ workflow: "bolt", task: "check", contract: "shield", payment: "card", lead: "spark", email: "mail", info: "alert" })[t] || "alert";
       const typeLb = (t) =>
-        ({ workflow: "Workflow n8n", task: "Tâche", contract: "Contrat", payment: "Paiement", lead: "Lead", info: "Système" })[t] || "Alerte";
+        ({ workflow: "Workflow n8n", task: "Tâche", contract: "Contrat", payment: "Paiement", lead: "Lead", email: "Email reçu", info: "Système" })[t] || "Alerte";
       const bellHTML = () =>
         `<button class="d bell" title="Notifications" onclick="V.bellPop(event)">${ic("bell")}<span class="bncount nbadge" style="display:none"></span></button>`;
       const M = (t, act, body, sub) => {
@@ -3727,6 +3848,7 @@ pre code {
           "Automatisation",
           [
             ["n8n", "bolt", "Dashboard n8n"],
+            ["mail", "mail", "Email"],
             ["hooks", "bot", "Consignes du chatbot"],
           ],
         ],
@@ -3749,7 +3871,7 @@ pre code {
               a
                 .map(
                   ([h, i, l]) =>
-                    `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${l}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}</a>`,
+                    `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${l}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}${h == "mail" ? '<span class="navb mbadge" style="display:none"></span>' : ""}</a>`,
                 )
                 .join(""),
           ).join("") +
@@ -3775,6 +3897,13 @@ pre code {
           x.style.display = n ? "" : "none";
         });
       };
+      const setMailBadge = (n) => {
+        window._MB = n;
+        document.querySelectorAll(".mbadge").forEach((x) => {
+          x.textContent = n > 99 ? "99+" : n || "";
+          x.style.display = n ? "" : "none";
+        });
+      };
       const pollN = async () => {
         try {
           const n = await api("notifications");
@@ -3784,6 +3913,9 @@ pre code {
           const prev = window._NB;
           setBadge(c);
           if (prev !== undefined && c > prev && n.items[0]) toast("🔔 " + n.items[0].title);
+          const mp = window._MB;
+          setMailBadge(n.mail || 0);
+          if (mp !== undefined && (n.mail || 0) > mp && (location.hash || "#dash").startsWith("#mail")) V.mail(); // reste sur la page Email : rafraîchit la liste quand un email arrive
           if ($("#bellpop").classList.contains("open")) V.bellPopRender();
         } catch {}
       };
@@ -3914,6 +4046,154 @@ pre code {
             `<div class="bh"><span>Notifications</span><button class="s" onclick="$('#bellpop').classList.remove('open')">${ic("x")}</button></div>
   ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
   <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
+        },
+        // ===== v4.8 : rubrique Email — boîte de réception lue par le serveur (POP3) + alerte à l'arrivée =====
+        MPROV: [
+          ["Gmail", "pop.gmail.com", 995],
+          ["Outlook / Office 365", "outlook.office365.com", 995],
+          ["OVH", "ssl0.ovh.net", 995],
+          ["Orange", "pop.orange.fr", 995],
+          ["Free", "pop.free.fr", 995],
+          ["La Poste", "pop.laposte.net", 995],
+          ["Yahoo", "pop.mail.yahoo.com", 995],
+          ["iCloud", "pop.mail.me.com", 995],
+        ],
+        async mail() {
+          M(
+            "Email",
+            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button><button onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
+            SK,
+            "Boîte de réception surveillée toutes les 60 s — alerte dès qu'un email arrive",
+          );
+          const [st, l] = await Promise.all([api("emails/status"), apiList("emails" + (window._MQ ? "?q=" + encodeURIComponent(window._MQ) : ""))]);
+          if (st.error) return M("Email", "", `<div class="card">${e(st.error)}</div>`);
+          const unread = st.unread || 0;
+          const list = Array.isArray(l) ? l : [];
+          const body =
+            (!st.configured
+              ? `<div class="card" style="text-align:center;padding:42px 24px"><div style="width:58px;height:58px;border-radius:16px;background:var(--ac2);color:var(--ac);display:grid;place-items:center;margin:0 auto 14px">${ic("mail")}</div><h3 style="font-size:17px">Connectez votre boîte email</h3><p class="mut" style="max-width:470px;margin:8px auto 18px">Le CRM lit votre boîte de réception (Gmail, Outlook, OVH, Orange…) toutes les 60 secondes et vous alerte dès qu'un nouvel email arrive : toast 🔔, cloche et badge dans le menu.</p><button class="p" onclick="V.mailCfgOpen()">${ic("set")} Connecter ma boîte</button></div>`
+              : `<div class="kpis">${kpi("mail", nb(unread), "Non lus", unread ? "" : "ok")}${kpi("file", nb(st.total || 0), "Emails dans la boîte")}${kpi("clock", st.lastCheck ? ago(st.lastCheck) : "—", "Dernière vérification")}</div>
+  ${st.lastError ? alertBox("Erreur de connexion à la boîte", e(st.lastError), "er") : ""}${st.configured && !st.active ? alertBox("Surveillance désactivée", "Le CRM ne vérifie plus l'arrivée de nouveaux emails. Réactivez-la dans Réglages.", "wa") : ""}
+  <div class="srch" style="max-width:340px;margin:14px 0">${ic("search")}<input id="mq" placeholder="Rechercher un email (expéditeur, sujet…)…" value="${e(window._MQ || "")}" oninput="V.mailSearch(this.value)"></div>
+  <div id="mlist" class="mlist">${list.length ? list.map(V.mrow).join("") : `<div class="card empty">${window._MQ ? "Aucun email ne correspond à cette recherche." : "Aucun email pour le moment — cliquez sur « Vérifier maintenant » ou attendez la prochaine vérification automatique."}</div>`}</div>`);
+          M(
+            "Email",
+            `<button onclick="V.mailCheckNow()">${ic("refresh")} Vérifier maintenant</button>${unread ? '<button onclick="V.mailReadAll()">' + ic("check") + " Tout marquer comme lu</button>" : ""}<button class="p" onclick="V.mailCfgOpen()">${ic("set")} Réglages</button>`,
+            body,
+            "Boîte de réception surveillée toutes les 60 s — alerte dès qu'un email arrive",
+          );
+        },
+        mrow: (x) =>
+          `<div class="mrow ${x.seen ? "" : "unread"}" onclick="V.mailOpen(${x.id})"><span class="mdot ${x.seen ? "rd" : ""}"></span><div class="mava">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div class="mbody"><div class="mfr"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.from_name || x.from_addr || "Inconnu")}</span>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? `<small>&lt;${e(x.from_addr)}&gt;</small>` : ""}</div><div class="msu">${e(x.subject || "(sans objet)")}</div><div class="mpv">${e(x.preview || "")}</div></div><div style="display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0"><span class="mdt" title="${fd(x.received)}">${ago(x.received)}</span><div class="macts"><button class="s d" title="${x.seen ? "Marquer comme non lu" : "Marquer comme lu"}" onclick="V.mailSeen(event,${x.id},${x.seen ? 0 : 1})">${ic(x.seen ? "mail" : "check")}</button><button class="g d s" title="Supprimer" onclick="V.mailDel(event,${x.id})">${ic("trash")}</button></div></div></div>`,
+        async mailSearch(q) {
+          window._MQ = q || "";
+          const l = await apiList("emails" + (window._MQ ? "?q=" + encodeURIComponent(window._MQ) : ""));
+          const el = $("#mlist");
+          if (el)
+            el.innerHTML = l.length
+              ? l
+                  .map(V.mrow)
+                  .join("")
+              : '<div class="card empty">Aucun email ne correspond à cette recherche.</div>';
+          const i = $("#mq");
+          if (i) {
+            i.focus();
+            i.setSelectionRange(i.value.length, i.value.length);
+          }
+        },
+        async mailOpen(id) {
+          const x = await api("emails/" + id);
+          if (!x || x.error) return toast("Erreur : " + ((x && x.error) || "email introuvable"));
+          dlg(
+            `<div class="hd" style="gap:14px"><div class="mava" style="width:44px;height:44px;font-size:17px">${e((((x.from_name || x.from_addr) || "?").trim()[0] || "?").toUpperCase())}</div><div style="flex:1;min-width:0"><h3 style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.subject || "(sans objet)")}</h3><div class="sub" style="margin:0"><b>${e(x.from_name || x.from_addr || "Inconnu")}</b>${x.from_name && x.from_addr && x.from_name !== x.from_addr ? " &lt;" + e(x.from_addr) + "&gt;" : ""} · ${fd(x.received)}</div></div><button class="s d" onclick="cl()">${ic("x")}</button></div><div class="dbody"><div class="mbody2">${e(x.body || x.preview || "(message vide)")}</div></div><div class="fa"><button class="s" onclick="V.mailUnreadToggle(${x.id})">${ic("mail")} Marquer comme non lu</button><button class="g" onclick="cl()">Fermer</button></div>`,
+            1,
+          );
+          pollN();
+          if ((location.hash || "#dash").startsWith("#mail")) route();
+        },
+        async mailUnreadToggle(id) {
+          await api("emails/" + id, "PUT", { seen: 0 });
+          cl();
+          pollN();
+          route();
+        },
+        async mailSeen(ev, id, seen) {
+          ev.stopPropagation();
+          await api("emails/" + id, "PUT", { seen });
+          pollN();
+          route();
+        },
+        async mailDel(ev, id) {
+          ev.stopPropagation();
+          if (!confirm("Supprimer cet email ?")) return;
+          await api("emails/" + id, "DELETE");
+          pollN();
+          route();
+        },
+        async mailReadAll() {
+          await api("emails/read-all", "POST");
+          toast("Tous les emails marqués comme lus");
+          pollN();
+          route();
+        },
+        async mailCheckNow() {
+          toast("Vérification de la boîte…");
+          const r = await api("emails/check", "POST");
+          if (r.ok) {
+            toast(r.added ? r.added + " nouvel(s) email(s) reçu(s)" : "Aucun nouvel email");
+            route();
+            pollN();
+          } else toast("Erreur : " + (r.error || "vérification impossible"));
+        },
+        mailProv(name, host, port) {
+          if ($("#mfh")) $("#mfh").value = host;
+          if ($("#mfp")) $("#mfp").value = port;
+          if ($("#mft")) $("#mft").value = "1";
+          toast("Serveur « " + name + " » prérempli — ajoutez votre identifiant et mot de passe");
+        },
+        async mailCfgOpen() {
+          const st = await api("emails/status");
+          dlg(
+            `<form id="mf"><div class="dhead"><div><h3>Réglages de la boîte email</h3><div class="sub">Le CRM se connecte en POP3 pour lire votre boîte de réception et détecter les nouveaux emails.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Fournisseur (préremplit le serveur)</label><div class="chips">${V.MPROV.map(([n, h, p]) => `<button type="button" onclick="V.mailProv('${e(n)}','${h}',${p})">${e(n)}</button>`).join("")}</div>
+  <label>Serveur de courrier entrant (POP3)</label><input id="mfh" placeholder="pop.gmail.com" value="${e((st && st.host) || "")}">
+  <div style="display:grid;grid-template-columns:1fr 1.4fr;gap:12px"><div><label>Port</label><input id="mfp" placeholder="995" value="${(st && st.port) || 995}"></div><div><label>Sécurité</label><select id="mft"><option value="1"${st && st.tls ? " selected" : ""}>SSL/TLS (recommandé)</option><option value="0"${st && !st.tls ? " selected" : ""}>Sans chiffrement (port 110)</option></select></div></div>
+  <label>Identifiant (votre adresse email)</label><input id="mfu" placeholder="vous@exemple.com" value="${e((st && st.user) || "")}">
+  <label>Mot de passe${st && st.configured ? ' <span class="mut" style="font-weight:400">— déjà enregistré, laissez vide pour le conserver</span>' : ""}</label><input id="mfc" type="password" placeholder="${st && st.configured ? "••••••••••••" : "mot de passe ou mot de passe d'application"}">
+  <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:4px"><input id="mfa" type="checkbox" style="width:auto"${st && !st.active ? "" : " checked"}> <span style="font-size:13.5px">Surveillance active — vérification automatique toutes les 60 s + alerte à chaque nouvel email</span></label>
+  <details class="doc" style="margin-top:10px"><summary>Gmail : où trouver le mot de passe ?</summary><div class="dc"><p>1. Sur <b>myaccount.google.com</b> → Sécurité : activez la <b>validation en deux étapes</b>.</p><p>2. Toujours dans Sécurité → « Mots de passe d'application » : créez-en un (16 caractères) — c'est <b>lui</b> qu'il faut coller ici, pas votre mot de passe habituel.</p><p>3. Dans Gmail → ⚙️ Paramètres → Transfert et POP/IMAP → « Activer POP pour tous les messages ».</p><p class="mut">La lecture se fait en POP3 : seuls les messages de la boîte de réception principale sont remontés (pas les libellés ni les archives). Les emails déjà présents à la première connexion sont récupérés, puis chaque nouveau message déclenche une alerte.</p></div></details>
+  <div class="fa" style="border:0;padding:14px 0 0"><button type="button" class="s" onclick="V.mailTest()">${ic("zap")} Tester la connexion</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></div></form>`,
+            1,
+          );
+          $("#mf").onsubmit = async (ev) => {
+            ev.preventDefault();
+            await V.mailSave();
+          };
+        },
+        async mailSave(silent) {
+          const b = { host: $("#mfh").value.trim(), port: $("#mfp").value.trim(), user: $("#mfu").value.trim(), tls: $("#mft").value, active: $("#mfa").checked ? "1" : "0" };
+          const p = $("#mfc").value;
+          if (p) b.pass = p;
+          const r = await api("emails/settings", "POST", b);
+          if (r.error) {
+            toast("Erreur : " + r.error);
+            return false;
+          }
+          if (!silent) {
+            toast("Boîte enregistrée — première vérification…");
+            cl();
+            await api("emails/check", "POST").catch(() => {});
+            pollN();
+            route();
+          }
+          return true;
+        },
+        async mailTest() {
+          if (!(await V.mailSave(true))) return;
+          toast("Test de connexion…");
+          const r = await api("emails/test", "POST");
+          if (r.ok) toast("Connexion réussie — " + r.messages + " message(s) sur le serveur");
+          else toast("Échec : " + (r.error || "boîte injoignable"));
         },
         // ===== Contacts façon Google Sheets : d'abord la liste des dossiers, puis le tableau du dossier =====
         async contacts(view = "", fid = "") {
@@ -5362,7 +5642,7 @@ pre code {
           );
         },
         async set() {
-          const s = await api("n8n/status"),
+          const [s, mst] = await Promise.all([api("n8n/status"), api("emails/status").catch(() => null)]),
             u = CFG.apiBase || location.origin;
           const nav = (id, lb) =>
             `<button onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${lb}</button>`;
@@ -5401,11 +5681,15 @@ pre code {
   <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
   <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
 
+  <div class="card" id="cx-f"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · Boîte email — surveillance &amp; alertes</h3><div class="sub" style="margin:0">Le CRM lit votre boîte de réception (POP3) toutes les 60 secondes : chaque nouvel email déclenche une alerte — toast 🔔, cloche, badge « Email » dans le menu et alerte de type « Email reçu » dans l'onglet Alertes. Le serveur, l'identifiant et le mot de passe se règlent dans l'onglet Email → Réglages (jamais affichés ici).</div><div class="act" style="display:flex;gap:8px"><a href="#mail" style="text-decoration:none"><button class="s">${ic("mail")} Ouvrir la boîte</button></a></div></div>
+  <div style="padding:2px 20px 14px">${mst && mst.configured ? (mst.active ? '<span class="pill ok"><span class="dot ok"></span>Surveillance active</span>' : '<span class="pill wa"><span class="dot wa"></span>Surveillance désactivée</span>') : '<span class="pill wa"><span class="dot wa"></span>Boîte non connectée</span>'} <code>${mst && mst.host ? e(mst.host) + ' · port ' + e(String(mst.port)) + ' — ' + e(mst.user || '') : 'Configurez votre serveur POP3 dans l\u2019onglet Email \u2192 R\u00e9glages'}</code></div>
+  <details class="doc"><summary>Fournisseurs compatibles &amp; Gmail (mot de passe d'application)</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fournisseur</th><th>Serveur POP3</th><th>Port</th></tr></thead><tbody>${(V.MPROV || []).map(function (pr) { return '<tr><td>' + e(pr[0]) + '</td><td class="mono">' + pr[1] + '</td><td class="mono">' + pr[2] + '</td></tr>'; }).join('')}</tbody></table></div><p class="mut" style="margin-top:8px">Pour Gmail : activez la validation en deux étapes, créez un <b>mot de passe d'application</b> (Sécurité → Mots de passe d'application) et activez POP dans Gmail (Paramètres → Transfert et POP/IMAP). C'est ce mot de passe à 16 caractères qui va dans l'onglet Email → Réglages.</p></div></details></div>
+
   <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
   <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
           );
           brandUI();
         },
