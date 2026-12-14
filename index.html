@@ -4236,7 +4236,53 @@ td.ced input {
     transition: none !important;
   }
 }
-</style>
+
+      /* ===== v5.8 : vue Contacts compacte façon Attio × Twenty CRM (visuel seul) ===== */
+      /* Tableau dense : lignes ~40 px, typo réduite, une seule ligne d'infos par contact,
+         en-têtes de colonnes collants pendant le défilement, actions révélées au survol. */
+      .ctbl table { font-size: 12.5px; }
+      .ctbl .tw { max-height: calc(100vh - 235px); min-height: 300px; overflow: auto; }
+      .ctbl thead th { position: sticky; top: 0; z-index: 2; padding: 8px 10px; font-size: 10.5px; letter-spacing: 0.06em; background: var(--sf); border-bottom-color: transparent; box-shadow: inset 0 -1px 0 var(--line2); }
+      .ctbl tbody td { padding: 6px 10px; line-height: 1.3; white-space: nowrap; }
+      .ctbl tbody tr { height: 40px; }
+      .ctbl tbody tr:hover td { background: var(--sf2); }
+      .ctbl td.empty { white-space: normal; }
+      .card.flush .ctbl thead th:first-child, .card.flush .ctbl tbody td:first-child { padding-left: 14px; }
+      .card.flush .ctbl thead th:last-child, .card.flush .ctbl tbody td:last-child { padding-right: 14px; }
+      /* Nom : avatar d'initiales 26 px + nom + dossier/source sur une seule ligne */
+      .ctbl .cnum { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+      .ctbl .cnum > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; }
+      .ctbl .cnum .tag { flex: 0 0 auto; }
+      .ctbl .cav { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 50%; background: var(--ac2); color: var(--ac); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; }
+      /* Badges, statut, cases à cocher : formats réduits */
+      .ctbl .tag { font-size: 10px; padding: 1.5px 7px; }
+      .ctbl .tag .ic { width: 10px; height: 10px; margin-right: 2px; }
+      .ctbl .cst { padding: 3px 7px; border-radius: 6px; font-size: 11.5px; }
+      .ctbl td.chk, .ctbl th.chk { width: 30px; }
+      .ctbl td.chk input, .ctbl th.chk input { width: 13px; height: 13px; }
+      /* Actions de fin de ligne : icônes discrètes révélées au survol (toujours visibles sur tactile) */
+      .ctbl td.num button { opacity: 0; border: 0; background: none; padding: 4px; transition: opacity 0.12s ease; }
+      .ctbl td.num button .ic { width: 14px; height: 14px; }
+      .ctbl tbody tr:hover td.num button, .ctbl td.num button:focus-visible { opacity: 1; }
+      @media (hover: none) { .ctbl td.num button { opacity: 1; } }
+      /* Barre d'actions groupées + recherche : compactes */
+      .card.selbar { padding: 8px 14px; gap: 8px; margin-bottom: 12px; border-radius: 10px; background: var(--sf); border-color: var(--line); }
+      [data-theme="dark"] .selbar { border-color: var(--line2); }
+      .selbar label.selall { font-size: 12.5px; }
+      .selbar .bd { font-size: 11px; padding: 1.5px 8px; }
+      .selbar .mut { font-size: 12px; }
+      .selbar button { font-size: 12px; padding: 6px 10px; }
+      .csrch { min-width: 180px; padding: 5px 9px; }
+      .csrch input { font-size: 12.5px; }
+      /* Cartes de dossiers resserrées (accessibles via le bouton « Dossiers », inchangées) */
+      .fgrid { grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 10px; }
+      .fcard { padding: 12px 14px; gap: 3px; }
+      .fcard .fic { width: 28px; height: 28px; border-radius: 8px; }
+      .fcard .fic .ic { width: 14px; height: 14px; }
+      .fcard b { font-size: 13px; margin-top: 5px; }
+      .fcard small { font-size: 11.5px; }
+      .fcard .fcgo { padding-top: 7px; font-size: 11.5px; }
+    </style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -5368,6 +5414,15 @@ td.ced input {
         },
         cView() {
           if (window._CVIEW === "folders") return this.cFolders();
+          // v5.8 : initiales de l'avatar compact — dérivées du nom, pur visuel, aucune donnée changée
+          const INI = (n) =>
+            String(n || "?")
+              .trim()
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0].toUpperCase())
+              .join("") || "?";
           const q = window._CQ || "";
           const S = (window._CS = window._CS || { k: "id", d: -1 });
           const fd = window._CFOLDERS || [];
@@ -5402,7 +5457,7 @@ td.ced input {
           const cell = (x, k) => {
             if (k === "name") {
               const fol2 = fd.find((f) => String(f.id) === String(x.folder_id));
-              return `<td><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol2 ? `<br><span class="tag" style="margin-top:3px">${ic("folder")} ${e(fol2.name)}</span>` : ""}${x.source ? `<span class="tag" style="margin-top:3px" title="Source">${e(x.source)}</span>` : ""}</td>`;
+              return `<td><span class="cnum"><span class="cav" aria-hidden="true">${INI(x.name)}</span><b><a href="#contact/${x.id}" style="color:var(--ac);text-decoration:none">${e(x.name)}</a></b><button class="mb rowe" title="Modifier le nom" onclick="V.cEdit(event,${x.id},'name','text')">${ic("edit")}</button>${fol2 ? `<span class="tag">${ic("folder")} ${e(fol2.name)}</span>` : ""}${x.source ? `<span class="tag" title="Source">${e(x.source)}</span>` : ""}</span></td>`;
             }
             if (k === "statut")
               return `<td><select class="cst" onchange="V.cSt(${x.id},this.value)" title="Statut">${CST.map((st) => `<option value="${st}"${st == (x.statut || "Nouveau") ? " selected" : ""}>${st}</option>`).join("")}</select></td>`;
@@ -5452,8 +5507,8 @@ td.ced input {
           const titre = fid === "none" ? "Sans dossier" : fol ? fol.name : "Tous les contacts";
           M(
             "Contacts · " + e(titre) + ` <small class="mut" style="font-weight:400">(${rows.length})</small>`,
-            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${colpop}${actMenu}`,
-            `${selbar}<div class="card flush"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier." : fid ? "Dossier vide — ajoutez un contact avec « Nouveau », ou importez une feuille avec « Importer »." : "Aucun contact — ajoutez-en un ou importez votre feuille Google Sheets."}</td></tr>`}</tbody></table></div></div>`,
+            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch csrch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${colpop}${actMenu}`,
+            `${selbar}<div class="card flush ctbl"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier." : fid ? "Dossier vide — ajoutez un contact avec « Nouveau », ou importez une feuille avec « Importer »." : "Aucun contact — ajoutez-en un ou importez votre feuille Google Sheets."}</td></tr>`}</tbody></table></div></div>`,
           );
         },
         cf(v) {

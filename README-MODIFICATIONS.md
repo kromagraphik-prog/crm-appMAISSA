@@ -1,4 +1,30 @@
-# CRM v5.7 — Modifications apportées
+# CRM v5.8 — Modifications apportées
+
+Version 5.8.0, construite sur la v5.7. **Aucune donnée, colonne, action ou fonction changée** — cette version refait **uniquement la présentation visuelle de la page Contacts** pour ressembler aux vues de données compactes d'**Attio × Twenty CRM** : priorité à la visibilité globale, à la densité d'information et à la lisibilité.
+
+## 1. Vue « Contacts » compacte façon Attio × Twenty (présentation seule)
+
+- **Tableau dense** : hauteur de ligne ramenée à **43 px** (au lieu de ~75 px), typo réduite (12,5 px), séparateurs fins, espacements horizontaux/verticaux minimisés — **15 lignes visibles sur un écran 1440 × 900** et **11 sur un téléphone 390 × 844**, sans carte surdimensionnée ni espace perdu.
+- **Avatars d'initiales 26 px** devant chaque nom (générés du nom côté affichage — **aucune donnée modifiée**), nom, dossier et source sur **une seule ligne** (plus de retour à la ligne dans la cellule Nom).
+- **En-têtes de colonnes collants (sticky)** : le tableau défile sous ses titres dans sa propre zone de défilement — les titres restent visibles même avec des centaines de contacts ; barre d'actions groupées et recherche restent en place au-dessus.
+- **Boutons de fin de ligne (modifier / supprimer) révélés au survol** façon Attio — écran plus propre ; sur tactile (pas de survol) ils restent **toujours visibles**.
+- **Formats réduits** : badges dossier/source 10 px, sélecteur Statut compact, cases à cocher 13 px, recherche compacte, barre de sélection groupée resserrée sur une hauteur minimale.
+- **Cartes de dossiers resserrées** (vue « Dossiers » accessible via le bouton existant — navigation inchangée) : icônes 28 px, plus de densité, aucun changement de fonction.
+- **Mode sombre adapté automatiquement** (variables existantes) — vérifié par capture d'écran.
+
+## 2. Vérifications effectuées
+
+- Hauteur de ligne mesurée : **43 px** ; en-tête sticky validé au défilement (les titres restent à leur place) ; avatar 26 px ; défilement horizontal conservé quand il y a beaucoup de colonnes.
+- Testé sur ordinateur (1440 × 900) **et** mobile (390 × 844), clair **et** sombre, avec 32 contacts de test.
+- Syntaxe JS revalidée (5 blocs `node --check` OK) ; `server.mjs`, les rôles et toutes les fonctions **inchangés**.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | CSS scopé `.ctbl` (tableau compact, en-têtes sticky, avatar `.cav`, survols), selbar/recherche compactes, cartes de dossiers resserrées ; cellule Nom sur une ligne + initiales (visuel) |
+| `package.json` / `package-lock.json` | version 5.8.0 |
+| `server.mjs`, données, champs, actions, navigation | **inchangés** |
+
+## Conservé de la v5.7 (rappel) — navigation quasi instantanée
 
 Version 5.7.0, construite sur la v5.6. **Toutes les fonctions, textes, pages et le design existants sont conservés** — cette version corrige uniquement la **lenteur au changement de page** (Accueil → Contacts → …), constatée sur ordinateur **et** sur téléphone.
 

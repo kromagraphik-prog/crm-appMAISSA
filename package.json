@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.7.0",
-  "description": "CRM v5.7 : navigation quasi instantanée entre les pages (cache GET 20 s invalidé à l'écriture, anti-course de navigation, Actualiser = rechargement forcé) — conserve la v5.6 : design minimaliste premium (inspiration Attio × Twenty), et toutes les fonctions v5.0-5.5",
+  "version": "5.8.0",
+  "description": "CRM v5.8 : page Contacts en vue données compacte façon Attio × Twenty (lignes 40 px, avatars d'initiales, en-têtes collants, 15-25 contacts visibles) + v5.7 navigation instantanée — conserve tout le reste v5.0-5.6",
   "private": true,
   "type": "module",
   "main": "server.mjs",
