@@ -3774,162 +3774,130 @@ pre code {
 }
 
     </style>
-<style id="v55">
+<style id="v56">
 /* ======================================================================
-   v5.5 — Design SaaS futuriste « Nébuleuse »
-   Couche finale : variables refondues (clair raffiné + sombre nébuleuse),
-   fond aurora + grille lumineuse, cartes glass, dégradés violet→cyan,
-   halos lumineux, accueil personnalisé avec dégradé de texte.
-   Toutes les fonctions existantes sont conservées (CSS uniquement).
+   v5.6 — Design minimaliste premium « Attio × Twenty »
+   Couche finale : surfaces blanches nettes, gris neutres élégants,
+   bordures fines et discrètes, typographie raffinée et compacte,
+   ombres très subtiles, accent violet plat (aucun dégradé, aucun halo).
+   Changement 100 % visuel : aucune fonction, aucun contenu modifié.
    ====================================================================== */
 
 :root {
-  --bg: #f2f4fa;
-  --sf: rgba(255, 255, 255, 0.82);
-  --sf2: rgba(255, 255, 255, 0.95);
-  --line: rgba(13, 20, 40, 0.09);
-  --line2: rgba(13, 20, 40, 0.16);
-  --tx: #0c1222;
-  --mu: #5a6b88;
-  --mu2: #93a1bb;
-  --ac: #6d4aff;
-  --ac2: rgba(109, 74, 255, 0.1);
-  --ac3: #8b7bff;
-  --ok: #0eaa7c;
-  --okb: rgba(14, 170, 124, 0.1);
-  --er: #e5484d;
-  --erb: rgba(229, 72, 77, 0.1);
-  --wa: #d9880f;
-  --wab: rgba(217, 136, 15, 0.12);
-  --in: #2f6fed;
-  --inb: rgba(47, 111, 237, 0.1);
-  --sh: 0 1px 2px rgba(12, 18, 34, 0.05), 0 8px 24px -12px rgba(60, 60, 140, 0.18);
-  --sh2: 0 4px 12px rgba(12, 18, 34, 0.07), 0 16px 40px -16px rgba(60, 60, 140, 0.25);
-  --shd: 0 1px 2px rgba(12, 18, 34, 0.05);
-  --r: 10px;
-  --r2: 14px;
-  --r3: 18px;
-  --grd: linear-gradient(100deg, #7c5cff, #5f8bff 55%, #22d0ee);
-  --grd2: linear-gradient(135deg, #8b7bff, #6d4aff 45%, #22d0ee);
-  --aur1: rgba(109, 74, 255, 0.1);
-  --aur2: rgba(34, 208, 238, 0.09);
-  --aur3: rgba(79, 70, 229, 0.07);
-  --gridln: rgba(13, 20, 40, 0.032);
-  --glass: blur(16px) saturate(135%);
+  --bg: #f7f7f8;
+  --bgA: rgba(247, 247, 248, 0.86);
+  --sf: #ffffff;
+  --sf2: #f5f5f6;
+  --line: #e8e8eb;
+  --line2: #dcdce0;
+  --tx: #18181b;
+  --mu: #6b6c72;
+  --mu2: #a0a1a8;
+  --ac: #6e56cf;
+  --ac2: #f0edf9;
+  --ac3: #5d48b8;
+  --ok: #1c9e63;
+  --okb: #e9f6ef;
+  --er: #d93843;
+  --erb: #fceeef;
+  --wa: #b37b17;
+  --wab: #faf2e2;
+  --in: #3368d0;
+  --inb: #ebf1fb;
+  --sh: 0 1px 2px rgba(18, 18, 20, 0.04);
+  --sh2: 0 2px 6px rgba(18, 18, 20, 0.05), 0 12px 28px -12px rgba(18, 18, 20, 0.12);
+  --shd: 0 1px 2px rgba(18, 18, 20, 0.04);
+  --r: 8px;
+  --r2: 12px;
+  --r3: 14px;
+  /* aplaties : tout ancien dégradé devient une couleur pleine */
+  --grd: var(--ac);
+  --grd2: var(--ac);
+  --grad: var(--ac);
+  --gradh: var(--ac3);
+  --aur1: transparent;
+  --aur2: transparent;
+  --aur3: transparent;
+  --gridln: transparent;
+  --glass: none;
   color-scheme: light;
 }
+
 [data-theme="dark"] {
-  --bg: #05070f;
-  --sf: rgba(16, 22, 40, 0.72);
-  --sf2: rgba(28, 36, 62, 0.9);
-  --line: rgba(148, 163, 190, 0.14);
-  --line2: rgba(148, 163, 190, 0.26);
-  --tx: #e9edf8;
-  --mu: #9aa8c6;
-  --mu2: #64748e;
-  --ac: #8b7bff;
-  --ac2: rgba(139, 123, 255, 0.13);
-  --ac3: #a89bff;
-  --ok: #2dd4a7;
-  --okb: rgba(45, 212, 167, 0.12);
-  --er: #ff6b81;
-  --erb: rgba(255, 107, 129, 0.12);
-  --wa: #ffc247;
-  --wab: rgba(255, 194, 71, 0.12);
-  --in: #58b6ff;
-  --inb: rgba(88, 182, 255, 0.12);
-  --sh: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
-  --sh2: 0 4px 16px rgba(0, 0, 0, 0.45), 0 20px 50px -20px rgba(0, 0, 0, 0.6);
-  --shd: 0 1px 2px rgba(0, 0, 0, 0.4);
-  --grd: linear-gradient(100deg, #8b7bff, #5f9dff 55%, #2fd9f5);
-  --grd2: linear-gradient(135deg, #8b7bff, #6d4aff 45%, #2fd9f5);
-  --aur1: rgba(124, 92, 255, 0.17);
-  --aur2: rgba(34, 208, 238, 0.12);
-  --aur3: rgba(79, 70, 229, 0.14);
-  --gridln: rgba(148, 163, 190, 0.05);
+  --bg: #101012;
+  --bgA: rgba(16, 16, 18, 0.86);
+  --sf: #17171a;
+  --sf2: #1f1f23;
+  --line: #26262b;
+  --line2: #323238;
+  --tx: #efeff1;
+  --mu: #9b9ca3;
+  --mu2: #66676e;
+  --ac: #8b76e0;
+  --ac2: rgba(139, 118, 224, 0.15);
+  --ac3: #9c89e8;
+  --ok: #3fbd82;
+  --okb: rgba(63, 189, 130, 0.13);
+  --er: #e5646a;
+  --erb: rgba(229, 100, 106, 0.13);
+  --wa: #d9a340;
+  --wab: rgba(217, 163, 64, 0.14);
+  --in: #6d9bea;
+  --inb: rgba(109, 155, 234, 0.13);
+  --sh: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --sh2: 0 8px 30px -8px rgba(0, 0, 0, 0.5);
+  --shd: 0 1px 2px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
 }
 
-/* ---------- fond aurora + grille lumineuse (sous tout le contenu) ---------- */
-body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(900px 560px at 4% -6%, var(--aur1), transparent 62%),
-    radial-gradient(820px 520px at 102% 4%, var(--aur2), transparent 64%),
-    radial-gradient(1000px 680px at 50% 112%, var(--aur3), transparent 62%);
-}
+/* ---------- fond : aucun halo, aucune grille — surface unie ---------- */
+body::before,
 body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  opacity: 0.55;
-  background-image:
-    linear-gradient(var(--gridln) 1px, transparent 1px),
-    linear-gradient(90deg, var(--gridln) 1px, transparent 1px);
-  background-size: 46px 46px;
-  -webkit-mask-image: radial-gradient(1100px 720px at 62% 0%, #000 18%, transparent 92%);
-  mask-image: radial-gradient(1100px 720px at 62% 0%, #000 18%, transparent 92%);
+  content: none !important;
 }
 
-/* ---------- barre latérale glass ---------- */
+/* ---------- rendu du texte ---------- */
+body {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(110, 86, 207, 0.15);
+}
+
+/* ---------- barre latérale : surface blanche unie, bordure fine ---------- */
 aside {
   background: var(--sf);
-  backdrop-filter: var(--glass);
-  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-right: 1px solid var(--line);
 }
 .brand i#lg {
-  border-radius: 11px;
-  background: var(--grd2);
-  box-shadow: 0 6px 18px -4px rgba(109, 74, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
-}
-.brand span {
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-#nav .sec {
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--mu2);
+  border-radius: 10px;
+  background: var(--tx);
+  color: var(--bg);
+  box-shadow: none;
 }
 #nav a,
 #setl {
-  border-radius: 10px;
-  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
-}
-#nav a:hover,
-#setl:hover {
-  background: var(--sf2);
-  color: var(--tx);
+  border-radius: 8px;
 }
 #nav a.on {
   background: var(--ac2);
   color: var(--ac);
   font-weight: 600;
-  box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.22), 0 4px 14px -6px rgba(109, 74, 255, 0.4);
+  box-shadow: none;
 }
 #nav a.on::before {
-  border-radius: 4px;
-  background: var(--grd);
-  box-shadow: 0 0 10px rgba(124, 92, 255, 0.8);
+  display: none;
 }
 .side-b {
   border-top: 1px solid var(--line);
 }
-.tg:hover {
-  background: var(--sf2);
-  color: var(--tx);
-}
 
-/* ---------- chip de compte (v5.5) ---------- */
+/* ---------- chip de compte ---------- */
 .av {
   width: 22px;
   height: 22px;
@@ -3939,8 +3907,8 @@ aside {
   font-weight: 700;
   font-size: 11px;
   font-style: normal;
-  color: #fff;
-  background: var(--grd2);
+  color: var(--ac);
+  background: var(--ac2);
   flex-shrink: 0;
 }
 .acct {
@@ -3948,36 +3916,40 @@ aside {
   align-items: center;
   gap: 10px;
   padding: 9px 11px;
-  border-radius: 12px;
+  margin-bottom: 4px;
   border: 1px solid var(--line);
   background: var(--sf2);
-  margin-bottom: 4px;
+  border-radius: 10px;
 }
 .acct .av {
   width: 30px;
   height: 30px;
-  border-radius: 9px;
+  border-radius: 8px;
   font-size: 13px;
-  box-shadow: 0 4px 12px -4px rgba(109, 74, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: none;
 }
 .acct .ai {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  line-height: 1.25;
+  line-height: 1.3;
 }
 .acct .ai b {
   font-size: 12.5px;
-  font-weight: 650;
+  font-weight: 600;
+  color: var(--tx);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .acct .ai small {
   color: var(--mu2);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
+  font-size: 10.5px;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 html[data-sb="1"] .acct {
   padding: 6px;
@@ -3987,92 +3959,85 @@ html[data-sb="1"] .acct .ai {
   display: none;
 }
 
-/* ---------- en-tête de page + accueil personnalisé ---------- */
+/* ---------- en-tête de page ---------- */
 .top {
-  background: linear-gradient(to bottom, var(--bg) 55%, transparent);
-  backdrop-filter: blur(10px) saturate(130%);
-  -webkit-backdrop-filter: blur(10px) saturate(130%);
+  background: var(--bgA);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .top h2 {
-  font-size: 24px;
-  font-weight: 700;
-  letter-spacing: -0.022em;
+  font-size: 20px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
 }
+/* le prénom dans « Bonjour … » : violet plein, plus de texte en dégradé */
 .top h2 .gn {
-  background: var(--grd);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  color: transparent;
+  background: none;
+  -webkit-background-clip: border-box;
+  background-clip: border-box;
+  -webkit-text-fill-color: var(--ac);
+  color: var(--ac);
 }
 .top p {
   font-size: 12.5px;
 }
 
-/* ---------- cartes glass + KPI futuristes ---------- */
+/* ---------- cartes & KPI : blanc net, bordure fine, ombre discrète ---------- */
 .card,
 .kpi {
   background: var(--sf);
-  backdrop-filter: var(--glass);
-  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--line);
-  border-radius: 16px;
-}
-.kpi {
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  border-radius: var(--r2);
+  box-shadow: var(--shd);
 }
 .kpi::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--grd);
-  opacity: 0.9;
+  content: none;
+}
+.kpi {
+  transition: transform 0.15s ease, box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .kpi:hover {
-  transform: translateY(-2px);
+  transform: translateY(-1px);
   box-shadow: var(--sh2);
   border-color: var(--line2);
 }
 .kpi .ico {
-  width: 42px;
-  height: 42px;
-  border-radius: 12px;
-  box-shadow: inset 0 0 0 1px var(--line);
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  box-shadow: none;
 }
 .kpi b {
-  font-size: 24px;
-  font-weight: 700;
+  font-size: 22px;
+  font-weight: 650;
   letter-spacing: -0.02em;
 }
 .card h3 {
-  letter-spacing: -0.012em;
+  font-weight: 650;
 }
 
 /* ---------- boutons ---------- */
 button,
 .p {
-  border-radius: 10px;
+  border-radius: 8px;
 }
 .p {
-  background: var(--grd);
-  border: 1px solid transparent;
+  background: var(--ac);
+  border-color: var(--ac);
   color: #fff;
   font-weight: 600;
-  box-shadow: 0 6px 18px -6px rgba(109, 74, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  box-shadow: 0 1px 2px rgba(18, 18, 20, 0.08);
 }
 .p:hover {
-  background: var(--grd);
-  border-color: transparent;
-  filter: brightness(1.1);
-  box-shadow: 0 8px 22px -6px rgba(109, 74, 255, 0.65);
+  background: var(--ac3);
+  border-color: var(--ac3);
+  filter: none;
 }
 button:hover {
   background: var(--sf2);
+  border-color: var(--line2);
 }
 button:active,
 .p:active {
@@ -4087,20 +4052,39 @@ a:focus-visible {
   outline-offset: 2px;
 }
 
-/* ---------- champs ---------- */
+/* ---------- menus déroulants (v5.1) : action principale = violet plat, texte blanc ---------- */
+.mpit.p {
+  background: var(--ac);
+  color: #fff;
+  box-shadow: none;
+}
+.mpit.p:hover {
+  background: var(--ac3);
+  color: #fff;
+}
+.mpit:hover {
+  background: var(--sf2);
+}
+
+/* ---------- champs de formulaire ---------- */
 input:not([type="checkbox"]):not([type="radio"]),
 select,
 textarea {
-  background: var(--sf2);
+  background: var(--sf);
   border: 1px solid var(--line2);
-  border-radius: 10px;
+  border-radius: 8px;
   color: var(--tx);
+}
+input:not([type="checkbox"]):not([type="radio"]):hover,
+select:hover,
+textarea:hover {
+  border-color: var(--mu2);
 }
 input:not([type="checkbox"]):not([type="radio"]):focus,
 select:focus,
 textarea:focus {
   border-color: var(--ac);
-  box-shadow: 0 0 0 3.5px var(--ac2), 0 0 16px -6px rgba(109, 74, 255, 0.5);
+  box-shadow: 0 0 0 3px rgba(110, 86, 207, 0.13);
   outline: none;
 }
 ::placeholder {
@@ -4108,39 +4092,108 @@ textarea:focus {
   opacity: 1;
 }
 
-/* ---------- fenêtres & menus ---------- */
+/* ---------- fenêtres, popovers, menus ---------- */
 dialog#d {
   background: var(--sf);
-  backdrop-filter: var(--glass);
-  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--line);
-  border-radius: 20px;
-  box-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.55);
+  border-radius: var(--r3);
+  box-shadow: 0 24px 64px -16px rgba(18, 18, 20, 0.18), 0 2px 8px rgba(18, 18, 20, 0.05);
 }
 dialog#d::backdrop {
-  background: rgba(4, 6, 14, 0.6);
-  backdrop-filter: blur(4px);
+  background: rgba(23, 23, 26, 0.45);
+  backdrop-filter: blur(2px);
 }
 .colpop {
   background: var(--sf);
-  backdrop-filter: var(--glass);
-  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: 12px;
   box-shadow: var(--sh2);
-}
-.mpit:hover {
-  background: var(--ac2);
 }
 .menu-btn {
   background: var(--sf);
-  backdrop-filter: var(--glass);
-  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 10px;
+}
+#bellpop {
+  box-shadow: var(--sh2);
+}
+#sbbk {
+  background: rgba(16, 16, 18, 0.45);
 }
 
-/* ---------- badges, pilules, états ---------- */
+/* ---------- tableaux : en-têtes capitales fines (façon Attio), lignes aérées ---------- */
+th {
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--mu);
+}
+.tw thead th {
+  background: var(--sf2);
+  border-bottom: 1px solid var(--line);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.tw tbody tr.cl:has(input:checked) {
+  background: var(--ac2);
+}
+td.ced input {
+  box-shadow: 0 0 0 3px rgba(110, 86, 207, 0.12);
+}
+
+/* ---------- éléments divers remis au neutre ---------- */
+.bar > div > b {
+  background: var(--ac);
+}
+.avatar,
+.avatar.a2 {
+  background: var(--ac2);
+  color: var(--ac);
+  box-shadow: none;
+}
+.ainew {
+  background: var(--ac);
+  box-shadow: none;
+  border-radius: 8px;
+}
+.ainew:hover {
+  background: var(--ac3);
+}
+.aib .snd {
+  background: var(--ac);
+  border-radius: 8px;
+}
+.aib .snd:hover {
+  background: var(--ac3);
+  opacity: 1;
+}
+.mrow.unread .mava {
+  box-shadow: none;
+}
+.navb.mbadge {
+  box-shadow: 0 1px 3px rgba(110, 86, 207, 0.3);
+}
+.fcard .fic {
+  background: var(--sf2);
+  border-color: var(--line);
+  color: var(--mu);
+}
+.selbar {
+  background: var(--ac2);
+  border-color: rgba(110, 86, 207, 0.25);
+}
+[data-theme="dark"] .selbar {
+  border-color: rgba(139, 118, 224, 0.35);
+}
 .bd,
 .pill {
   border-radius: 999px;
@@ -4149,12 +4202,6 @@ dialog#d::backdrop {
 .empty {
   border: 1px dashed var(--line2);
   border-radius: 12px;
-}
-th {
-  text-transform: uppercase;
-  font-size: 10.5px;
-  letter-spacing: 0.08em;
-  color: var(--mu2);
 }
 
 /* ---------- barres de défilement ---------- */
@@ -4189,8 +4236,7 @@ th {
     transition: none !important;
   }
 }
-
-      </style>
+</style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -7599,11 +7645,11 @@ th {
       $("#sbi").innerHTML = ic("back");
       if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = "Déplier le menu"; }
       $("#lgi").innerHTML = ic("out");
-      // v5.5 : thème « Nébuleuse » (sombre) par défaut — le bouton Mode sombre/clair reste disponible
+      // v5.6 : thème clair par défaut (design minimaliste) — le bouton Mode sombre/clair reste disponible et chaque choix est mémorisé
       try {
         const t0 = localStorage.t;
         if (t0) document.documentElement.dataset.theme = t0;
-        else { localStorage.t = "dark"; document.documentElement.dataset.theme = "dark"; }
+        else { localStorage.t = "light"; document.documentElement.dataset.theme = "light"; }
       } catch {}
       th();
       (async () => {

@@ -1,3 +1,40 @@
+# CRM v5.6 — Modifications apportées
+
+Version 5.6.0, construite sur la v5.5. **Toutes les fonctions existantes sont conservées** — cette version remplace **uniquement l'habillage visuel** : fini les dégradés bleus/violets et le fond « aurora », place à un **design minimaliste premium inspiré d'Attio × Twenty CRM** (surfaces blanches, gris neutres élégants, bordures fines, accent violet plat).
+
+## 1. Nouvelle identité visuelle « Attio × Twenty » (refonte visuelle seule)
+
+- **Surfaces blanches nettes** : cartes, tableaux, menus et fenêtres en blanc uni (plus de verre dépoli), fond d'application gris neutre très clair (`#f7f7f8`), **aucun halo aurora, aucune grille lumineuse** — le fond est redevenu une surface unie.
+- **Accent violet plat** (inspiration Twenty) sans aucun dégradé : boutons principaux, élément de menu actif, liens, focus clavier, sélection. Le nom dans « Bonjour … » est en **violet plein** (plus de texte en dégradé).
+- **Typographie raffinée et compacte** : titres de page 20 px / graisse 650 / interlettrage serré, chiffres KPI 22 px, en-têtes de tableaux en **capitales fines grises façon Attio** sur bandeau gris très clair.
+- **Ombres ultra-discrètes** et **bordures fines** (`#e8e8eb`) : profondeur subtile sur les popovers et fenêtres modales seulement. Coins arrondis homogènes (8 px boutons/champs, 12 px cartes, 14 px fenêtres).
+- **Composants retravaillés dans les deux modes** (clair **par défaut** + sombre graphite neutre *slate/zinc*, sans dominante bleue) : boutons, champs (fond blanc, focus violet sobre), tableaux, badges, barres de sélection, menus déroulants (action principale = **violet plat, texte blanc**), notifications, page Email, Assistant IA, barres de défilement fines, `prefers-reduced-motion` conservé.
+- **Mode clair par défaut** : le premier lancement s'ouvre en clair (design Attio) ; chaque utilisateur qui avait choisi le mode sombre le conserve, et le bouton **Mode sombre / Mode clair** fonctionne comme avant.
+- **Page de connexion refaite en clair** : fond gris neutre, carte blanche bordée d'une ombre douce, logo carré graphite, champs blancs à focus violet, bouton violet plein. Nom et logo de l'entreprise toujours affichés (Paramètres → Image de marque).
+
+## 2. Ce qui ne change pas (périmètre strictement visuel)
+
+- **Aucun contenu, aucune fonction, aucune page, aucune API, aucune base** : menus, textes, libellés, boutons (dont le **menu déroulant unique** avec son action principale en texte blanc), sous-menus repliables de la barre latérale, droits par rôle, module Email, Assistant IA, autobackup — tout est identique.
+- La **chip de compte** en bas de barre latérale (avatar violet doux + nom affiché + rôle) est conservée, redessinée aux couleurs neutres.
+- Les graphiques (barres n8n, donuts, barres de progression) suivent automatiquement la nouvelle palette via les variables CSS.
+
+## Fichiers
+
+| Fichier | Changements v5.6 |
+|---|---|
+| `index.html` | **Couche CSS finale remplacée** : `#v55` (Nébuleuse) → `#v56` (Attio × Twenty) — variables clair/sombre neutres, suppression des halos/grille (`body::before/::after`), surfaces pleines, boutons/champs/tableaux/menus/fenêtres redessinés, chip de compte recomplétée, **thème clair par défaut** (localStorage.t sinon « light ») ; **aucun JS métier modifié** |
+| `server.mjs` | **Page de connexion redessinée en clair** (CSS seulement, halos aurora/grille supprimés) ; journal de démarrage v5.6 |
+| `package.json` / `package-lock.json` | version 5.6.0 |
+| `Dockerfile` / `.dockerignore` / `n8n-autobackup.json` | inchangés |
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés).
+2. **Variables** : aucune nouvelle variable.
+3. Redéployez — c'est tout. Le design s'applique immédiatement ; vos comptes, droits et données restent intacts.
+
+---
+
 # CRM v5.5 — Modifications apportées
 
 Version 5.5.0, construite sur la v5.4 (comptes utilisateurs & rôles). **Toutes les fonctions existantes sont conservées** — cette version apporte **le nouvel habillage SaaS futuriste** (mode « Nébuleuse ») et **l'accueil personnalisé « Bonjour [votre nom] »**.

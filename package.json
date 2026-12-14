@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.5.0",
-  "description": "CRM v5.4 : comptes utilisateurs & rôles — l'admin crée les comptes et choisit ce que chacun voit (contacts/paiements/contrats partagés ; n8n, Email, IA et Paramètres réservés) + page Utilisateurs ; conserve la v5.3 : autobackup chaque 24 h (rotation 10 jours, ZIP PC, workflow n8n) et toutes les fonctions v5.0-5.2",
+  "version": "5.6.0",
+  "description": "CRM v5.6 : design minimaliste premium (inspiration Attio × Twenty) — surfaces blanches, gris neutres, accent violet plat, aucun dégradé ; conserve la v5.5 : comptes utilisateurs & rôles, accueil personnalisé « Bonjour … », et toutes les fonctions v5.0-5.4",
   "private": true,
   "type": "module",
   "main": "server.mjs",

@@ -67,36 +67,28 @@ const LOGIN_PAGE = () => `<!doctype html>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;display:grid;place-items:center;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#05070f;color:#e8ecf7;padding:20px;position:relative}
-.aur{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(560px 420px at 12% 8%,rgba(124,92,255,.34),transparent 62%),radial-gradient(640px 480px at 88% 16%,rgba(34,211,238,.22),transparent 64%),radial-gradient(700px 560px at 55% 108%,rgba(99,102,241,.26),transparent 60%);filter:blur(8px);animation:drift 16s ease-in-out infinite alternate}
-@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(0,-14px,0) scale(1.05)}100%{transform:translate3d(-12px,8px,0) scale(1.02)}}
-.grid{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.4;background-image:linear-gradient(rgba(148,163,184,.075) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.075) 1px,transparent 1px);background-size:44px 44px;-webkit-mask-image:radial-gradient(760px 600px at 50% 42%,#000 30%,transparent 100%);mask-image:radial-gradient(760px 600px at 50% 42%,#000 30%,transparent 100%)}
-.c{position:relative;z-index:1;width:100%;max-width:400px;background:rgba(13,18,34,.72);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);border:1px solid rgba(148,163,184,.16);border-radius:24px;padding:36px 32px 28px;box-shadow:0 40px 90px -20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06)}
-.c::before{content:"";position:absolute;top:0;left:24px;right:24px;height:1px;background:linear-gradient(90deg,transparent,rgba(139,123,255,.75),rgba(52,217,240,.75),transparent)}
-.mark{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#8b7bff,#6d4aff 45%,#22d0ee);display:grid;place-items:center;margin:0 auto 16px;color:#fff;box-shadow:0 10px 28px -6px rgba(109,74,255,.6),inset 0 1px 0 rgba(255,255,255,.3);position:relative}
-.mark::after{content:"";position:absolute;inset:-7px;border-radius:22px;border:1px solid rgba(139,123,255,.35);animation:pulse 2.6s ease-out infinite}
-@keyframes pulse{0%{opacity:.9;transform:scale(.92)}70%{opacity:0;transform:scale(1.14)}100%{opacity:0;transform:scale(1.14)}}
+body{min-height:100vh;display:grid;place-items:center;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#f7f7f8;color:#18181b;padding:20px;-webkit-font-smoothing:antialiased}
+.c{position:relative;z-index:1;width:100%;max-width:400px;background:#ffffff;border:1px solid #e8e8eb;border-radius:16px;padding:36px 32px 28px;box-shadow:0 1px 2px rgba(18,18,20,.04),0 16px 40px -16px rgba(18,18,20,.12)}
+.mark{width:44px;height:44px;border-radius:12px;background:#18181b;display:grid;place-items:center;margin:0 auto 16px;color:#fff}
 .mark svg{width:24px;height:24px}
 .mark img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
-h1{font-size:19px;font-weight:750;text-align:center;letter-spacing:-.02em}
-.su{font-size:12.5px;color:#9aa8c4;text-align:center;margin:6px 0 24px;line-height:1.45}
-label{display:block;font-size:11.5px;font-weight:650;margin:0 0 6px;color:#b9c3da;letter-spacing:.05em;text-transform:uppercase}
+h1{font-size:18px;font-weight:650;text-align:center;letter-spacing:-.02em;color:#18181b}
+.su{font-size:13px;color:#6b6c72;text-align:center;margin:6px 0 24px;line-height:1.45}
+label{display:block;font-size:12px;font-weight:600;margin:0 0 6px;color:#3f3f46}
 .iw{position:relative;margin-bottom:15px}
-.iw svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#7c8aa8}
-input{width:100%;padding:11px 12px 11px 36px;border:1px solid rgba(148,163,184,.22);border-radius:12px;font-size:14px;font-family:inherit;background:rgba(7,10,20,.55);color:#eef1fa;outline:none;transition:border .15s,box-shadow .15s,background .15s}
-input::placeholder{color:#5b6880}
-input:focus{border-color:#8b7bff;box-shadow:0 0 0 3.5px rgba(139,123,255,.18),0 0 18px -6px rgba(109,74,255,.55);background:rgba(7,10,20,.8)}
-button{width:100%;padding:12px;border:0;border-radius:12px;background:linear-gradient(100deg,#7c5cff,#5f8bff 55%,#22d0ee);color:#fff;font-size:14px;font-weight:650;font-family:inherit;cursor:pointer;margin-top:6px;box-shadow:0 8px 24px -8px rgba(109,74,255,.65),inset 0 1px 0 rgba(255,255,255,.22);transition:filter .15s,transform .1s}
-button:hover{filter:brightness(1.12)}
+.iw svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#a0a1a8}
+input{width:100%;padding:11px 12px 11px 36px;border:1px solid #dcdce0;border-radius:10px;font-size:14px;font-family:inherit;background:#ffffff;color:#18181b;outline:none;transition:border .15s,box-shadow .15s,background .15s}
+input::placeholder{color:#a0a1a8}
+input:focus{border-color:#6e56cf;box-shadow:0 0 0 3px rgba(110,86,207,.13);background:#ffffff}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#6e56cf;color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:6px;box-shadow:0 1px 2px rgba(18,18,20,.08);transition:background .15s,transform .1s}
+button:hover{background:#5d48b8}
 button:active{transform:scale(.98)}
 button:disabled{opacity:.6;cursor:default}
-.err{display:none;background:rgba(248,113,113,.12);color:#ff9d9d;border:1px solid rgba(248,113,113,.32);border-radius:12px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
-.ft{text-align:center;font-size:11.5px;color:#7c8aa8;margin-top:18px}
-@media (prefers-reduced-motion:reduce){.aur,.mark::after{animation:none}}
+.err{display:none;background:#fceeef;color:#c92f39;border:1px solid rgba(217,56,67,.25);border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
+.ft{text-align:center;font-size:11.5px;color:#a0a1a8;margin-top:18px}
 </style>
 </head>
 <body>
-<div class="aur"></div><div class="grid"></div>
 <form class="c" id="f">
   <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
   <h1 id="bn">CRM</h1>
@@ -2383,7 +2375,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.5 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design SaaS futuriste', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design minimaliste Attio × Twenty', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément
