@@ -1,4 +1,29 @@
-# CRM v5.6 — Modifications apportées
+# CRM v5.7 — Modifications apportées
+
+Version 5.7.0, construite sur la v5.6. **Toutes les fonctions, textes, pages et le design existants sont conservés** — cette version corrige uniquement la **lenteur au changement de page** (Accueil → Contacts → …), constatée sur ordinateur **et** sur téléphone.
+
+## 1. Navigation quasi instantanée entre les pages (correctif « ça prend du temps à charger »)
+
+- **Cause identifiée** : chaque changement de rubrique relançait **tous** les aller-retours réseau (statistiques, listes, audit, trackers, badges…) avant d'afficher la page. Sur téléphone (réseau + processeur plus lents), l'attente était encore plus visible.
+- **Cache GET courte durée (20 s)** : les réponses des endpoints en lecture sont gardées en mémoire — revenir sur une page déjà visitée dans les 20 secondes s'affiche **immédiatement**, sans aucun aller-retour. Mesuré en test réel : passer d'Accueil à Contacts puis revenir en cliquant vite ne déclenche **plus aucun appel de données** ; seule la sonde de badges (« notifications », volontairement jamais cachée) continue de tourner.
+- **Fraîcheur garantie** : toute écriture (création, modification, suppression — POST/PUT/DELETE) **vide le cache entier**, donc les pages réaffichent toujours des données à jour après une action (contact créé, email supprimé, tâche cochée…).
+- **Requêtes en double éliminées** : si la même requête GET est déjà en cours, elle est **partagée** au lieu d'être relancée (utile quand on clique rapidement sur plusieurs pages).
+- **Courses de navigation supprimées** : un compteur de navigation garantit que **la dernière page cliquée gagne toujours** — si une page plus ancienne finissait de charger après, elle est ignorée et la page demandée est réaffichée aussitôt (ses données sont déjà en cache : instantané). Fin des écrans qui « revenaient en arrière » ou restaient bloqués sur le squelette de chargement.
+- **« Actualiser » reste un vrai rechargement** : les boutons « Actualiser » (menus Alertes, Dashboard n8n, Suivis, page suivi introuvable) et « Actualiser la sortie » des workflows vident désormais le cache puis réaffichent la page — données 100 % fraîches au clic, comme avant. La sortie n8n utilise un mode « jamais caché ».
+- **Badges toujours à jour** : la sonde `notifications` (cloche, badge Email) est explicitement exclue du cache et continue de s'exécuter toutes les 30 s et après chaque action.
+
+## 2. Vérifié sur téléphone (viewport 390 × 844, Chrome headless)
+
+- Connexion, menu hamburger, ouverture/fermeture du menu latéral, navigation Accueil ↔ Contacts : **OK** — contenu affiché instantanément dès la deuxième visite d'une page.
+- Aucune modification du design v5.6 (Attio × Twenty), des textes, des menus, des rôles ou de `server.mjs`.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | Cache GET 20 s avec invalidation à l'écriture + partage des requêtes en vol (`api` / `_apiNet`) ; paramètre no-cache pour la sortie n8n ; `hardRoute()` branchée sur les boutons « Actualiser » ; garde anti-course `_ROUTE_SEQ` dans `route()` |
+| `package.json` / `package-lock.json` | version 5.7.0 |
+| `server.mjs`, design, textes, pages, rôles | **inchangés** |
+
+## Conservé de la v5.6 (rappel) — design minimaliste Attio × Twenty
 
 Version 5.6.0, construite sur la v5.5. **Toutes les fonctions existantes sont conservées** — cette version remplace **uniquement l'habillage visuel** : fini les dégradés bleus/violets et le fond « aurora », place à un **design minimaliste premium inspiré d'Attio × Twenty CRM** (surfaces blanches, gris neutres élégants, bordures fines, accent violet plat).
 

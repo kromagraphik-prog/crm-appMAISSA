@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.6.0",
-  "description": "CRM v5.6 : design minimaliste premium (inspiration Attio × Twenty) — surfaces blanches, gris neutres, accent violet plat, aucun dégradé ; conserve la v5.5 : comptes utilisateurs & rôles, accueil personnalisé « Bonjour … », et toutes les fonctions v5.0-5.4",
+  "version": "5.7.0",
+  "description": "CRM v5.7 : navigation quasi instantanée entre les pages (cache GET 20 s invalidé à l'écriture, anti-course de navigation, Actualiser = rechargement forcé) — conserve la v5.6 : design minimaliste premium (inspiration Attio × Twenty), et toutes les fonctions v5.0-5.5",
   "private": true,
   "type": "module",
   "main": "server.mjs",

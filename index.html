@@ -4320,7 +4320,45 @@ td.ced input {
         TRK = [];
       const CH = {};
       // Authentification par session (cookie posé par la page de connexion) — plus de clé API à coller
-      const api = async (p, m = "GET", b) => {
+      // ===== v5.7 : cache GET courte durée — navigation quasi instantanée entre les pages =====
+      // Avant, chaque changement de page relançait TOUS les aller-retours réseau (stats,
+      // listes, audit, trackers…) : d'où l'attente à chaque changement de rubrique, surtout
+      // sur téléphone. Désormais les réponses GET sont gardées 20 s en mémoire : revenir sur
+      // une page déjà visitée s'affiche immédiatement. Toute écriture (POST/PUT/DELETE) vide
+      // le cache, donc les données restent exactes après une création/modification/suppression.
+      const _API_CACHE = new Map(),
+        _API_TTL = 20000,
+        _API_NO = new Set(["notifications"]); // badges : toujours à jour, jamais cachés
+      const api = async (p, m = "GET", b, nc) => {
+        if (m != "GET") {
+          _API_CACHE.clear(); // écriture → invalide le cache : les pages réafficheront des données fraîches
+          return _apiNet(p, m, b);
+        }
+        if (nc || _API_NO.has(p.split("?")[0])) return _apiNet(p, m, b);
+        const c = _API_CACHE.get(p);
+        if (c) {
+          if (c.p) return c.p; // requête identique déjà en vol → partagée au lieu d'être doublée
+          if (Date.now() - c.t < _API_TTL) return c.j; // en cache → réponse immédiate
+        }
+        const pr = _apiNet(p, m, b)
+          .then((j) => {
+            if (j && j.error) _API_CACHE.delete(p);
+            else _API_CACHE.set(p, { t: Date.now(), j });
+            return j;
+          })
+          .catch((err) => {
+            _API_CACHE.delete(p);
+            throw err;
+          });
+        _API_CACHE.set(p, { t: 0, p: pr });
+        return pr;
+      };
+      // v5.7 : boutons « Actualiser » — vide le cache puis réaffiche la page (rechargement forcé)
+      window.hardRoute = () => {
+        _API_CACHE.clear();
+        route();
+      };
+      const _apiNet = async (p, m = "GET", b) => {
         const r = await fetch("/api/" + p, {
           method: m,
           headers: { "content-type": "application/json" },
@@ -4747,7 +4785,7 @@ td.ced input {
               "Menu",
               "list",
               [
-                { ic: "refresh", lb: "Actualiser", fn: rf ? "route()" : "pollN()" },
+                { ic: "refresh", lb: "Actualiser", fn: rf ? "hardRoute()" : "pollN()" },
                 f == "unread" ? { ic: "check", lb: "Tout marquer comme lu", fn: "V.readAll()", cls: "p" } : null,
               ],
             );
@@ -6303,7 +6341,7 @@ td.ced input {
         async n8n() {
           // v5.1 : un seul menu déroulant (Actualiser + Nouveau suivi)
           const refresh = this.dd("ddn8n", "Menu", "list", [
-            { ic: "refresh", lb: "Actualiser", fn: "route()" },
+            { ic: "refresh", lb: "Actualiser", fn: "hardRoute()" },
             { ic: "plus", lb: "Créer un suivi", fn: "trackerWizard()", cls: "p" },
           ], "p");
           M("Automatisations n8n", refresh, SK);
@@ -6375,7 +6413,7 @@ td.ced input {
             e(wf.name),
             `<a href="#n8n"><button>${ic("back")} Retour</button></a>` +
               this.dd("ddwf", "Menu", "list", [
-                { ic: "refresh", lb: "Actualiser", fn: "route()" },
+                { ic: "refresh", lb: "Actualiser", fn: "hardRoute()" },
                 { ic: "plus", lb: "Créer un suivi", fn: `trackerWizard({workflow_id:'${e(id)}'})`, cls: "p" },
               ], "p"),
             `<div class="kpis">${kpi("play", ex.length, "Exécutions analysées")}${kpi("check", ex.length ? pct(ok, ex.length) + " %" : "—", "Taux de succès", "ok")}${kpi("alert", er, "Erreurs", er ? "er" : "wa")}${kpi("clock", dur(av && Math.round(av)), "Durée moyenne", "in")}</div>
@@ -6423,7 +6461,7 @@ td.ced input {
           el.innerHTML = '<div class="sk" style="height:44px;margin-bottom:10px"></div><div class="sk" style="height:110px"></div>';
           let o;
           try {
-            o = await api("n8n/output?workflowId=" + encodeURIComponent(wid) + (node ? "&node=" + encodeURIComponent(node) : ""));
+            o = await api("n8n/output?workflowId=" + encodeURIComponent(wid) + (node ? "&node=" + encodeURIComponent(node) : ""), "GET", undefined, true);
           } catch {
             o = { error: "Connexion impossible" };
           }
@@ -6487,7 +6525,7 @@ td.ced input {
         async suivi(id) {
           const t = await api("trackers/" + id);
           if (!t.id) return M("Introuvable", "", '<div class="card empty">Ce suivi n’existe plus.</div>');
-          const A = `<button onclick="route()">${ic("refresh")} Actualiser</button><button onclick="V.editT(${t.id})">${ic("edit")} Configurer</button><button id="snapb" onclick="V.snap(${t.id})">${ic("db")} Archiver</button><button class="g d" onclick="del('trackers',${t.id})">${ic("trash")}</button>`;
+          const A = `<button onclick="hardRoute()">${ic("refresh")} Actualiser</button><button onclick="V.editT(${t.id})">${ic("edit")} Configurer</button><button id="snapb" onclick="V.snap(${t.id})">${ic("db")} Archiver</button><button class="g d" onclick="del('trackers',${t.id})">${ic("trash")}</button>`;
           M(
             e(t.name),
             A,
@@ -7559,7 +7597,10 @@ td.ced input {
       };
 
       // ===== routeur =====
+      // v5.7 : numéro de navigation — la dernière navigation cliquée gagne toujours
+      let _ROUTE_SEQ = 0;
       async function route() {
+        const seq = ++_ROUTE_SEQ;
         const [h, a, b] = (location.hash || "#dash").slice(1).split("/");
         // v5.4 : garde d'accès — une rubrique non autorisée pour ce compte renvoie à la première rubrique permise
         const sec = h.startsWith("contact/") ? "contacts" : h.startsWith("wf/") || h.startsWith("suivi/") ? "n8n" : h;
@@ -7578,6 +7619,13 @@ td.ced input {
           await V[h](a, b);
         } catch (err) {
           M("Erreur", "", `<div class="card">${e(err.message)}</div>`);
+        }
+        if (seq != _ROUTE_SEQ) {
+          // v5.7 : une navigation plus récente a démarré pendant le chargement → on relance
+          // le routage pour réafficher la page demandée (ses données sont déjà en cache :
+          // instantané) au lieu de laisser une page périmée à l'écran.
+          route();
+          return;
         }
         pollN();
       }
