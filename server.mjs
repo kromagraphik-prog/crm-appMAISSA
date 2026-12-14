@@ -15,21 +15,45 @@ const INDEX_FILE = env.INDEX_FILE || '/app/index.html';
 const LOGO = env.LOGO_URL || '';
 const ALERT_DAYS = Math.max(1, parseInt(env.ALERT_DAYS, 10) || 15);
 
-// ---------- authentification : identifiant + mot de passe admin, session signée 30 jours ----------
+// ---------- authentification v5.4 : utilisateurs & rôles (admin + utilisateurs), session signée 30 jours ----------
 const ADMIN_USER = env.ADMIN_USER || 'admin';
 const ADMIN_PASS = env.ADMIN_PASS || 'admin';
 if (!env.ADMIN_PASS) console.warn('ADMIN_PASS non défini dans Coolify : mot de passe par défaut "admin". Changez-le !');
 const AUTH_SECRET = crypto.createHash('sha256').update(ADMIN_USER + ':' + ADMIN_PASS + ':' + (env.SECRET_KEY || 'crm-v3-auth')).digest();
 const sign = pl => crypto.createHmac('sha256', AUTH_SECRET).update(pl).digest('base64url');
-const makeToken = () => { const pl = Buffer.from(JSON.stringify({ u: ADMIN_USER, exp: Date.now() + 30 * 864e5 })).toString('base64url'); return pl + '.' + sign(pl); };
+// Le token contient l'utilisateur, son id et son rôle — signé, valable 30 jours
+const makeToken = u => { const pl = Buffer.from(JSON.stringify({ u: u.username, uid: u.id, role: u.role, exp: Date.now() + 30 * 864e5 })).toString('base64url'); return pl + '.' + sign(pl); };
 const tokenUser = t => {
   if (!t || !t.includes('.')) return null;
   const [pl, s] = t.split('.');
-  try { if (sign(pl) !== s) return null; const o = JSON.parse(Buffer.from(pl, 'base64url').toString()); return o.exp > Date.now() ? o.u : null; } catch { return null; }
+  try { if (sign(pl) !== s) return null; const o = JSON.parse(Buffer.from(pl, 'base64url').toString()); return o.exp > Date.now() ? o : null; } catch { return null; }
 };
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return [x.slice(0, i), decodeURIComponent(x.slice(i + 1))]; }));
-// Session navigateur (cookie) OU clé API (Bearer / ?key=) pour n8n et LibreChat
+// Session navigateur (cookie) OU clé API (Bearer / ?key=) pour n8n, LibreChat, MCP et les scripts (droits admin complets)
 const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY || !!tokenUser(cookies(req).crm_auth);
+
+// ---------- v5.4 : rôles & accès par rubrique ----------
+// L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
+// (page Utilisateurs) — par défaut : Accueil, Contacts, Tâches, Alertes, Contrats, Paiements.
+const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'set'];
+const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', set: 'Paramètres' };
+const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
+const hashPass = p => { const s = crypto.randomBytes(16).toString('hex'); return s + ':' + crypto.scryptSync(String(p), s, 32).toString('hex'); };
+const checkPass = (p, st) => { try { const [s, h] = String(st || '').split(':'); if (!s || !h) return false; return crypto.timingSafeEqual(Buffer.from(h, 'hex'), crypto.scryptSync(String(p), s, 32)); } catch { return false; } };
+const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return [...new Set((a || []).filter(x => SECTIONS.includes(x)))]; } catch { return []; } };
+const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
+// Identité de la requête : clé API (= admin, pour n8n/agents) OU session d'un utilisateur de la table users
+const authOf = async (req, q) => {
+  if (req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY) return { via: 'key', user: ADMIN_USER, uid: null, role: 'admin', perms: ['all'] };
+  const t = tokenUser(cookies(req).crm_auth);
+  if (!t) return null;
+  if (!t.uid) return t.role === 'admin' ? { via: 'session', user: t.u, uid: null, role: 'admin', perms: ['all'] } : null;
+  const u = await one('SELECT * FROM users WHERE id=?', t.uid);
+  if (!u || !u.active) return null;
+  return { via: 'session', user: u.username, uid: u.id, role: u.role, perms: permsOf(u) };
+};
+const isAdmin = a => !!a && a.role === 'admin';
+const can = (a, ...secs) => !!a && (a.perms.includes('all') || secs.some(s => a.perms.includes(s)));
 
 // Page de connexion (servie tant que l'utilisateur n'est pas connecté)
 const LOGIN_PAGE = () => `<!doctype html>
@@ -66,7 +90,7 @@ button:disabled{opacity:.6;cursor:default}
 <form class="c" id="f">
   <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
   <h1>CRM</h1>
-  <div class="su">Connexion sécurisée — espace administrateur</div>
+  <div class="su">Connexion sécurisée — chacun avec son compte</div>
   <div class="err" id="err"></div>
   <label for="u">Identifiant</label>
   <div class="iw"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><input id="u" autocomplete="username" autofocus placeholder="admin"></div>
@@ -137,6 +161,7 @@ CREATE INDEX IF NOT EXISTS idx_audit ON audit_log(contact_id,id);
 CREATE TABLE IF NOT EXISTS contracts(id ${ID}, contact_id INTEGER, name TEXT, type TEXT, insurer TEXT, reference TEXT, premium ${R} DEFAULT 0, start TEXT, expiry TEXT, status TEXT DEFAULT 'actif', notes TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS payments(id ${ID}, contact_id INTEGER, contract_id INTEGER, label TEXT, amount ${R} DEFAULT 0, due TEXT, paid_at TEXT, status TEXT DEFAULT 'en attente', method TEXT, notes TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_pay ON payments(status,due);
+CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role TEXT DEFAULT 'user', perms TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created ${TS}, last_login TEXT);
 `;
 if (pool) {
   for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
@@ -202,6 +227,17 @@ const F = {
 };
 const FA = { ...F, alerts: ['contact_id', 'source', 'type', 'severity', 'title', 'message', 'meta', 'dedupe', 'status'] };
 const HAS = ['activities', 'tasks', 'contracts', 'payments'];
+
+// ---------- v5.4 : bootstrap des comptes — l'admin est créé au premier démarrage avec les variables ADMIN_USER / ADMIN_PASS ----------
+try {
+  const nu = await one('SELECT COUNT(*) n FROM users');
+  if (!nu || !nu.n) {
+    await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(ADMIN_PASS), 'admin', '["all"]', tsStr(new Date()));
+    console.log('Compte administrateur créé : ' + ADMIN_USER + ' (variables ADMIN_USER / ADMIN_PASS)');
+  }
+  const na = await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1");
+  if (!na || !na.n) { await run("UPDATE users SET active=1 WHERE role='admin'"); console.warn('Aucun admin actif : comptes administrateur réactivés automatiquement.'); }
+} catch (e) { console.error('Bootstrap utilisateurs : ' + e.message); }
 
 // ---------- cache Redis optionnel (accélère le dashboard n8n ; la persistance reste en SQL) ----------
 let RC = null;
@@ -1151,7 +1187,10 @@ const spec = base => {
   paths['/api/backup/latest'] = { get: op('latestBackup', 'Télécharger la dernière sauvegarde (pour n8n : envoi vers Drive, un cloud…)', { parameters: [{ name: 'key', in: 'query', schema: S, description: 'clé API (Authorization Bearer acceptée aussi)' }] }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.3.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, rôle (admin|user) et rubriques autorisées') };
+  paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, set' } }) }) };
+  paths['/api/users/{id}'] = { put: op('updateUser', 'Modifier un compte (admin) : mot de passe, rôle, rubriques, actif/désactivé', { parameters: idp, requestBody: body({ username: S, pass: S, role: S, perms: { type: 'array', items: { type: 'string' } } }) }), delete: op('deleteUser', 'Supprimer un compte utilisateur (admin)', { parameters: idp }) };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.4.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1346,7 +1385,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.3.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.4.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1393,11 +1432,27 @@ http.createServer(async (req, res) => {
     }
     if (!p.startsWith('/api/')) return send(404, {});
     // ----- connexion / déconnexion (accessibles avant la protection API) -----
+    // ----- v5.4 connexion : chaque utilisateur se connecte avec son identifiant (comptes gérés dans la page Utilisateurs) -----
     if (p === '/api/auth/login' && req.method === 'POST') {
       const lb = await readJson(req);
-      if (String(lb.user || '').trim() !== ADMIN_USER || String(lb.pass || '') !== ADMIN_PASS) { await new Promise(r2 => setTimeout(r2, 500)); return send(401, { error: 'Identifiant ou mot de passe incorrect' }); }
-      res.setHeader('Set-Cookie', 'crm_auth=' + makeToken() + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
-      return send(200, { ok: 1 });
+      const lun = String(lb.user || '').trim(), lpw = String(lb.pass || '');
+      let lu = null;
+      try { lu = await one('SELECT * FROM users WHERE lower(username)=lower(?)', lun); } catch {}
+      if (lu && lu.active && checkPass(lpw, lu.pass)) {
+        await run('UPDATE users SET last_login=? WHERE id=?', tsStr(new Date()), lu.id).catch(() => {});
+        res.setHeader('Set-Cookie', 'crm_auth=' + makeToken(lu) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
+        return send(200, { ok: 1, role: lu.role });
+      }
+      // secours : les identifiants des variables Coolify ADMIN_USER / ADMIN_PASS restent toujours valables pour l'administrateur
+      if (lun === ADMIN_USER && lpw === ADMIN_PASS) {
+        let ad = null;
+        try { ad = await one("SELECT * FROM users WHERE lower(username)=lower(?) AND role='admin'", ADMIN_USER); } catch {}
+        if (!ad) { try { const ins = await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(lpw), 'admin', '["all"]', tsStr(new Date())); ad = await one('SELECT * FROM users WHERE id=?', ins.lastInsertRowid); } catch {} }
+        res.setHeader('Set-Cookie', 'crm_auth=' + makeToken(ad || { username: ADMIN_USER, id: null, role: 'admin' }) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
+        return send(200, { ok: 1, role: 'admin' });
+      }
+      await new Promise(r2 => setTimeout(r2, 500));
+      return send(401, { error: 'Identifiant ou mot de passe incorrect' });
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(200, { ok: 1 }); }
     // ----- webhook public : réception des contacts depuis un formulaire externe (site web, Google Forms, n8n…) -----
@@ -1507,6 +1562,75 @@ http.createServer(async (req, res) => {
     const b = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJson(req);
     const [, , r, id, sub, sub2] = p.split('/');
 
+    // ----- v5.4 : identité de l'appelant (rôle + rubriques autorisées) -----
+    const a = await authOf(req, q);
+    if (!a) return send(401, { error: 'unauthorized' });
+    // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
+    // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', auth: null, config: null };
+    let need = RULES[r];
+    if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
+    if (need !== undefined) {
+      const ok = need === 'ADMIN' ? isAdmin(a) : need === null ? true : can(a, ...(Array.isArray(need) ? need : [need]));
+      if (!ok) return send(403, { error: "Accès refusé — votre compte n'a pas accès à cette rubrique." });
+    }
+    // Qui est connecté (l'interface adapte le menu et les pages à partir de ces informations)
+    if (r === 'auth' && id === 'me' && req.method === 'GET') return send(200, { user: a.user, uid: a.uid, role: a.role, perms: a.perms, admin: isAdmin(a) });
+
+    // ----- v5.4 : gestion des utilisateurs (admin uniquement) — créer, modifier, activer/désactiver, supprimer -----
+    if (r === 'users') {
+      const lastAdmin = async tgt => (await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1")).n <= 1 && !!tgt && tgt.role === 'admin' && tgt.active == 1;
+      if (req.method === 'GET' && !id) return send(200, (await all('SELECT id,username,role,perms,active,created,last_login FROM users ORDER BY id')).map(u => ({ ...u, perms: permsOf(u) })));
+      if (req.method === 'POST' && !id) {
+        const un = String(b.username || '').trim();
+        if (!un || /\s/.test(un)) return send(400, { error: 'Identifiant invalide (non vide, sans espaces)' });
+        if (String(b.pass || '').length < 4) return send(400, { error: 'Mot de passe : 4 caractères minimum' });
+        if (await one('SELECT id FROM users WHERE lower(username)=lower(?)', un)) return send(400, { error: 'Cet identifiant existe déjà' });
+        const role = b.role === 'admin' ? 'admin' : 'user';
+        // v5.4 : un utilisateur créé sans préciser les rubriques reçoit le partage par défaut (contacts, contrats, paiements, accueil, tâches, alertes)
+        const perms = role === 'admin' ? '["all"]' : JSON.stringify(b.perms === undefined ? DEF_PERMS : normPerms(b.perms));
+        const ins = await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', un, hashPass(b.pass), role, perms, tsStr(new Date()));
+        return send(200, { ok: 1, id: ins.lastInsertRowid });
+      }
+      if (!id) return send(404, {});
+      const tgt = await one('SELECT * FROM users WHERE id=?', id);
+      if (!tgt) return send(404, { error: 'Utilisateur introuvable' });
+      if (req.method === 'PUT') {
+        if (b.username !== undefined) {
+          const un = String(b.username).trim();
+          if (!un || /\s/.test(un)) return send(400, { error: 'Identifiant invalide' });
+          if (await one('SELECT id FROM users WHERE lower(username)=lower(?) AND id<>?', un, tgt.id)) return send(400, { error: 'Cet identifiant existe déjà' });
+          await run('UPDATE users SET username=? WHERE id=?', un, id);
+        }
+        if (b.pass) {
+          if (String(b.pass).length < 4) return send(400, { error: 'Mot de passe : 4 caractères minimum' });
+          await run('UPDATE users SET pass=? WHERE id=?', hashPass(b.pass), id);
+        }
+        if (b.role !== undefined && ['admin', 'user'].includes(b.role) && b.role !== tgt.role) {
+          if (Number(id) === a.uid && b.role !== 'admin') return send(400, { error: 'Vous ne pouvez pas retirer votre propre rôle administrateur.' });
+          if (await lastAdmin(tgt)) return send(400, { error: "Impossible : c'est le dernier administrateur actif." });
+          await run('UPDATE users SET role=?,perms=? WHERE id=?', b.role, b.role === 'admin' ? '["all"]' : JSON.stringify(DEF_PERMS), id);
+        }
+        if (b.active !== undefined) {
+          if (Number(id) === a.uid && !b.active) return send(400, { error: 'Vous ne pouvez pas désactiver votre propre compte.' });
+          if (!b.active && (await lastAdmin(tgt))) return send(400, { error: "Impossible : c'est le dernier administrateur actif." });
+          await run('UPDATE users SET active=? WHERE id=?', b.active ? 1 : 0, id);
+        }
+        if (b.perms !== undefined) {
+          // v5.4 : un administrateur a toujours tous les accès — les rubriques cochées sont sans effet pour lui (pas d'erreur)
+          if (tgt.role === 'admin') return send(200, { ok: 1 });
+          await run('UPDATE users SET perms=? WHERE id=?', JSON.stringify(normPerms(b.perms)), id);
+        }
+        return send(200, { ok: 1 });
+      }
+      if (req.method === 'DELETE') {
+        if (Number(id) === a.uid) return send(400, { error: 'Vous ne pouvez pas supprimer votre propre compte.' });
+        if (await lastAdmin(tgt)) return send(400, { error: "Impossible : c'est le dernier administrateur actif." });
+        await run('DELETE FROM users WHERE id=?', id);
+        return send(200, { ok: 1 });
+      }
+    }
+
     // ----- n8n -----
     if (r === 'n8n') {
       try {
@@ -1580,7 +1704,9 @@ http.createServer(async (req, res) => {
       if (req.method === 'GET') {
         await maybeScan();
         const st = q.get('status'), sv = q.get('severity');
-        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2) ORDER BY a.id DESC LIMIT 300', st, sv);
+        // v5.4 : les alertes « Email reçu » ne sont visibles que des comptes ayant accès à l'Email
+        const nm = can(a, 'mail') ? '' : " AND a.type != 'email'";
+        const rows = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE (?1 IS NULL OR a.status=?1) AND (?2 IS NULL OR a.severity=?2)' + nm + ' ORDER BY a.id DESC LIMIT 300', st, sv);
         return send(200, rows.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })));
       }
       if (req.method === 'POST' && id === 'read-all') { await run("UPDATE alerts SET status='read' WHERE status='unread'"); return send(200, { ok: 1 }); }
@@ -1590,9 +1716,11 @@ http.createServer(async (req, res) => {
     }
     if (r === 'notifications' && req.method === 'GET') {
       await maybeScan();
-      const count = await unreadCount();
-      const items = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE a.status=\'unread\' ORDER BY a.id DESC LIMIT 12');
-      return send(200, { count, mail: await mailUnread(), items: items.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) });
+      // v5.4 : compteurs et cloche adaptés aux droits — les alertes « Email reçu » et le compteur de mails sont masqués sans accès Email
+      const nm = can(a, 'mail') ? '' : " AND type != 'email'";
+      const count = (await one('SELECT COUNT(*) n FROM alerts WHERE status=\'unread\'' + nm)).n;
+      const items = await all('SELECT a.*, c.name contact_name FROM alerts a LEFT JOIN contacts c ON c.id=a.contact_id WHERE a.status=\'unread\'' + nm + ' ORDER BY a.id DESC LIMIT 12');
+      return send(200, { count, mail: can(a, 'mail') ? await mailUnread() : 0, items: items.map(x => ({ ...x, meta: JSON.parse(x.meta || '{}') })) });
     }
     // Webhook entrant : les workflows n8n poussent leurs alertes ici
     if (r === 'hooks' && req.method === 'POST') {
@@ -2126,7 +2254,8 @@ http.createServer(async (req, res) => {
     }
     // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
     if (r === 'settings') {
-      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; return send(200, o); } // mot de passe email jamais renvoyé
+      // v5.4 : les mots de passe ne sont JAMAIS renvoyés ; les tokens de webhook ne sont renvoyés qu'aux accès Paramètres
+      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; delete o.smtp_pass; if (!can(a, 'set')) for (const k of ['contact_hook_token', 'alert_hook_token', 'backup_hook_token']) delete o[k]; return send(200, o); }
       if (id === 'hook-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (id === 'alert-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (req.method === 'POST') {
@@ -2159,16 +2288,17 @@ http.createServer(async (req, res) => {
       if (b.company !== undefined) await set('company', String(b.company || '').trim());
       return send(200, { ok: 1 });
     }
+    // v5.4 : la configuration complète (clé API, adresses de webhooks) n'est envoyée qu'à l'admin ou à l'accès Paramètres
+    const cfgFull = isAdmin(a) || can(a, 'set');
     if (r === 'config') {
       const hook = process.env.CHAT_WEBHOOK_URL;
       const agents = (env.AGENTS || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return i < 0 ? { name: 'Assistant', id: x } : { name: x.slice(0, i).trim() || 'Assistant', id: x.slice(i + 1).trim() }; });
-      const a = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
+      const a2 = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
-      const tok = await hookToken();
-      const atok = await alertToken();
-      const bktok = await backupToken();
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, contactHookUrl: origin + '/api/hooks/contact/' + tok, alertsHookUrl: origin + '/api/hooks/alerts/' + atok, backupHookUrl: origin + '/api/hooks/backup/' + bktok, mcpUrl: origin + '/mcp?token=' + encodeURIComponent(KEY), apiBase: origin, apiKey: KEY, botUrl: S.bot_webhook_url || hook || '' });
+      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '' };
+      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; }
+      return send(200, out);
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
     if (r === 'chat' && id === 'sessions' && req.method === 'GET') {
@@ -2237,7 +2367,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.3 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.4 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

@@ -3878,6 +3878,13 @@ pre code {
         if (j && j.error) toast("Erreur : " + j.error);
         return [];
       };
+      // ===== v5.4 : utilisateur connecté & droits par rubrique =====
+      // ME est chargé au démarrage (/api/auth/me) : rôle admin (tous les accès) ou utilisateur
+      // limité aux rubriques cochées par l'admin dans la page « Utilisateurs ».
+      let ME = { user: "admin", role: "admin", perms: ["all"], admin: true, uid: null };
+      const can = (...ss) => !!ME.admin || ME.perms.includes("all") || ss.some((s) => ME.perms.includes(s));
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", set: "Paramètres" };
+      const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       const money = (v) => new Intl.NumberFormat("fr-DZ").format(Math.round(v || 0)) + " DA";
       const nb = (v) => new Intl.NumberFormat("fr-FR").format(Math.round((+v || 0) * 100) / 100);
@@ -4045,6 +4052,8 @@ pre code {
       };
 
       // ---- navigation ----
+      // v5.4 : chaque rubrique a sa clé d'accès — le menu ne montre que ce que le compte a le droit de voir.
+      // « Administration » (gestion des utilisateurs) est réservée à l'administrateur.
       const NAV = [
         [
           "Général",
@@ -4078,12 +4087,19 @@ pre code {
             ["sites", "globe", "Sites et apps"],
           ],
         ],
+        [
+          "Administration",
+          [["users", "users", "Utilisateurs"]],
+        ],
       ];
       async function loadTabs() {
-        const t = await api("trackers");
+        // v5.4 : suit les droits du compte — rubriques autorisées seulement, « Suivis n8n » et Paramètres inclus
+        const NAVF = NAV.map(([s, a]) => [s, a.filter(([h]) => can(h))]).filter(([, a]) => a.length);
+        $("#setl").style.display = can("set") ? "" : "none"; // lien Paramètres en bas de barre latérale
+        const t = can("n8n") ? await api("trackers") : [];
         TRK = Array.isArray(t) ? t.slice().reverse() : [];
         const L =
-          NAV.map(
+          NAVF.map(
             ([s, a]) =>
               `<p class="sec">${s}</p>` +
               a
@@ -4093,9 +4109,11 @@ pre code {
                 )
                 .join(""),
           ).join("") +
-          `<p class="sec">Suivis n8n<button title="Nouveau suivi" onclick="trackerWizard()">${ic("plus")}</button></p>` +
-          (TRK.map((x) => `<a href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span><button class="trdel" title="Supprimer ce suivi" onclick="V.trDel(event,${x.id})">${ic("trash")}</button></a>`).join("") ||
-            `<a onclick="trackerWizard()" style="font-size:12px">${ic("plus")}<span>Créer un suivi</span></a>`);
+          (can("n8n")
+            ? `<p class="sec">Suivis n8n<button title="Nouveau suivi" onclick="trackerWizard()">${ic("plus")}</button></p>` +
+              (TRK.map((x) => `<a href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span><button class="trdel" title="Supprimer ce suivi" onclick="V.trDel(event,${x.id})">${ic("trash")}</button></a>`).join("") ||
+                `<a onclick="trackerWizard()" style="font-size:12px">${ic("plus")}<span>Créer un suivi</span></a>`)
+            : "");
         $("#nav").innerHTML = L;
         mark();
         setBadge(window._NB || 0);
@@ -4216,7 +4234,7 @@ pre code {
           M("Bonjour 👋", V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
-  <div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>
+  ${can("n8n") ? `<div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>` : ""}
   <div class="card"><h3>Activité récente</h3><div class="sub">Dernières actions dans le CRM</div>${
     auA
       .slice(0, 8)
@@ -5477,7 +5495,7 @@ pre code {
             ? await apiList("contacts/columns?folder_id=" + c.folder_id)
             : (await apiList("contacts/columns")).filter((x) => !x.folder_id);
           window.CHT = H;
-          const ses = await api("chat/sessions");
+          const ses = await api("chat/sessions").catch(() => []); // v5.4 : vide si le compte n'a pas accès à l'IA
           const em = String(c.email || "").toLowerCase(),
             dg = (x) => String(x || "").replace(/\D/g, ""),
             t9 = (x) => dg(x).slice(-9);
@@ -6383,8 +6401,119 @@ pre code {
             (b) => api("links", "POST", b),
           );
         },
+        // ===== v5.4 : Utilisateurs & accès (administrateur) =====
+        // L'admin crée les comptes et coche, pour chacun, les rubriques autorisées :
+        // contacts/paiements/contrats partagés par défaut — n8n, Email, IA et Paramètres réservés.
+        usrRow(u) {
+          const adm = u.role === "admin";
+          const acc = adm ? ["all"] : u.perms || [];
+          const chips = adm
+            ? '<span class="bd in">Tous les accès</span>'
+            : acc.length
+              ? acc.map((p) => `<span class="bd">${e(SECT_LB[p] || p)}</span>`).join(" ")
+              : '<span class="mut">Aucun accès</span>';
+          return `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:4px;flex-wrap:wrap"><div style="min-width:0"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${e(u.username)} ${adm ? '<span class="bd in">Administrateur</span>' : '<span class="bd">Utilisateur</span>'}${u.active ? "" : '<span class="bd er">Désactivé</span>'}${u.username === ME.user ? '<span class="mut" style="font-size:12px;font-weight:500">(vous)</span>' : ""}</h3><div class="chips" style="margin-top:6px">${chips}</div></div><div class="act" style="display:flex;gap:8px;align-items:center">${this.dd(
+            "ddu" + u.id,
+            "Actions",
+            "list",
+            [
+              { ic: "edit", lb: "Modifier", fn: `V.usrEdit(${u.id})`, cls: "p" },
+              u.username === ME.user ? null : { ic: u.active ? "x" : "check", lb: u.active ? "Désactiver" : "Réactiver", fn: `V.usrTog(${u.id},${u.active ? 0 : 1})` },
+              u.username === ME.user ? null : { ic: "trash", lb: "Supprimer", fn: `V.usrDel(${u.id})` },
+            ],
+          )}</div></div><p class="mut" style="margin:0;padding:0 20px 14px;font-size:12px">Créé ${ago(u.created)} · ${u.last_login ? "Dernière connexion : " + fd(u.last_login) : "Jamais connecté"}</p></div>`;
+        },
+        async users() {
+          M(
+            "Utilisateurs",
+            this.dd("ddusr", "Nouveau", "plus", [{ ic: "plus", lb: "Créer un utilisateur", fn: "V.usrNew()", cls: "p" }], "p"),
+            SK,
+            "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.",
+          );
+          const l = await apiList("users");
+          window._USERS = l;
+          M(
+            "Utilisateurs",
+            this.dd("ddusr", "Nouveau", "plus", [{ ic: "plus", lb: "Créer un utilisateur", fn: "V.usrNew()", cls: "p" }], "p"),
+            l.map((u) => this.usrRow(u)).join("") || alertBox("Aucun compte", '<p class="mut">Créez ici les comptes de votre équipe. Votre propre compte administrateur est toujours conservé.</p>'),
+            "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.",
+          );
+        },
+        usrPermGrid(sel) {
+          return Object.entries(SECT_LB)
+            .map(
+              ([k, lb]) =>
+                `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;font-size:12.5px;font-weight:500"><input type="checkbox" name="perm" value="${k}"${(sel || []).includes(k) ? " checked" : ""} style="width:auto"> ${lb}</label>`,
+            )
+            .join("");
+        },
+        usrForm(title, u, cb) {
+          const adm = u.role === "admin";
+          const sel = adm ? Object.keys(SECT_LB) : u.perms || ["dash", "contacts", "tasks", "alerts", "contracts", "payments"];
+          dlg(
+            `<form id="f"><div class="dhead"><div><h3>${title}</h3><div class="sub">${u.id ? "Modifiez le compte puis enregistrez." : "Créez le compte, puis cochez ce que cette personne pourra voir."}</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+<label>Identifiant de connexion</label><input name="username" value="${e(u.username || "")}" autocomplete="off" required>
+<label>Mot de passe ${u.id ? '<span class="mut" style="font-weight:400">— laisser vide = inchangé</span>' : ""}</label><input name="pass" type="password" autocomplete="new-password" ${u.id ? "" : "required"} placeholder="${u.id ? "•••••••• (inchangé)" : "4 caractères minimum"}">
+<label>Rôle</label><select name="role" onchange="V._usrRole(this)"><option value="user"${adm ? "" : " selected"}>Utilisateur — accès limité aux rubriques cochées</option><option value="admin"${adm ? " selected" : ""}>Administrateur — voit tout, comme moi</option></select>
+<label style="margin-top:6px">Rubriques accessibles <span class="mut" style="font-weight:400">(pour un compte « Utilisateur »)</span></label>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px" id="uperms">${this.usrPermGrid(sel)}</div>
+<label style="display:flex;align-items:center;gap:8px;margin-top:12px"><input type="checkbox" name="active" ${u.id && !u.active ? "" : "checked"} style="width:auto"> Compte actif — cette personne peut se connecter</label>
+</div><div class="fa"><button type="button" class="s" onclick="cl()">Annuler</button><button class="p">${ic("check")} Enregistrer</button></div></form>`,
+          );
+          $("#f").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const d = Object.fromEntries(new FormData(ev.target));
+            const perms = [...ev.target.querySelectorAll('input[name="perm"]:checked')].map((x) => x.value);
+            const payload = { username: d.username, role: d.role, perms: d.role === "admin" ? undefined : perms, active: d.active ? 1 : 0 };
+            if (d.pass) payload.pass = d.pass;
+            await cb(payload);
+            cl();
+            route();
+          };
+        },
+        _usrRole(sl) {
+          const g = $("#uperms");
+          if (!g) return;
+          const adm = sl.value === "admin";
+          g.querySelectorAll('input[type="checkbox"]').forEach((x) => {
+            x.checked = adm ? true : x.defaultChecked;
+            x.disabled = adm;
+          });
+        },
+        usrNew() {
+          this.usrForm("Nouvel utilisateur", {}, async (p) => {
+            if ((p.pass || "").length < 4) return toast("Mot de passe : 4 caractères minimum");
+            const r = await api("users", "POST", p);
+            toast(r.error ? "Erreur : " + r.error : "Utilisateur créé — il peut se connecter");
+          });
+        },
+        async usrEdit(id) {
+          const u = (window._USERS || []).find((x) => x.id == id);
+          if (!u) return;
+          this.usrForm("Modifier — " + u.username, u, async (p) => {
+            const r = await api("users/" + id, "PUT", p);
+            toast(r.error ? "Erreur : " + r.error : "Utilisateur modifié");
+          });
+        },
+        usrTog(id, on) {
+          (async () => {
+            const r = await api("users/" + id, "PUT", { active: on });
+            toast(r.error ? "Erreur : " + r.error : on ? "Compte réactivé" : "Compte désactivé");
+            route();
+          })();
+        },
+        usrDel(id) {
+          const u = (window._USERS || []).find((x) => x.id == id);
+          if (u && u.username === ME.user) return toast("Vous ne pouvez pas supprimer votre propre compte");
+          if (!confirm("Supprimer le compte « " + (u ? u.username : id) + " » ?")) return;
+          (async () => {
+            const r = await api("users/" + id, "DELETE");
+            toast(r.error ? "Erreur : " + r.error : "Compte supprimé");
+            route();
+          })();
+        },
         async set() {
-          const [s, mst] = await Promise.all([api("n8n/status"), api("emails/status").catch(() => null)]),
+          const [s, mst] = await Promise.all([api("n8n/status").catch(() => null), api("emails/status").catch(() => null)]), // v5.4 : null si le compte n'a pas la rubrique n8n/Email
             u = CFG.apiBase || location.origin;
           const nav = (id, lb) =>
             `<button onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${lb}</button>`;
@@ -6434,9 +6563,9 @@ pre code {
   <details class="doc"><summary>Automatiser avec n8n — workflow prêt à importer (toutes les 24 h → Drive)</summary><div class="dc"><p class="mut" style="margin-top:0">Le workflow automatise tout : <b>Déclencheur toutes les 24 h → appel de l'adresse ci-dessous (la sauvegarde se crée, les 10 derniers jours sont conservés) → fichier récupéré → envoyé sur votre Google Drive</b>. Importez le fichier téléchargé dans n8n (Workflows → ⋯ → Import from file), connectez votre compte Google dans le nœud Drive, puis activez. Si vous préférez un autre stockage, remplacez simplement le nœud Drive.</p><div class="hkurl" id="bkurl">${e(CFG.backupHookUrl || "")}</div><div class="fa" style="border:0;padding:10px 0 0"><button onclick="copyTxt(CFG.backupHookUrl,'Adresse copiée')">${ic("copy")} Copier l'adresse n8n</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.bkRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.bkWf()">${ic("dl")} Télécharger le workflow n8n</button></div></div></details>
   </div>
 
-  <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
+  <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s && s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s && s.base || "N8N_URL manquant")}</code></p>${s && s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
-  <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
+  <div class="card"><h3>Sécurité — connexion &amp; utilisateurs</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Chaque membre se connecte avec son propre compte — créez-les et réglez leurs accès dans la page <b>Utilisateurs</b> (menu Administration). Votre compte admin est créé au premier démarrage avec les variables Coolify <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code>, qui restent toujours valables en secours. Pour changer votre mot de passe au quotidien : Utilisateurs → Modifier. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
   <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
           );
@@ -6936,6 +7065,18 @@ pre code {
       // ===== routeur =====
       async function route() {
         const [h, a, b] = (location.hash || "#dash").slice(1).split("/");
+        // v5.4 : garde d'accès — une rubrique non autorisée pour ce compte renvoie à la première rubrique permise
+        const sec = h.startsWith("contact/") ? "contacts" : h.startsWith("wf/") || h.startsWith("suivi/") ? "n8n" : h;
+        if (V[h] && !can(sec)) {
+          const hm = HOME();
+          if (hm === sec) {
+            M("Accès restreint", "", alertBox("Accès restreint", '<p class="mut">Votre compte n\'a accès à aucune rubrique. Demandez à l\'administrateur de vous donner un accès (page Utilisateurs).</p>', "wa"));
+            pollN();
+            return;
+          }
+          location.hash = "#" + hm;
+          return;
+        }
         mark();
         try {
           await V[h](a, b);
@@ -7009,10 +7150,16 @@ pre code {
       if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = "Déplier le menu"; }
       $("#lgi").innerHTML = ic("out");
       th();
-      Promise.all([api("config"), loadTabs()]).then(([c]) => {
+      (async () => {
+        // v5.4 : l'identité (rôle + rubriques autorisées) est chargée AVANT le menu et la première page
+        try {
+          const me = await api("auth/me");
+          if (me && !me.error) ME = me;
+        } catch {}
+        const c = await api("config").catch(() => ({}));
         CFG = c;
-        if (c.n8n) api("n8n/workflows").catch(() => {}); // préchauffe : la fenêtre « Nouveau suivi » s'ouvre instantanément
-        $("#co").textContent = c.company;
+        if (c.n8n && can("n8n")) api("n8n/workflows").catch(() => {}); // préchauffe : la fenêtre « Nouveau suivi » s'ouvre instantanément
+        $("#co").textContent = c.company || "CRM";
         $("#lg").innerHTML = c.logo ? `<img src="${e(c.logo)}" alt="logo">` : (c.company || "C").trim()[0].toUpperCase();
         if (c.logo) {
           let f = document.querySelector('link[rel="icon"]');
@@ -7023,9 +7170,10 @@ pre code {
           }
           f.href = c.logo;
         }
-        document.title = c.company + " · CRM";
+        document.title = (c.company || "CRM") + " · CRM";
+        await loadTabs();
         route();
-      });
+      })();
     </script>
   </body>
 </html>

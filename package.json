@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.3.0",
-  "description": "CRM v5.3 : autobackup automatique de la base chaque 24 h (PostgreSQL .sql ou SQLite .db, rotation 10 jours), bouton « Tout télécharger (ZIP) » sur le PC, workflow n8n prêt à importer (Schedule → sauvegarde → Google Drive) + adresse hook n8n ; conserve la v5.2 : menus déroulants texte blanc, email PostgreSQL + variables d'environnement, Assistant IA mobile corrigé, colonnes personnalisées dans les formulaires contacts, envoi d'emails avec signature, Envoyés, seuls les nouveaux emails, contacts façon Google Sheets, MCP CRM (22 outils)",
+  "version": "5.4.0",
+  "description": "CRM v5.4 : comptes utilisateurs & rôles — l'admin crée les comptes et choisit ce que chacun voit (contacts/paiements/contrats partagés ; n8n, Email, IA et Paramètres réservés) + page Utilisateurs ; conserve la v5.3 : autobackup chaque 24 h (rotation 10 jours, ZIP PC, workflow n8n) et toutes les fonctions v5.0-5.2",
   "private": true,
   "type": "module",
   "main": "server.mjs",

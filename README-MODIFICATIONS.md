@@ -1,3 +1,49 @@
+# CRM v5.4 — Modifications apportées
+
+Version 5.4.0, construite sur la v5.3 (autobackup). **Toutes les fonctions existantes sont conservées** — cette version ajoute **les comptes utilisateurs & les rôles** : vous restez **l'administrateur**, vous créez des **comptes pour votre équipe** et vous décidez **ce que chacun peut voir**. Les listes **Contacts, Paiements et Contrats** sont partagées ; **Dashboard n8n, Email, Assistant IA (LibreChat) et Paramètres restent réservés** à l'administrateur — sauf si vous cochez explicitement l'accès pour quelqu'un.
+
+## 1. Page « Utilisateurs » — créez les comptes et donnez l'accès à qui vous voulez (nouveau)
+
+- Nouvelle rubrique **« Administration → Utilisateurs »** visible **uniquement par l'admin** (elle n'apparaît pas du tout dans le menu des autres comptes).
+- Bouton **« Nouveau → Créer un utilisateur »** : identifiant de connexion, mot de passe, rôle (**Utilisateur** ou **Administrateur**) et **cases à cocher des rubriques autorisées** — Accueil, Contacts, Tâches, Alertes, Contrats, Paiements, Dashboard n8n, Email, Consignes du chatbot, Assistant IA, Mémoire IA, Sites et apps, Paramètres.
+- **Accès par défaut d'un nouvel utilisateur** : Accueil + **Contacts + Contrats + Paiements** (partagés, comme demandé) + Tâches + Alertes. **Ni n8n, ni Email, ni IA, ni Paramètres** — sauf si vous cochez la case correspondante (« c'est moi qui donne accès à qui je veux »).
+- Par compte : **Modifier** (identifiant, mot de passe — laisser vide pour ne pas le changer —, rôle, rubriques), **Désactiver / Réactiver** (le compte ne peut plus se connecter), **Supprimer**.
+- Protections intégrées : impossible de **supprimer ou désactiver votre propre compte**, impossible de **retirer votre rôle admin** par erreur, impossible de **changer le rôle du dernier administrateur actif**. Un administrateur voit toujours tout.
+- Date de **création** et **dernière connexion** affichées pour chaque compte.
+
+## 2. Connexion multi-utilisateurs & pages adaptées à chaque compte (nouveau)
+
+- L'écran de connexion accepte **tous les comptes** : l'admin et chaque utilisateur se connectent avec leur identifiant/mot de passe. Les mots de passe sont stockés **hachés (scrypt salé)** — jamais en clair, jamais renvoyés par l'API.
+- **Votre compte admin est créé automatiquement au premier démarrage** avec les variables Coolify `ADMIN_USER` / `ADMIN_PASS` (comportement identique aux versions précédentes — rien à changer dans Coolify). Ces variables **restent valables en secours** ; pour l'usage quotidien, changez votre mot de passe dans Utilisateurs → Modifier.
+- **Le menu s'adapte** : un utilisateur ne voit que les rubriques qui lui sont autorisées (les rubriques masquées sont aussi retirées du menu mobile). Les **« Suivis n8n »** et le lien **Paramètres** disparaissent sans les accès correspondants.
+- **Le serveur protège aussi chaque API** (pas seulement l'affichage) : un utilisateur qui tente d'appeler une rubrique interdite reçoit « Accès refusé » (403). La **clé API** (`API_KEY`, utilisée par n8n, LibreChat, MCP et vos agents) conserve **tous les droits** — vos automatisations continuent de fonctionner sans aucune modification.
+- Détails adaptés aux droits : la carte **« Automatisation n8n »** de l'Accueil est masquée sans accès n8n ; les **alertes « Email reçu »** (cloche 🔔, onglet Alertes, badge) ne s'affichent que si la rubrique Email est autorisée ; la **Mémoire IA** de la fiche contact reste silencieuse sans accès IA ; un lien ou une page interdite renvoie automatiquement à la première rubrique permise.
+- **Protection des informations sensibles** : `/api/config` ne renvoie plus la **clé API**, les **adresses de webhooks** ni l'URL MCP aux comptes non-admin (sans accès Paramètres) ; `/api/settings` ne renvoie plus les **mots de passe** (mail, SMTP) ni les **tokens de webhooks** hors accès Paramètres.
+
+## 3. API & intégrations (nouveau)
+
+- `GET /api/auth/me` — compte connecté : identifiant, rôle, rubriques autorisées (l'interface s'adapte avec).
+- `GET /api/users` (liste), `POST /api/users` `{username, pass, role, perms}`, `PUT /api/users/{id}` `{username?, pass?, role?, perms?, active?}`, `DELETE /api/users/{id}` — **admin uniquement**.
+- Connexion : `POST /api/auth/login` identique (l'identifiant/mot de passe viennent d'un compte) — la session 30 jours contient maintenant le rôle.
+- OpenAPI 5.4.0 mise à jour (whoAmI, listUsers, createUser, updateUser, deleteUser).
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés).
+2. **Variables** : aucune nouvelle variable — `ADMIN_USER` / `ADMIN_PASS` servent à créer (et en secours) votre compte admin.
+3. Redéployez — rien à faire en base : la table `users` est créée automatiquement (SQLite comme PostgreSQL) et votre compte admin y est recréé avec vos variables actuelles. Ensuite : **Administration → Utilisateurs** pour créer les comptes de votre équipe.
+
+## Fichiers
+
+| Fichier | Changements v5.4 |
+|---|---|
+| `server.mjs` | Table `users` (username UNIQUE, pass scrypt salé, role, perms JSON, active, last_login) ; bootstrap du compte admin ; login multi-comptes (secours ADMIN_USER/ADMIN_PASS) ; token signé avec uid + rôle ; `authOf`/`isAdmin`/`can` ; contrôle d'accès par rubrique sur toutes les API (n8n/trackers→n8n, emails→mail, chat→ai, chatbot→settings…, export/hooks→ADMIN, config/notifications ouverts, alertes « email » filtrées sans accès mail) ; endpoints `/api/users` + `/api/auth/me` avec protections (dernier admin, compte propre) ; `/api/config` et `/api/settings` assainis pour les non-admins ; OpenAPI 5.4.0 ; version journal 5.4 |
+| `index.html` | `ME` + `can()` chargés au démarrage (`/api/auth/me`) ; NAV filtrée par droits + groupe **Administration → Utilisateurs** ; « Suivis n8n » et lien Paramètres conditionnels ; garde du routeur (redirection vers la première rubrique permise, page « Accès restreint ») ; page **Utilisateurs** (cartes par compte avec chips d'accès, menu Actions, formulaire créer/modifier avec cases de rubriques, activer/désactiver, supprimer) ; carte n8n de l'Accueil masquée sans droit ; fiche contact mémoire IA silencieuse sans droit IA ; Paramètres : carte n8n tolérante aux droits + carte Sécurité mise à jour |
+| `package.json` / `package-lock.json` | version 5.4.0 |
+| `Dockerfile` / `.dockerignore` / `n8n-autobackup.json` | inchangés |
+
+---
+
 # CRM v5.3 — Modifications apportées
 
 Version 5.3.0, construite sur la v5.2 (menus + email PostgreSQL + Assistant IA mobile + colonnes contacts). **Toutes les fonctions existantes sont conservées** — cette version ajoute **l'AUTOBACKUP** : sauvegarde automatique de la base **chaque 24 h** avec **rotation sur 10 jours**, bouton **« Tout télécharger (ZIP) »** pour copier les sauvegardes **sur votre PC**, et une **automatisation n8n** prête à importer (déclenchement 24 h → sauvegarde → Google Drive).
