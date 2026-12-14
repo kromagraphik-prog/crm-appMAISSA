@@ -1,3 +1,54 @@
+# CRM v5.3 — Modifications apportées
+
+Version 5.3.0, construite sur la v5.2 (menus + email PostgreSQL + Assistant IA mobile + colonnes contacts). **Toutes les fonctions existantes sont conservées** — cette version ajoute **l'AUTOBACKUP** : sauvegarde automatique de la base **chaque 24 h** avec **rotation sur 10 jours**, bouton **« Tout télécharger (ZIP) »** pour copier les sauvegardes **sur votre PC**, et une **automatisation n8n** prête à importer (déclenchement 24 h → sauvegarde → Google Drive).
+
+## 1. Autobackup — sauvegarde automatique chaque 24 h (nouveau)
+
+- **Activé dès le déploiement, sans réglage** : toutes les 24 h (vérification toutes les 10 minutes), le CRM crée une **sauvegarde complète de sa base** dans le dossier de données `backups/` (défaut `/data/backups`).
+  - **PostgreSQL** (`POSTGRES_URL` connecté) → un fichier **`.sql`** complet et restaurable : schéma réel (tables, colonnes, clés, index), **toutes les données** (contacts, colonnes personnalisées, emails reçus et envoyés, alertes, réglages, conversations IA, suivis n8n…), séquences remises à niveau. Restauration dans une base vide : `psql -h HOTE -U UTILISATEUR -d BASE -f crm-backup-….sql`. Accents, apostrophes, backslash et HTML des emails gérés (dollar-quoting UTF-8).
+  - **SQLite** (sans POSTGRES_URL) → un instantané **`.db`** cohérent (VACUUM INTO) : restauration en remplaçant `/data/crm.db`.
+- **Rotation 10 jours** : les **10 dernières** sauvegardes automatiques sont conservées — à la **11ᵉ**, la **plus ancienne est écrasée** automatiquement. Vos sauvegardes « manuelles » ne sont jamais effacées par la rotation.
+- **Aucun 2ᵉ PostgreSQL nécessaire** : les sauvegardes sont de simples fichiers dans le volume du serveur — elles survivent aux redéploiements (le volume `/data` est conservé).
+- **Réglages (facultatifs)** via variables Coolify : `BACKUP_INTERVAL_H` (défaut 24), `BACKUP_KEEP` (défaut 10), `BACKUP_DIR` (défaut `/data/backups`).
+- **Interrupteur dans l'application** : Paramètres → « 7 · Sauvegarde automatique » → bouton **Activer / Désactiver** (l'état est sauvegardé en base, il survit aux redémarrages).
+- Une erreur de sauvegarde est affichée dans la carte (et notée dans le journal du serveur) — la base elle-même n'est jamais touchée par la sauvegarde (lecture seule).
+
+## 2. Boutons de sauvegarde dans Paramètres → « 7 · Sauvegarde automatique » (nouveau)
+
+- **« Sauvegarder maintenant »** : crée une sauvegarde complète immédiatement (bouton avec état « Sauvegarde en cours… », toast de confirmation avec nom de fichier et taille).
+- **« Tout télécharger (ZIP) »** : **télécharge TOUTES les sauvegardes sur votre PC** en un seul ZIP (`crm-backups-AAAA-MM-JJ.zip`) avec un **LISEZMOI** (mode de restauration PostgreSQL/SQLite). ZIP construit par le serveur **sans nouvelle dépendance** (deflate natif).
+- **Liste des sauvegardes** : tableau avec nom, date, taille, type (Auto/Manuelle) et pour chacune **« Télécharger »** (un seul fichier) et **Supprimer**.
+- **Bandeaue d'état** : Autobackup actif/désactivé, intervalle, rétention, nombre de fichiers + taille totale, type de base (PostgreSQL `.sql` / SQLite `.db`), **dernière sauvegarde** (fichier + taille) et **prochaine sauvegarde** prévue.
+- La carte affiche le dossier réel des sauvegardes et précise qu'**aucun 2ᵉ PostgreSQL n'est nécessaire**.
+
+## 3. Autobackup automatisé avec n8n (nouveau)
+
+- **Adresse hook n8n** : `https://VOTRE-CRM/api/hooks/backup/<token>` — un appel (GET ou POST) déclenche la sauvegarde (rotation 10 jours appliquée) et renvoie le résultat en JSON ; avec **`?download=1`** il renvoie **directement le fichier** de sauvegarde. L'adresse est affichée et copiable dans Paramètres → 7 · Sauvegarde automatique (bouton **Régénérer** pour invalider l'ancienne).
+- **Workflow n8n prêt à importer** : bouton **« Télécharger le workflow n8n »** (le serveur génère le fichier `crm-autobackup-n8n.json` **avec votre adresse et votre token déjà remplis**). Le workflow contient :
+  1. **Schedule Trigger** — toutes les 24 h ;
+  2. **HTTP Request** — appelle le hook avec `?download=1` → reçoit le fichier de sauvegarde ;
+  3. **Google Drive** — envoie le fichier sur votre Drive (connectez votre compte ; remplaçable par S3, OneDrive, email…).
+  - Un exemplaire statique avec placeholders est aussi fourni : `n8n-autobackup.json`.
+- **API / agents** : `GET /api/backup` (état + liste), `POST /api/backup/run`, `POST /api/backup/auto {on}`, `POST /api/backup/token`, `GET /api/backup/download/<fichier>`, `GET /api/backup/download-all` (ZIP), `GET /api/backup/latest?key=CLE` (dernier fichier, pour n8n/scripts), `GET /api/backup/n8n-workflow`, `DELETE /api/backup/<fichier>`. Événement sortant `backup.created` envoyé au webhook n8n à chaque sauvegarde. OpenAPI 5.3.0 mise à jour.
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés ; `n8n-autobackup.json` est un exemplaire du workflow, pas requis au déploiement).
+2. **Variables** : aucune nouvelle variable obligatoire — l'autobackup est **actif par défaut** chaque 24 h avec rotation 10 jours (`BACKUP_INTERVAL_H`, `BACKUP_KEEP`, `BACKUP_DIR` facultatifs).
+3. Redéployez — rien à faire en base : le dossier `backups/` est créé automatiquement dans le volume `/data`. Ensuite : **Paramètres → 7 · Sauvegarde automatique** pour tout piloter (état, sauvegarde immédiate, ZIP PC, workflow n8n).
+
+## Fichiers
+
+| Fichier | Changements v5.3 |
+|---|---|
+| `server.mjs` | Service AUTOBACKUP : `BACKUP_DIR`/`BACKUP_INTERVAL_H`/`BACKUP_KEEP`, `pgBackupSql()` (dump PostgreSQL complet : schéma pg_catalog + INSERT dollar-quoting + setval + index), instantané SQLite `VACUUM INTO`, `createBackup()` (rotation 10 AUTO conservées), `backupStatus()`, planificateur `backupTick` (10 min / intervalle 24 h) ; constructeur **ZIP** sans dépendance (CRC32 + deflate) + LISEZMOI ; endpoints `/api/backup` (état, run, auto, token, download, download-all, latest, n8n-workflow, DELETE) ; webhook public `/api/hooks/backup/<token>` (?download=1) ; `/api/config` renvoie `backupHookUrl` ; événement `backup.created` ; OpenAPI 5.3.0 (backupStatus, runBackup, latestBackup) |
+| `index.html` | Paramètres : carte **« 7 · Sauvegarde automatique — Autobackup »** (bandeau état + prochaine/dernière, boutons « Sauvegarder maintenant » / « Tout télécharger (ZIP) » / Activer-Désactiver, tableau des sauvegardes avec Télécharger + Supprimer, section n8n : adresse copiable + Régénérer + « Télécharger le workflow n8n ») ; fonctions `V.bkLoad/bkRun/bkTog/bkDl/bkZip/bkDel/bkRegen/bkWf` ; helper `hs()` (tailles lisibles) ; lignes BACKUP_* dans « Variables Coolify » et tableau API |
+| `n8n-autobackup.json` | Nouveau — workflow n8n « Autobackup quotidien » statique (placeholders) ; la version personnalisée (URL + token réels) se télécharge depuis Paramètres |
+| `package.json` / `package-lock.json` | version 5.3.0 |
+| `Dockerfile` | inchangé |
+
+---
+
 # CRM v5.2 — Modifications apportées
 
 Version 5.2.0, construite sur la v5.1 (menus déroulants + colonnes contacts façon Google Sheets). **Toutes les fonctions existantes sont conservées** — cette version corrige les 4 problèmes signalés : **écriture bleue sur fond bleu dans les menus**, **configuration email perdue au redéploiement** (PostgreSQL + variables d'environnement), **Assistant IA inutilisable sur téléphone**, et **colonnes personnalisées introuvables à la création d'un contact**.

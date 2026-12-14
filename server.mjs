@@ -772,6 +772,229 @@ const mailCheck = async manual => {
 setTimeout(() => mailCheck().catch(() => {}), 6000);
 setInterval(() => mailCheck().catch(() => {}), MAIL_POLL);
 
+// =====================================================================
+// v5.3 : AUTOBACKUP — sauvegarde automatique de la base, chaque 24 h
+//  - PostgreSQL  : un fichier .sql complet (CREATE TABLE + INSERT) — restauration « psql -f »,
+//    PAS besoin d'un 2ᵉ PostgreSQL : les fichiers sont écrits dans le volume de données.
+//  - SQLite      : un instantané .db cohérent (VACUUM INTO).
+//  - Rétention   : les 10 dernières sauvegardes AUTO sont conservées — à la 11ᵉ, la plus ancienne
+//    est écrasée automatiquement (rotation 10 jours).
+//  - Variables Coolify (facultatives) : BACKUP_INTERVAL_H (défaut 24), BACKUP_KEEP (défaut 10),
+//    BACKUP_DIR (défaut <volume>/backups).
+//  - n8n : l'adresse /api/hooks/backup/<token> (affichée dans Paramètres) déclenche la sauvegarde ;
+//    le workflow prêt à importer est téléchargeable depuis Paramètres.
+// =====================================================================
+const BACKUP_DIR = env.BACKUP_DIR || (dataDir + '/backups');
+const BK_INT_H = Math.max(1, parseInt(env.BACKUP_INTERVAL_H, 10) || 24); // intervalle en heures
+const BK_KEEP = Math.max(1, parseInt(env.BACKUP_KEEP, 10) || 10);        // sauvegardes auto conservées (10 jours)
+try { fs.mkdirSync(BACKUP_DIR, { recursive: true }); } catch {}
+const BKNAME = /^crm-backup-(\d{4}-\d{2}-\d{2}_\d{6})-(auto|manual)(?:-\d+)?\.(sql|db)$/;
+const hSize = n => (n > 1048576 ? (n / 1048576).toFixed(1) + ' Mo' : n > 1024 ? Math.round(n / 1024) + ' Ko' : (n || 0) + ' o');
+const qIdent = s => '"' + String(s).replace(/"/g, '""') + '"';
+// Token du hook BACKUP : n8n déclenche la sauvegarde via /api/hooks/backup/<token> (affiché dans Paramètres)
+const backupToken = async () => { let t = await getSetting('backup_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('backup_hook_token', t); } return t; };
+// Liste des fichiers de sauvegarde (les plus récents d'abord)
+const backupFiles = () => {
+  try {
+    return fs.readdirSync(BACKUP_DIR).filter(f => BKNAME.test(f)).map(f => {
+      const st = fs.statSync(BACKUP_DIR + '/' + f);
+      return { file: f, size: st.size, sizeH: hSize(st.size), created: tsStr(st.mtime), kind: (f.match(BKNAME) || [])[2] || 'auto' };
+    }).sort((a, b) => b.file.localeCompare(a.file));
+  } catch { return []; }
+};
+// Littéral SQL PostgreSQL avec dollar-quoting ($b$…$b$) : gère apostrophes, backslash, HTML, accents
+const sqlStr = v => {
+  const s = String(v);
+  let tag = '$b$', i = 0;
+  while (s.includes(tag)) tag = '$b' + (++i) + '$';
+  return tag + s + tag;
+};
+// Dump SQL complet de la base PostgreSQL : schéma réel (tables, séquences, contraintes, index)
+// + toutes les données — restaurable dans une base VIDE avec « psql -f » (auto-incréments inclus)
+const pgBackupSql = async () => {
+  const L = [];
+  L.push('-- Sauvegarde CRM (PostgreSQL) du ' + tsStr(new Date()) + ' UTC');
+  L.push('-- Restauration dans une base VIDE :  psql -h HOTE -U UTILISATEUR -d BASE -f ' + 'crm-backup-….sql');
+  L.push("-- Les 10 dernières sauvegardes automatiques sont conservées par le CRM (rotation 10 jours).");
+  L.push("SET client_encoding = 'UTF8';");
+  L.push("SET search_path = public, pg_catalog;");
+  L.push('BEGIN;');
+  const tabs = (await all("SELECT tablename FROM pg_tables WHERE schemaname='public' ORDER BY tablename")).map(r => r.tablename);
+  for (const t of tabs) {
+    const tq = qIdent(t);
+    // colonnes réelles (type lisible via format_type) + valeur par défaut + NOT NULL
+    const cols = await all("SELECT a.attname name, pg_catalog.format_type(a.atttypid,a.atttypmod) type, a.attnotnull notnull, pg_get_expr(d.adbin,d.adrelid) def FROM pg_attribute a LEFT JOIN pg_attrdef d ON a.attrelid=d.adrelid AND a.attnum=d.adnum WHERE a.attrelid='public." + t + "'::regclass AND a.attnum>0 AND NOT a.attisdropped ORDER BY a.attnum");
+    if (!cols.length) continue;
+    // colonnes SERIAL (id…) : la séquence est créée AVANT la table pour que le DEFAULT nextval soit valide
+    const seqs = [];
+    for (const c of cols) {
+      if (!(c.def && /nextval\(/.test(c.def))) continue;
+      try {
+        const sq = await all("SELECT pg_get_serial_sequence('public." + t + "','" + String(c.name).replace(/'/g, "''") + "') seq");
+        const full = sq[0] && sq[0].seq;
+        if (!full) continue;
+        const bare = full.split('.').pop().replace(/"/g, '');
+        let sp = null;
+        try { sp = (await all("SELECT data_type, start_value, increment_by, min_value, max_value, cache_size, cycle FROM pg_sequences WHERE schemaname='public' AND sequencename='" + bare.replace(/'/g, "''") + "'"))[0]; } catch {}
+        seqs.push({ col: c.name, bare, full, sp });
+        L.push(sp
+          ? 'CREATE SEQUENCE IF NOT EXISTS ' + qIdent(bare) + ' AS ' + sp.data_type + ' START WITH ' + sp.start_value + ' INCREMENT BY ' + sp.increment_by + ' MINVALUE ' + sp.min_value + ' MAXVALUE ' + sp.max_value + ' CACHE ' + sp.cache_size + (sp.cycle ? ' CYCLE' : ' NO CYCLE') + ';'
+          : 'CREATE SEQUENCE IF NOT EXISTS ' + qIdent(bare) + ';');
+      } catch {}
+    }
+    const defs = cols.map(c => {
+      let s = '  ' + qIdent(c.name) + ' ' + c.type;
+      if (c.def) s += ' DEFAULT ' + c.def; // DEFAULT nextval valide : la séquence vient d'être créée
+      if (c.notnull) s += ' NOT NULL';
+      return s;
+    });
+    // contraintes (clé primaire, uniques…) — l'ordre des INSERT suit ensuite le schéma réel
+    try { const cons = await all("SELECT pg_get_constraintdef(oid) def FROM pg_constraint WHERE conrelid='public." + t + "'::regclass AND contype IN ('p','u')"); for (const c of cons) defs.push('  ' + c.def); } catch {}
+    L.push('CREATE TABLE IF NOT EXISTS ' + tq + ' (\n' + defs.join(',\n') + '\n);');
+    const rows = await all('SELECT * FROM ' + tq);
+    if (rows.length) {
+      const cn = Object.keys(rows[0]);
+      const head = 'INSERT INTO ' + tq + ' (' + cn.map(qIdent).join(', ') + ') VALUES ';
+      for (const r of rows) {
+        const vals = cn.map(k => {
+          const v = r[k];
+          if (v === null || v === undefined) return 'NULL';
+          if (typeof v === 'number') return String(v);
+          if (typeof v === 'boolean') return v ? 'TRUE' : 'FALSE';
+          return sqlStr(v);
+        });
+        L.push(head + '(' + vals.join(', ') + ') ON CONFLICT DO NOTHING;');
+      }
+      // rattache les séquences à leur colonne (comme un SERIAL natif) — AVANT le setval :
+      // pg_get_serial_sequence ne résout qu'une fois l'appartenance (OWNED BY) établie
+      for (const s of seqs) { try { L.push('ALTER SEQUENCE ' + qIdent(s.bare) + ' OWNED BY ' + tq + '.' + qIdent(s.col) + ';'); } catch {} }
+      // resynchronise la séquence de la colonne id (INSERT avec id explicites) — nom littéral de la
+      // séquence si détecté (le setval(pg_get_serial_sequence(…)) peut renvoyer NULL sur une table fraîchement restaurée)
+      const idSeq = seqs.find(s => s.col === 'id');
+      if (cn.includes('id')) {
+        try {
+          L.push(idSeq
+            ? "SELECT setval('" + idSeq.full.replace(/'/g, "''") + "', GREATEST((SELECT COALESCE(MAX(id),1) FROM " + tq + "), 1), true);"
+            : "SELECT setval(pg_get_serial_sequence('" + t + "', 'id'), GREATEST((SELECT COALESCE(MAX(id),1) FROM " + tq + "), 1), true);");
+        } catch {}
+      }
+    }
+  }
+  // index secondaires (recréés après les données)
+  try { for (const i of await all("SELECT indexdef FROM pg_indexes WHERE schemaname='public' AND indexname NOT LIKE '%_pkey'")) L.push(i.indexdef.replace(/^CREATE UNIQUE INDEX /, 'CREATE UNIQUE INDEX IF NOT EXISTS ').replace(/^CREATE INDEX /, 'CREATE INDEX IF NOT EXISTS ') + ';'); } catch {}
+  L.push('COMMIT;');
+  return L.join('\n') + '\n';
+};
+// Création d'une sauvegarde (kind = 'auto' ou 'manual') + rotation des 10 dernières AUTO
+let BK_BUSY = false;
+const createBackup = async kind => {
+  if (BK_BUSY) return { error: 'Une sauvegarde est déjà en cours — réessayez dans quelques secondes.' };
+  BK_BUSY = true;
+  try {
+    const d = new Date(), p2 = n => String(n).padStart(2, '0');
+    const stamp = d.getFullYear() + '-' + p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + '_' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+    const ext = pool ? '.sql' : '.db';
+    let file = 'crm-backup-' + stamp + '-' + kind + ext;
+    for (let n = 2; fs.existsSync(BACKUP_DIR + '/' + file); n++) file = 'crm-backup-' + stamp + '-' + kind + '-' + n + ext; // deux sauvegardes la même seconde : suffixe
+    const path = BACKUP_DIR + '/' + file;
+    if (pool) await fs.promises.writeFile(path, await pgBackupSql(), 'utf8');
+    else db.exec("VACUUM INTO '" + path.replace(/'/g, "''") + "'"); // instantané SQLite cohérent (crée le fichier)
+    if (kind === 'auto') for (const f of backupFiles().filter(x => x.kind === 'auto').slice(BK_KEEP)) { try { fs.unlinkSync(BACKUP_DIR + '/' + f.file); } catch {} }
+    const st = fs.statSync(path);
+    await setSetting('backup_last_at', tsStr(new Date()));
+    await setSetting('backup_last_file', file);
+    await setSetting('backup_last_size', String(st.size));
+    await setSetting('backup_last_error', '');
+    const kept = kind === 'auto' ? backupFiles().filter(x => x.kind === 'auto').length : undefined;
+    emit('backup.created', { file, size: st.size, kind });
+    console.log('Sauvegarde créée : ' + file + ' (' + hSize(st.size) + ')');
+    return { ok: 1, file, size: st.size, sizeH: hSize(st.size), kind, kept };
+  } catch (e) {
+    try { await setSetting('backup_last_error', String(e.message || e).slice(0, 200)); } catch {}
+    return { error: String(e.message || e) };
+  } finally { BK_BUSY = false; }
+};
+// État complet des sauvegardes (pour l'UI Paramètres)
+const backupStatus = async () => {
+  const files = backupFiles();
+  const last = await getSetting('backup_last_at');
+  const next = last ? new Date(new Date(String(last).replace(' ', 'T') + 'Z').getTime() + BK_INT_H * 3600e3) : null;
+  return {
+    enabled: (await getSetting('backup_auto')) !== '0', // activé par défaut
+    intervalH: BK_INT_H, keep: BK_KEEP, dialect: DIALECT, dir: BACKUP_DIR,
+    last, lastFile: await getSetting('backup_last_file'), lastSizeH: hSize(parseInt(await getSetting('backup_last_size'), 10) || 0),
+    next: next && !isNaN(next) ? tsStr(next) : '', error: (await getSetting('backup_last_error')) || '',
+    files, count: files.length, totalSizeH: hSize(files.reduce((s, f) => s + f.size, 0)),
+  };
+};
+// Planificateur : toutes les 10 minutes, si l'autobackup est actif et que 24 h se sont écoulées → sauvegarde
+let BK_CHECK = false;
+const backupTick = async () => {
+  if (BK_CHECK) return;
+  BK_CHECK = true;
+  try {
+    if ((await getSetting('backup_auto')) === '0') return;
+    const last = await getSetting('backup_last_at');
+    const lastMs = last ? new Date(String(last).replace(' ', 'T') + 'Z').getTime() : 0;
+    if (Date.now() - lastMs >= BK_INT_H * 3600e3) {
+      const r = await createBackup('auto');
+      if (r.error) console.error('Autobackup échoué : ' + r.error);
+    }
+  } catch (e) { console.error('backupTick : ' + (e.message || e)); }
+  finally { BK_CHECK = false; }
+};
+setTimeout(() => backupTick().catch(() => {}), 15000);
+setInterval(() => backupTick().catch(() => {}), 10 * 60e3);
+
+// ---------- v5.3 : ZIP sans dépendance (en-têtes locaux + central directory, deflate zlib) ----------
+const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+const zipFiles = entries => {
+  const parts = [], cd = []; let off = 0;
+  const dt = new Date();
+  const dTime = ((dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1)) & 0xFFFF;
+  const dDate = (((dt.getFullYear() - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate()) & 0xFFFF;
+  for (const ent of entries) {
+    const name = Buffer.from(ent.name, 'utf8');
+    const crc = crc32(ent.data);
+    const def = zlib.deflateRawSync(ent.data, { level: 6 });
+    const useDef = def.length < ent.data.length;
+    const data = useDef ? def : ent.data;
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); // drapeau UTF-8
+    h.writeUInt16LE(useDef ? 8 : 0, 8); h.writeUInt16LE(dTime, 10); h.writeUInt16LE(dDate, 12);
+    h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(ent.data.length, 22);
+    h.writeUInt16LE(name.length, 26); h.writeUInt16LE(0, 28);
+    parts.push(h, name, data);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8);
+    c.writeUInt16LE(useDef ? 8 : 0, 10); c.writeUInt16LE(dTime, 12); c.writeUInt16LE(dDate, 14);
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(ent.data.length, 24);
+    c.writeUInt16LE(name.length, 28); c.writeUInt32LE(0, 38); c.writeUInt32LE(off, 42);
+    cd.push(Buffer.concat([c, name]));
+    off += 30 + name.length + data.length;
+  }
+  const cdBuf = Buffer.concat(cd);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8); eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(cdBuf.length, 12); eocd.writeUInt32LE(off, 16);
+  return Buffer.concat([...parts, cdBuf, eocd]);
+};
+// Fichier d'explication joint au ZIP téléchargeable sur le PC
+const BK_README = () => [
+  'SAUVEGARDE CRM — ' + tsStr(new Date()) + ' UTC',
+  '',
+  'Contenu : une sauvegarde complète de la base du CRM.',
+  DIALECT === 'postgres'
+    ? 'Fichiers .sql (PostgreSQL) — restauration dans une base VIDE :\n  psql -h HOTE -U UTILISATEUR -d BASE -f crm-backup-….sql'
+    : 'Fichiers .db (SQLite) — restauration : arrêtez le CRM puis remplacez /data/crm.db par le fichier .db.',
+  '',
+  'Les 10 dernières sauvegardes automatiques sont conservées (rotation : à la 11ᵉ, la plus ancienne est effacée).',
+  'Vous pouvez aussi tout télécharger depuis le CRM : Paramètres → 7 · Sauvegarde automatique → « Tout télécharger (ZIP) ».',
+  '',
+].join('\n');
+
 // ---------- v5.0 : ENVOI d'emails — client SMTP natif (tls/net, sans dépendance) + signature ----------
 // L'email est construit en multipart/alternative (texte brut + HTML), la signature (Réglages → Email)
 // est ajoutée à la fin, le message est envoyé puis archivé dans mail_sent → onglet « Envoyés ».
@@ -923,9 +1146,12 @@ const spec = base => {
   paths['/api/emails/send'] = { post: op('sendEmail', 'Envoyer un email depuis la boîte connectée (SMTP) — la signature configurée est ajoutée automatiquement et l\'email est archivé dans l\'onglet « Envoyés »', { requestBody: body({ to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: S, body: S, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' } }) }) };
   paths['/api/emails/sent'] = { get: op('listSentEmails', 'Lister les emails envoyés depuis le CRM (destinataire, sujet, aperçu, date) — filtre q') };
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
+  paths['/api/backup'] = { get: op('backupStatus', 'État des sauvegardes : autobackup actif (chaque 24 h, 10 jours conservés), dernière/prochaine sauvegarde, liste des fichiers') };
+  paths['/api/backup/run'] = { post: op('runBackup', 'Créer une sauvegarde complète maintenant (fichier .sql PostgreSQL ou .db SQLite, rotation 10 jours)') };
+  paths['/api/backup/latest'] = { get: op('latestBackup', 'Télécharger la dernière sauvegarde (pour n8n : envoi vers Drive, un cloud…)', { parameters: [{ name: 'key', in: 'query', schema: S, description: 'clé API (Authorization Bearer acceptée aussi)' }] }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.2.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.3.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1120,7 +1346,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.2.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.3.0' } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1255,6 +1481,25 @@ http.createServer(async (req, res) => {
       }
       if (!out.length && !list.some(a => a && typeof a === 'object' && !Array.isArray(a))) return send(400, { error: 'Alerte vide — envoyez au moins {"title":"…","message":"…","severity":"critical"}.' });
       return send(200, { ok: 1, created: out.length });
+    }
+    // ----- v5.3 webhook public : DÉCLENCHEMENT de la sauvegarde depuis n8n (le token dans l'URL tient lieu d'authentification) -----
+    // GET/POST /api/hooks/backup/<token>            → crée la sauvegarde (rotation 10 jours) et renvoie le JSON résultat
+    // GET/POST /api/hooks/backup/<token>?download=1 → crée la sauvegarde ET renvoie directement le fichier (n8n → Drive)
+    if (p.startsWith('/api/hooks/backup/')) {
+      if (!['POST', 'GET'].includes(req.method)) return send(405, { error: 'GET ou POST attendu' });
+      const btok = await backupToken();
+      if (p !== '/api/hooks/backup/' + btok) return send(401, { error: "Lien invalide (token incorrect) — recopiez l'adresse affichée dans Paramètres → 7 · Sauvegarde automatique." });
+      const r2 = await createBackup(q.get('kind') === 'manual' ? 'manual' : 'auto');
+      if (r2.error) return send(500, r2);
+      if (q.get('download') === '1') {
+        try {
+          const buf = fs.readFileSync(BACKUP_DIR + '/' + r2.file);
+          res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length, 'content-disposition': 'attachment; filename="' + r2.file + '"', 'cache-control': 'no-store' });
+          return res.end(buf);
+        } catch (e2) { return send(500, { error: 'Sauvegarde créée mais fichier illisible : ' + e2.message }); }
+      }
+      const borigin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
+      return send(200, { ok: 1, file: r2.file, size: r2.size, sizeH: r2.sizeH, kept: r2.kept, downloadUrl: borigin + '/api/backup/download/' + r2.file + '?key=' + encodeURIComponent(KEY) });
     }
     // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
@@ -1747,6 +1992,73 @@ http.createServer(async (req, res) => {
       }
     }
 
+    // ----- v5.3 : sauvegardes — autobackup chaque 24 h (rétention 10 jours), sauvegarde manuelle,
+    // téléchargement PC (fichier unique ou ZIP complet), hook n8n, workflow n8n prêt à importer -----
+    // GET    /api/backup                → état + liste des fichiers (actif, prochaine, dernière, taille…)
+    // POST   /api/backup/run            → sauvegarde maintenant (comptabilisée « manual »)
+    // POST   /api/backup/auto {on}      → active / désactive l'autobackup quotidien
+    // POST   /api/backup/token          → régénère l'adresse n8n (ancienne adresse invalidée)
+    // GET    /api/backup/download/<f>   → télécharge une sauvegarde
+    // GET    /api/backup/download-all   → TOUT télécharger sur le PC (ZIP + LISEZMOI)
+    // GET    /api/backup/latest?key=CLE → dernier fichier (pour n8n / scripts, auth par ?key=)
+    // GET    /api/backup/n8n-workflow   → workflow n8n « Autobackup quotidien » prêt à importer
+    // DELETE /api/backup/<f>            → supprime un fichier de sauvegarde
+    if (r === 'backup') {
+      const bkSend = (path, name) => { const buf = fs.readFileSync(path); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': buf.length, 'content-disposition': 'attachment; filename="' + name + '"', 'cache-control': 'no-store' }); res.end(buf); };
+      if (req.method === 'GET' && !id) return send(200, await backupStatus());
+      if (req.method === 'POST' && id === 'run') { const r2 = await createBackup('manual'); return r2.error ? send(500, r2) : send(200, r2); }
+      if (req.method === 'POST' && id === 'auto') {
+        const on = !(b.on === false || b.on === '0' || b.on === 0);
+        await setSetting('backup_auto', on ? '1' : '0');
+        await setSetting('backup_last_error', '');
+        return send(200, { ok: 1, on });
+      }
+      if (req.method === 'POST' && id === 'token') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('backup_hook_token', t); return send(200, { ok: 1, token: t }); }
+      if (req.method === 'GET' && id === 'download-all') {
+        const files = backupFiles();
+        const entries = [{ name: 'LISEZMOI-SAUVEGARDE.txt', data: Buffer.from(BK_README(), 'utf8') }, ...files.map(f => ({ name: f.file, data: fs.readFileSync(BACKUP_DIR + '/' + f.file) }))];
+        const z = zipFiles(entries);
+        res.writeHead(200, { 'content-type': 'application/zip', 'content-length': z.length, 'content-disposition': 'attachment; filename="crm-backups-' + new Date().toISOString().slice(0, 10) + '.zip"', 'cache-control': 'no-store' });
+        return res.end(z);
+      }
+      if (req.method === 'GET' && id === 'n8n-workflow') {
+        const borigin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
+        const btok = await backupToken();
+        const wf = {
+          name: 'CRM — Autobackup quotidien (10 jours)',
+          nodes: [
+            { parameters: { rule: { interval: [{ field: 'hours', hoursInterval: BK_INT_H }] } }, id: 'f1a2b3c4-crm5-4a3b-8c1d-000000000001', name: 'Toutes les ' + BK_INT_H + ' h', type: 'n8n-nodes-base.scheduleTrigger', typeVersion: 1.2, position: [-460, 0] },
+            { parameters: { method: 'POST', url: borigin + '/api/hooks/backup/' + btok + '?download=1', options: { response: { response: { responseFormat: 'file', outputPropertyName: 'data' } } } }, id: 'f1a2b3c4-crm5-4a3b-8c1d-000000000002', name: 'Sauvegarde + fichier', type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, position: [-220, 0] },
+            { parameters: { operation: 'upload', name: "=CRM-Backup-{{ $now.format('yyyy-LL-dd_HHmm') }}." + (DIALECT === 'postgres' ? 'sql' : 'db'), driveId: { __rl: true, value: 'My Drive', mode: 'list', cachedResultName: 'My Drive' }, folderId: { __rl: true, value: 'root', mode: 'list', cachedResultName: 'Racine (My Drive)' }, options: {} }, id: 'f1a2b3c4-crm5-4a3b-8c1d-000000000003', name: 'Envoyer sur Google Drive', type: 'n8n-nodes-base.googleDrive', typeVersion: 3, position: [40, 0], credentials: { googleDriveOAuth2Api: { id: 'A_CONNECTER', name: 'Compte Google Drive (à connecter)' } } },
+          ],
+          connections: {
+            ['Toutes les ' + BK_INT_H + ' h']: { main: [[{ node: 'Sauvegarde + fichier', type: 'main', index: 0 }]] },
+            ['Sauvegarde + fichier']: { main: [[{ node: 'Envoyer sur Google Drive', type: 'main', index: 0 }]] },
+          },
+          settings: { executionOrder: 'v1' },
+          pinData: {},
+        };
+        res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="crm-autobackup-n8n.json"', 'cache-control': 'no-store' });
+        return res.end(JSON.stringify(wf, null, 2));
+      }
+      if (req.method === 'GET' && (id === 'download' || id === 'latest') && sub === undefined) {
+        // ?key=CLE accepté ici aussi (n8n / scripts) : la protection isAuthed a déjà validé au-dessus
+        const f = id === 'latest' ? (backupFiles()[0] || {}).file : null;
+        if (!f) return send(404, { error: 'Aucune sauvegarde disponible — lancez-en une d' + "'" + 'abord.' });
+        try { return bkSend(BACKUP_DIR + '/' + f, f); } catch { return send(404, { error: 'Fichier illisible' }); }
+      }
+      if (req.method === 'GET' && id === 'download' && sub) {
+        if (!BKNAME.test(sub)) return send(400, { error: 'Nom de fichier invalide' });
+        if (!fs.existsSync(BACKUP_DIR + '/' + sub)) return send(404, { error: 'Sauvegarde introuvable' });
+        try { return bkSend(BACKUP_DIR + '/' + sub, sub); } catch { return send(404, { error: 'Fichier illisible' }); }
+      }
+      if (req.method === 'DELETE' && id && BKNAME.test(id)) {
+        if (!fs.existsSync(BACKUP_DIR + '/' + id)) return send(404, { error: 'Sauvegarde introuvable' });
+        fs.unlinkSync(BACKUP_DIR + '/' + id);
+        return send(200, { ok: 1 });
+      }
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -1854,8 +2166,9 @@ http.createServer(async (req, res) => {
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       const tok = await hookToken();
       const atok = await alertToken();
+      const bktok = await backupToken();
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, contactHookUrl: origin + '/api/hooks/contact/' + tok, alertsHookUrl: origin + '/api/hooks/alerts/' + atok, mcpUrl: origin + '/mcp?token=' + encodeURIComponent(KEY), apiBase: origin, apiKey: KEY, botUrl: S.bot_webhook_url || hook || '' });
+      return send(200, { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, contactHookUrl: origin + '/api/hooks/contact/' + tok, alertsHookUrl: origin + '/api/hooks/alerts/' + atok, backupHookUrl: origin + '/api/hooks/backup/' + bktok, mcpUrl: origin + '/mcp?token=' + encodeURIComponent(KEY), apiBase: origin, apiKey: KEY, botUrl: S.bot_webhook_url || hook || '' });
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
     if (r === 'chat' && id === 'sessions' && req.method === 'GET') {
@@ -1924,7 +2237,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.2 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.3 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

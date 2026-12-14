@@ -3893,6 +3893,8 @@ pre code {
         return "il y a " + Math.floor(s / 86400) + " j";
       };
       const dur = (ms) => (ms == null ? "—" : ms < 1000 ? ms + " ms" : ms < 60000 ? (ms / 1000).toFixed(1) + " s" : Math.round(ms / 60000) + " min");
+      // v5.3 : taille lisible (sauvegardes)
+      const hs = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " Mo" : n > 1024 ? Math.round(n / 1024) + " Ko" : (n || 0) + " o");
       // Aplatisseur d'éléments n8n : un item = { json: {...} } → renvoie le contenu lisible (corrige flat() absente de l'original)
       const flat = (x) => (x && typeof x === "object" && x.json ? x.json : x && typeof x === "object" ? x : {});
       const sbd = (s) => {
@@ -5284,6 +5286,99 @@ pre code {
             toast("Échec du test : " + e2.message);
           }
         },
+        // ===== v5.3 : sauvegardes — autobackup 24 h (10 jours conservés), téléchargement PC, n8n =====
+        async bkLoad() {
+          const el = $("#bkstat"), bd = $("#bkbody");
+          if (!el) return;
+          const st = await api("backup").catch(() => null);
+          if (!st || st.error) {
+            el.innerHTML = '<span class="pill er"><span class="dot er"></span>Sauvegardes indisponibles</span>';
+            if (bd) bd.innerHTML = `<div class="empty">${e((st && st.error) || "Erreur de lecture des sauvegardes")}</div>`;
+            return;
+          }
+          el.innerHTML =
+            `<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <span class="pill ${st.enabled ? "ok" : "wa"}"><span class="dot ${st.enabled ? "ok" : "wa"}"></span>${st.enabled ? "Autobackup actif" : "Autobackup désactivé"}</span>
+              <span class="bd in">chaque ${e(String(st.intervalH))} h</span>
+              <span class="bd">${e(String(st.keep))} jours conservés</span>
+              <span class="bd">${e(String(st.count))} sauvegarde(s) · ${e(st.totalSizeH || "0 o")}</span>
+              <span class="bd">${st.dialect === "postgres" ? "PostgreSQL (.sql)" : "SQLite (.db)"}</span>
+              <button class="s" onclick="V.bkTog()">${st.enabled ? "Désactiver" : "Activer"}</button>
+            </div>
+            <div class="mut" style="font-size:12.5px;margin-top:6px">Dernière : ${st.last ? fd(st.last) + " — " + e(st.lastFile || "") + " (" + e(st.lastSizeH) + ")" : "aucune — la première part automatiquement"} · Prochaine : ${st.enabled && st.next ? fd(st.next) : "—"}</div>
+            ${st.error ? `<p class="late">${e(st.error)}</p>` : ""}`;
+          if (bd)
+            bd.innerHTML = st.files && st.files.length
+              ? `<div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fichier</th><th>Date</th><th>Taille</th><th>Type</th><th></th></tr></thead><tbody>${st.files
+                  .map(
+                    (f) =>
+                      `<tr><td class="mono" style="max-width:230px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(f.file)}">${e(f.file)}</td><td>${fd(f.created)}</td><td>${e(f.sizeH)}</td><td>${f.kind === "auto" ? "Auto" : "Manuelle"}</td><td style="text-align:right;white-space:nowrap"><button class="s" onclick="V.bkDl('${e(f.file)}')">${ic("dl")} Télécharger</button> <button class="s d" title="Supprimer cette sauvegarde" onclick="V.bkDel('${e(f.file)}')">${ic("trash")}</button></td></tr>`,
+                  )
+                  .join("")}</tbody></table></div><p class="mut" style="margin-top:8px">Les fichiers restent dans <code>${e(st.dir || "")}</code> (volume du serveur). « Tout télécharger » regroupe tout dans un ZIP sur votre PC.</p>`
+              : `<div class="empty">Aucune sauvegarde pour le moment — cliquez sur « Sauvegarder maintenant », ou laissez l'autobackup créer la première tout seul.</div>`;
+        },
+        async bkRun(btn) {
+          if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = ic("clock") + " Sauvegarde en cours…";
+          }
+          const r = await api("backup/run", "POST");
+          if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = ic("db") + " Sauvegarder maintenant";
+          }
+          if (r.error) return toast("Échec de la sauvegarde : " + r.error);
+          toast("Sauvegarde créée : " + r.file + " (" + hs(r.size) + ")");
+          this.bkLoad();
+        },
+        async bkTog() {
+          const st = await api("backup").catch(() => null);
+          const on = st ? !st.enabled : true;
+          const r = await api("backup/auto", "POST", { on });
+          if (r.error) return toast("Erreur : " + r.error);
+          toast(r.on ? "Autobackup activé — une sauvegarde complète chaque " + (st ? st.intervalH : 24) + " h" : "Autobackup désactivé");
+          this.bkLoad();
+        },
+        bkDl(file) {
+          location.href = "/api/backup/download/" + file;
+          toast("Téléchargement lancé : " + file);
+        },
+        bkZip() {
+          location.href = "/api/backup/download-all";
+          toast("Préparation du ZIP complet…");
+        },
+        async bkDel(file) {
+          if (!confirm("Supprimer la sauvegarde « " + file + " » ?\nCette action est définitive.")) return;
+          const r = await api("backup/" + file, "DELETE");
+          if (r.error) return toast("Erreur : " + r.error);
+          toast("Sauvegarde supprimée");
+          this.bkLoad();
+        },
+        async bkRegen() {
+          const r = await api("backup/token", "POST");
+          if (r && r.token) {
+            CFG.backupHookUrl = location.origin + "/api/hooks/backup/" + r.token;
+            toast("Nouvelle adresse n8n générée");
+            route();
+          }
+        },
+        async bkWf() {
+          try {
+            const r = await fetch("/api/backup/n8n-workflow", { credentials: "same-origin" });
+            if (!r.ok) throw new Error("HTTP " + r.status);
+            const bl = await r.blob();
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(bl);
+            a.download = "crm-autobackup-n8n.json";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+            toast("Workflow n8n téléchargé — dans n8n : Workflows → ⋯ → Import from file");
+          } catch (e2) {
+            toast("Échec du téléchargement : " + e2.message);
+          }
+        },
         akTog() {
           const el = $("#akv");
           const on = el.dataset.on == "1";
@@ -6318,6 +6413,7 @@ pre code {
   <tr><td class="mono">GET</td><td class="mono">/api/tasks · /api/contracts · /api/payments</td><td>Tâches, contrats, paiements</td></tr>
   <tr><td class="mono">POST</td><td class="mono">/api/hooks/alert</td><td>Alerte avec la clé Bearer (variante du Webhook Alertes)</td></tr>
   <tr><td class="mono">GET</td><td class="mono">/api/stats · /api/alerts</td><td>Compteurs du CRM et alertes</td></tr>
+  <tr><td class="mono">GET · POST</td><td class="mono">/api/backup · /api/backup/run</td><td>Sauvegardes : état, créer, télécharger (ZIP)</td></tr>
   <tr><td class="mono">GET</td><td class="mono">/api/export</td><td>Sauvegarde complète (cron n8n vers Drive/Sheets)</td></tr>
   </tbody></table></div><p class="mut" style="margin-top:8px">Exemple : <code>curl -H "Authorization: Bearer CLE" ${e(u)}/api/contacts</code> — schéma complet pour agents : <code>${e(u)}/openapi.json</code></p></div></details></div>
 
@@ -6332,13 +6428,20 @@ pre code {
   <div style="padding:2px 20px 14px">${mst && mst.configured ? (mst.active ? '<span class="pill ok"><span class="dot ok"></span>Surveillance active</span>' : '<span class="pill wa"><span class="dot wa"></span>Surveillance désactivée</span>') : '<span class="pill wa"><span class="dot wa"></span>Boîte non connectée</span>'} <code>${mst && mst.host ? e(mst.host) + ' · port ' + e(String(mst.port)) + ' — ' + e(mst.user || '') : 'Configurez votre serveur POP3 dans l\u2019onglet Email \u2192 R\u00e9glages'}</code></div>
   <details class="doc"><summary>Fournisseurs compatibles &amp; Gmail (mot de passe d'application)</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fournisseur</th><th>Serveur POP3</th><th>Port</th></tr></thead><tbody>${(V.MPROV || []).map(function (pr) { return '<tr><td>' + e(pr[0]) + '</td><td class="mono">' + pr[1] + '</td><td class="mono">' + pr[2] + '</td></tr>'; }).join('')}</tbody></table></div><p class="mut" style="margin-top:8px">Pour Gmail : activez la validation en deux étapes, créez un <b>mot de passe d'application</b> (Sécurité → Mots de passe d'application) et activez POP dans Gmail (Paramètres → Transfert et POP/IMAP). C'est ce mot de passe à 16 caractères qui va dans l'onglet Email → Réglages.</p></div></details></div>
 
+  <div class="card" id="cx-g"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>7 · Sauvegarde automatique — Autobackup</h3><div class="sub" style="margin:0">Chaque 24 h, le CRM enregistre une <b>sauvegarde complète</b> de votre base ${CFG.db && CFG.db.type === "postgres" ? "<b>PostgreSQL</b> (fichier .sql restaurable)" : "(fichier .db SQLite)"} dans son volume de données — <b>aucun 2ᵉ PostgreSQL nécessaire</b>. Les <b>10 dernières</b> sont conservées : à la 11ᵉ, la plus ancienne est effacée automatiquement (rotation 10 jours). Téléchargez tout sur votre PC d'un clic, ou laissez <b>n8n</b> automatiser le backup.</div></div><div class="act" style="display:flex;gap:8px"><button class="p" onclick="V.bkRun(this)">${ic("db")} Sauvegarder maintenant</button><button class="s" onclick="V.bkZip()">${ic("dl")} Tout télécharger (ZIP)</button></div></div>
+  <div style="padding:2px 20px 6px" id="bkstat"><div class="sk" style="height:60px"></div></div>
+  <div style="padding:4px 20px 10px" id="bkbody"><div class="sk" style="height:110px"></div></div>
+  <details class="doc"><summary>Automatiser avec n8n — workflow prêt à importer (toutes les 24 h → Drive)</summary><div class="dc"><p class="mut" style="margin-top:0">Le workflow automatise tout : <b>Déclencheur toutes les 24 h → appel de l'adresse ci-dessous (la sauvegarde se crée, les 10 derniers jours sont conservés) → fichier récupéré → envoyé sur votre Google Drive</b>. Importez le fichier téléchargé dans n8n (Workflows → ⋯ → Import from file), connectez votre compte Google dans le nœud Drive, puis activez. Si vous préférez un autre stockage, remplacez simplement le nœud Drive.</p><div class="hkurl" id="bkurl">${e(CFG.backupHookUrl || "")}</div><div class="fa" style="border:0;padding:10px 0 0"><button onclick="copyTxt(CFG.backupHookUrl,'Adresse copiée')">${ic("copy")} Copier l'adresse n8n</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.bkRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.bkWf()">${ic("dl")} Télécharger le workflow n8n</button></div></div></details>
+  </div>
+
   <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s.base || "N8N_URL manquant")}</code></p>${s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
   <div class="card"><h3>Sécurité — connexion</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Variables Coolify : <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code> — définissez <code>ADMIN_PASS</code> pour choisir votre mot de passe. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
           );
           brandUI();
+          V.bkLoad().catch(() => {}); // v5.3 : charge l'état des sauvegardes dans la carte 7
         },
       };
     </script>
