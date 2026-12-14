@@ -1,3 +1,46 @@
+# CRM v5.5 — Modifications apportées
+
+Version 5.5.0, construite sur la v5.4 (comptes utilisateurs & rôles). **Toutes les fonctions existantes sont conservées** — cette version apporte **le nouvel habillage SaaS futuriste** (mode « Nébuleuse ») et **l'accueil personnalisé « Bonjour [votre nom] »**.
+
+## 1. Accueil personnalisé — « Bonjour Yacine Seninai » (nouveau)
+
+- Le titre de l'Accueil affiche maintenant **« Bonjour / Bonsoir » suivi du nom du compte connecté** (le nom est en dégradé violet→cyan). Salutation adaptée à l'heure : Bonjour (5 h–18 h), Bonsoir (18 h–5 h), Bonne nuit (avant 5 h).
+- Le nom vient du nouveau champ **« Nom affiché »** de chaque compte (Administration → Utilisateurs → Modifier, ou à la création). **Sans nom affiché, l'identifiant de connexion est mis en forme** (première lettre de chaque mot en majuscule, points/tirets remplacés par des espaces : `yacine.seninai` → « Yacine Seninai »).
+- Sous le titre : la **date du jour en français** + « Espace administrateur » ou « Votre espace » selon le rôle.
+- Nouvelle **chip de compte en bas de la barre latérale** : avatar (initiale sur dégradé), nom affiché et rôle (Administrateur / Utilisateur). Elle se met à jour dès que vous modifiez votre propre compte.
+
+## 2. Design SaaS futuriste — mode « Nébuleuse » (nouveau)
+
+- **Le thème sombre devient le mode par défaut** (« Nébuleuse ») : fond bleu nuit profond, **fond aurora** (halos violet / cyan diffus) et **grille lumineuse** subtile en arrière-plan — l'esprit IA & automatisation. Le bouton **Mode sombre / Mode clair** reste disponible ; ceux qui avaient déjà choisi un mode le conservent.
+- **Page de connexion refaite** : fond animé aurora + grille, **carte glass** (verre dépoli) bordée d'un liseré dégradé, logo à halo pulsant, champs sombres à focus lumineux, bouton dégradé violet→cyan. Elle affiche désormais **le nom et le logo de votre entreprise** (configurés dans Paramètres → Image de marque).
+- **Cartes « glass »** (translucides, floutées) sur toute l'application, coins arrondis 16 px, bordures fines translucides ; les **KPI de l'Accueil** gagnent un liseré dégradé, de grands chiffres et un effet de survol.
+- **Boutons principaux en dégradé** violet→cyan avec halo lumineux ; **élément de menu actif** avec pilule dégradée et barre lumineuse ; menus déroulants et fenêtres en verre dépoli ; barres de défilement fines ; focus clavier visible partout ; respects de `prefers-reduced-motion`.
+- Le thème clair est lui aussi retouché (fond lavande, mêmes dégradés et halos, version douce) — l'application reste cohérente dans les deux modes.
+- **Aucune fonction ne change** : uniquement le CSS et les nouveaux éléments ci-dessus. L'accessibilité clavier et la navigation mobile (menu balayable) sont conservées.
+
+## 3. API & technique (nouveau)
+
+- Table `users` : nouvelle colonne **`dname`** (nom affiché) — créée automatiquement au démarrage (SQLite comme PostgreSQL), rien à faire en base.
+- `GET /api/auth/me` renvoie désormais **`dname`** ; `GET /api/users`, `POST /api/users` et `PUT /api/users/{id}` acceptent **`dname`** (80 caractères max, vide = effacé).
+- OpenAPI 5.5.0 mise à jour (whoAmI, createUser, updateUser avec dname).
+
+## Déploiement (Coolify)
+
+1. Remplacez `server.mjs`, `index.html`, `package.json`, `package-lock.json` par ceux de ce dossier (`Dockerfile`, `.dockerignore` inchangés).
+2. **Variables** : aucune nouvelle variable.
+3. Redéployez — la colonne `dname` est ajoutée automatiquement. Ensuite : **Administration → Utilisateurs → Modifier** votre compte → **Nom affiché : « Yacine Seninai »** → l'Accueil dit « Bonjour Yacine Seninai ».
+
+## Fichiers
+
+| Fichier | Changements v5.5 |
+|---|---|
+| `server.mjs` | Colonne `users.dname` (CREATE + ALTER automatique) ; `authOf` et `/api/auth/me` renvoient `dname` ; `POST`/`PUT /api/users` acceptent `dname` ; `GET /api/users` le renvoie ; **page de connexion refaite** (aurora, glass, logo/nom d'entreprise via `/api/config`) ; OpenAPI 5.5.0 ; journal de démarrage v5.5 |
+| `index.html` | **Habillage SaaS futuriste** (nouvelle couche CSS finale `#v55` : variables clair/sombre, aurora + grille en `body::before/::after`, cartes glass, KPI à liseré dégradé, boutons dégradés, menus/fenêtres verre, scrollbar fine, focus visible) ; **thème sombre par défaut** (localStorage.t sinon « dark ») ; **accueil personnalisé** (`dnName`/`greet`/`gsub`, titre « Bonjour … » avec dégradé de texte, date du jour) ; **chip de compte** en barre latérale (avatar, nom, rôle, mise à jour à la volée) ; formulaire Utilisateurs avec **« Nom affiché »** ; carte utilisateur avec avatar + nom affiché |
+| `package.json` / `package-lock.json` | version 5.5.0 |
+| `Dockerfile` / `.dockerignore` / `n8n-autobackup.json` | inchangés |
+
+---
+
 # CRM v5.4 — Modifications apportées
 
 Version 5.4.0, construite sur la v5.3 (autobackup). **Toutes les fonctions existantes sont conservées** — cette version ajoute **les comptes utilisateurs & les rôles** : vous restez **l'administrateur**, vous créez des **comptes pour votre équipe** et vous décidez **ce que chacun peut voir**. Les listes **Contacts, Paiements et Contrats** sont partagées ; **Dashboard n8n, Email, Assistant IA (LibreChat) et Paramètres restent réservés** à l'administrateur — sauf si vous cochez explicitement l'accès pour quelqu'un.

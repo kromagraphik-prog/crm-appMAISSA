@@ -44,13 +44,13 @@ const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || 
 const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
 // Identité de la requête : clé API (= admin, pour n8n/agents) OU session d'un utilisateur de la table users
 const authOf = async (req, q) => {
-  if (req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY) return { via: 'key', user: ADMIN_USER, uid: null, role: 'admin', perms: ['all'] };
+  if (req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY) return { via: 'key', user: ADMIN_USER, dname: null, uid: null, role: 'admin', perms: ['all'] };
   const t = tokenUser(cookies(req).crm_auth);
   if (!t) return null;
-  if (!t.uid) return t.role === 'admin' ? { via: 'session', user: t.u, uid: null, role: 'admin', perms: ['all'] } : null;
+  if (!t.uid) return t.role === 'admin' ? { via: 'session', user: t.u, dname: null, uid: null, role: 'admin', perms: ['all'] } : null;
   const u = await one('SELECT * FROM users WHERE id=?', t.uid);
   if (!u || !u.active) return null;
-  return { via: 'session', user: u.username, uid: u.id, role: u.role, perms: permsOf(u) };
+  return { via: 'session', user: u.username, dname: u.dname || null, uid: u.id, role: u.role, perms: permsOf(u) };
 };
 const isAdmin = a => !!a && a.role === 'admin';
 const can = (a, ...secs) => !!a && (a.perms.includes('all') || secs.some(s => a.perms.includes(s)));
@@ -67,29 +67,39 @@ const LOGIN_PAGE = () => `<!doctype html>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{min-height:100vh;display:grid;place-items:center;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-feature-settings:"cv11","ss01";background:linear-gradient(155deg,#07080d 0%,#0c0f1c 55%,#1a1f38 100%);color:#e6e8ee;padding:20px}
-.c{width:100%;max-width:380px;background:#fff;color:#101828;border-radius:20px;padding:36px 32px 30px;box-shadow:0 30px 80px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.25)}
-.mark{width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#6a63f6,#4f46e5 60%,#4338ca);display:grid;place-items:center;margin:0 auto 16px;color:#fff;box-shadow:0 6px 16px -4px rgba(79,70,229,.55),inset 0 1px 0 rgba(255,255,255,.28)}
-.mark svg{width:22px;height:22px}
-h1{font-size:18px;font-weight:700;text-align:center;letter-spacing:-.02em}
-.su{font-size:13px;color:#5a6678;text-align:center;margin:5px 0 24px}
-label{display:block;font-size:12px;font-weight:600;margin:0 0 5px;color:#101828}
-.iw{position:relative;margin-bottom:14px}
-.iw svg{position:absolute;left:11px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#98a1b2}
-input{width:100%;padding:10px 12px 10px 34px;border:1px solid #dce0e8;border-radius:10px;font-size:14px;font-family:inherit;background:#f7f8fa;color:#101828;outline:none;transition:border .15s,box-shadow .15s}
-input:focus{border-color:#6462f2;box-shadow:0 0 0 3.5px rgba(99,102,241,.15);background:#fff}
-button{width:100%;padding:11px;border:0;border-radius:10px;background:linear-gradient(180deg,#6664f0,#4f46e5);color:#fff;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;margin-top:6px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 2px 8px -1px rgba(79,70,229,.5);transition:background .15s,transform .1s}
-button:hover{background:linear-gradient(180deg,#7372f3,#5952ea)}
+body{min-height:100vh;display:grid;place-items:center;font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:#05070f;color:#e8ecf7;padding:20px;position:relative}
+.aur{position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(560px 420px at 12% 8%,rgba(124,92,255,.34),transparent 62%),radial-gradient(640px 480px at 88% 16%,rgba(34,211,238,.22),transparent 64%),radial-gradient(700px 560px at 55% 108%,rgba(99,102,241,.26),transparent 60%);filter:blur(8px);animation:drift 16s ease-in-out infinite alternate}
+@keyframes drift{0%{transform:translate3d(0,0,0) scale(1)}50%{transform:translate3d(0,-14px,0) scale(1.05)}100%{transform:translate3d(-12px,8px,0) scale(1.02)}}
+.grid{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.4;background-image:linear-gradient(rgba(148,163,184,.075) 1px,transparent 1px),linear-gradient(90deg,rgba(148,163,184,.075) 1px,transparent 1px);background-size:44px 44px;-webkit-mask-image:radial-gradient(760px 600px at 50% 42%,#000 30%,transparent 100%);mask-image:radial-gradient(760px 600px at 50% 42%,#000 30%,transparent 100%)}
+.c{position:relative;z-index:1;width:100%;max-width:400px;background:rgba(13,18,34,.72);backdrop-filter:blur(22px) saturate(140%);-webkit-backdrop-filter:blur(22px) saturate(140%);border:1px solid rgba(148,163,184,.16);border-radius:24px;padding:36px 32px 28px;box-shadow:0 40px 90px -20px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.06)}
+.c::before{content:"";position:absolute;top:0;left:24px;right:24px;height:1px;background:linear-gradient(90deg,transparent,rgba(139,123,255,.75),rgba(52,217,240,.75),transparent)}
+.mark{width:52px;height:52px;border-radius:16px;background:linear-gradient(135deg,#8b7bff,#6d4aff 45%,#22d0ee);display:grid;place-items:center;margin:0 auto 16px;color:#fff;box-shadow:0 10px 28px -6px rgba(109,74,255,.6),inset 0 1px 0 rgba(255,255,255,.3);position:relative}
+.mark::after{content:"";position:absolute;inset:-7px;border-radius:22px;border:1px solid rgba(139,123,255,.35);animation:pulse 2.6s ease-out infinite}
+@keyframes pulse{0%{opacity:.9;transform:scale(.92)}70%{opacity:0;transform:scale(1.14)}100%{opacity:0;transform:scale(1.14)}}
+.mark svg{width:24px;height:24px}
+.mark img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+h1{font-size:19px;font-weight:750;text-align:center;letter-spacing:-.02em}
+.su{font-size:12.5px;color:#9aa8c4;text-align:center;margin:6px 0 24px;line-height:1.45}
+label{display:block;font-size:11.5px;font-weight:650;margin:0 0 6px;color:#b9c3da;letter-spacing:.05em;text-transform:uppercase}
+.iw{position:relative;margin-bottom:15px}
+.iw svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:15px;height:15px;color:#7c8aa8}
+input{width:100%;padding:11px 12px 11px 36px;border:1px solid rgba(148,163,184,.22);border-radius:12px;font-size:14px;font-family:inherit;background:rgba(7,10,20,.55);color:#eef1fa;outline:none;transition:border .15s,box-shadow .15s,background .15s}
+input::placeholder{color:#5b6880}
+input:focus{border-color:#8b7bff;box-shadow:0 0 0 3.5px rgba(139,123,255,.18),0 0 18px -6px rgba(109,74,255,.55);background:rgba(7,10,20,.8)}
+button{width:100%;padding:12px;border:0;border-radius:12px;background:linear-gradient(100deg,#7c5cff,#5f8bff 55%,#22d0ee);color:#fff;font-size:14px;font-weight:650;font-family:inherit;cursor:pointer;margin-top:6px;box-shadow:0 8px 24px -8px rgba(109,74,255,.65),inset 0 1px 0 rgba(255,255,255,.22);transition:filter .15s,transform .1s}
+button:hover{filter:brightness(1.12)}
 button:active{transform:scale(.98)}
 button:disabled{opacity:.6;cursor:default}
-.err{display:none;background:#feefec;color:#d92d20;border:1px solid #f7c8c2;border-radius:10px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
-.ft{text-align:center;font-size:11.5px;color:#98a1b2;margin-top:18px}
+.err{display:none;background:rgba(248,113,113,.12);color:#ff9d9d;border:1px solid rgba(248,113,113,.32);border-radius:12px;padding:9px 12px;font-size:12.5px;margin-bottom:14px}
+.ft{text-align:center;font-size:11.5px;color:#7c8aa8;margin-top:18px}
+@media (prefers-reduced-motion:reduce){.aur,.mark::after{animation:none}}
 </style>
 </head>
 <body>
+<div class="aur"></div><div class="grid"></div>
 <form class="c" id="f">
   <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="10" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-  <h1>CRM</h1>
+  <h1 id="bn">CRM</h1>
   <div class="su">Connexion sécurisée — chacun avec son compte</div>
   <div class="err" id="err"></div>
   <label for="u">Identifiant</label>
@@ -101,6 +111,7 @@ button:disabled{opacity:.6;cursor:default}
 </form>
 <script>
 const f=document.getElementById("f"),err=document.getElementById("err"),b=document.getElementById("b");
+(async()=>{try{const r=await fetch("/api/config");const c=await r.json();if(c&&c.company){document.getElementById("bn").textContent=c.company;document.title=c.company+" — Connexion";if(c.logo){const m=document.querySelector(".mark");m.innerHTML='<img src="'+c.logo+'" alt="">'}}}catch{}})();
 f.onsubmit=async ev=>{ev.preventDefault();err.style.display="none";b.disabled=true;b.textContent="Connexion…";try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({user:document.getElementById("u").value.trim(),pass:document.getElementById("p").value})});if(r.ok)return void(location.href="/");const j=await r.json().catch(()=>({}));err.textContent=j.error||"Identifiant ou mot de passe incorrect";err.style.display="block"}catch{err.textContent="Connexion impossible — réessayez";err.style.display="block"}b.disabled=false;b.textContent="Se connecter"};
 </script>
 </body>
@@ -161,7 +172,7 @@ CREATE INDEX IF NOT EXISTS idx_audit ON audit_log(contact_id,id);
 CREATE TABLE IF NOT EXISTS contracts(id ${ID}, contact_id INTEGER, name TEXT, type TEXT, insurer TEXT, reference TEXT, premium ${R} DEFAULT 0, start TEXT, expiry TEXT, status TEXT DEFAULT 'actif', notes TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS payments(id ${ID}, contact_id INTEGER, contract_id INTEGER, label TEXT, amount ${R} DEFAULT 0, due TEXT, paid_at TEXT, status TEXT DEFAULT 'en attente', method TEXT, notes TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_pay ON payments(status,due);
-CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role TEXT DEFAULT 'user', perms TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created ${TS}, last_login TEXT);
+CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role TEXT DEFAULT 'user', perms TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created ${TS}, last_login TEXT, dname TEXT);
 `;
 if (pool) {
   for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
@@ -172,6 +183,8 @@ if (pool) {
 }
 try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
 try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
+// v5.5 : « nom affiché » de chaque compte — utilisé par l'accueil (« Bonjour Yacine Seninai ») et la barre latérale
+try { await (pool ? pool.query('ALTER TABLE users ADD COLUMN dname TEXT') : db.exec('ALTER TABLE users ADD COLUMN dname TEXT')); } catch {}
 // Nouveaux champs contact v4 : formation souhaitée, statut de suivi, commentaire libre
 for (const [col, def] of [['formation', 'TEXT'], ['statut', "TEXT DEFAULT 'Nouveau'"], ['commentaire', 'TEXT']]) {
   try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
@@ -1187,10 +1200,10 @@ const spec = base => {
   paths['/api/backup/latest'] = { get: op('latestBackup', 'Télécharger la dernière sauvegarde (pour n8n : envoi vers Drive, un cloud…)', { parameters: [{ name: 'key', in: 'query', schema: S, description: 'clé API (Authorization Bearer acceptée aussi)' }] }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
-  paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, rôle (admin|user) et rubriques autorisées') };
-  paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, set' } }) }) };
-  paths['/api/users/{id}'] = { put: op('updateUser', 'Modifier un compte (admin) : mot de passe, rôle, rubriques, actif/désactivé', { parameters: idp, requestBody: body({ username: S, pass: S, role: S, perms: { type: 'array', items: { type: 'string' } } }) }), delete: op('deleteUser', 'Supprimer un compte utilisateur (admin)', { parameters: idp }) };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.4.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, nom affiché, rôle (admin|user) et rubriques autorisées') };
+  paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, nom affiché, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, nom affiché, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, dname: { type: 'string', description: 'nom affiché (accueil « Bonjour … »)' }, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, set' } }) }) };
+  paths['/api/users/{id}'] = { put: op('updateUser', 'Modifier un compte (admin) : nom affiché, mot de passe, rôle, rubriques, actif/désactivé', { parameters: idp, requestBody: body({ username: S, pass: S, dname: S, role: S, perms: { type: 'array', items: { type: 'string' } } }) }), delete: op('deleteUser', 'Supprimer un compte utilisateur (admin)', { parameters: idp }) };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.5.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1575,27 +1588,30 @@ http.createServer(async (req, res) => {
       if (!ok) return send(403, { error: "Accès refusé — votre compte n'a pas accès à cette rubrique." });
     }
     // Qui est connecté (l'interface adapte le menu et les pages à partir de ces informations)
-    if (r === 'auth' && id === 'me' && req.method === 'GET') return send(200, { user: a.user, uid: a.uid, role: a.role, perms: a.perms, admin: isAdmin(a) });
+    if (r === 'auth' && id === 'me' && req.method === 'GET') return send(200, { user: a.user, dname: a.dname || null, uid: a.uid, role: a.role, perms: a.perms, admin: isAdmin(a) });
 
     // ----- v5.4 : gestion des utilisateurs (admin uniquement) — créer, modifier, activer/désactiver, supprimer -----
     if (r === 'users') {
       const lastAdmin = async tgt => (await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1")).n <= 1 && !!tgt && tgt.role === 'admin' && tgt.active == 1;
-      if (req.method === 'GET' && !id) return send(200, (await all('SELECT id,username,role,perms,active,created,last_login FROM users ORDER BY id')).map(u => ({ ...u, perms: permsOf(u) })));
+      if (req.method === 'GET' && !id) return send(200, (await all('SELECT id,username,dname,role,perms,active,created,last_login FROM users ORDER BY id')).map(u => ({ ...u, perms: permsOf(u) })));
       if (req.method === 'POST' && !id) {
         const un = String(b.username || '').trim();
         if (!un || /\s/.test(un)) return send(400, { error: 'Identifiant invalide (non vide, sans espaces)' });
         if (String(b.pass || '').length < 4) return send(400, { error: 'Mot de passe : 4 caractères minimum' });
         if (await one('SELECT id FROM users WHERE lower(username)=lower(?)', un)) return send(400, { error: 'Cet identifiant existe déjà' });
         const role = b.role === 'admin' ? 'admin' : 'user';
+        // v5.5 : « nom affiché » optionnel — c'est lui qui apparaît dans « Bonjour … » sur l'accueil
+        const dn = String(b.dname || '').trim().slice(0, 80);
         // v5.4 : un utilisateur créé sans préciser les rubriques reçoit le partage par défaut (contacts, contrats, paiements, accueil, tâches, alertes)
         const perms = role === 'admin' ? '["all"]' : JSON.stringify(b.perms === undefined ? DEF_PERMS : normPerms(b.perms));
-        const ins = await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', un, hashPass(b.pass), role, perms, tsStr(new Date()));
+        const ins = await run('INSERT INTO users(username,dname,pass,role,perms,active,created) VALUES(?,?,?,?,?,1,?)', un, dn || null, hashPass(b.pass), role, perms, tsStr(new Date()));
         return send(200, { ok: 1, id: ins.lastInsertRowid });
       }
       if (!id) return send(404, {});
       const tgt = await one('SELECT * FROM users WHERE id=?', id);
       if (!tgt) return send(404, { error: 'Utilisateur introuvable' });
       if (req.method === 'PUT') {
+        if (b.dname !== undefined) await run('UPDATE users SET dname=? WHERE id=?', String(b.dname).trim().slice(0, 80) || null, id); // v5.5 : nom affiché (chaîne vide = effacé)
         if (b.username !== undefined) {
           const un = String(b.username).trim();
           if (!un || /\s/.test(un)) return send(400, { error: 'Identifiant invalide' });
@@ -2367,7 +2383,7 @@ http.createServer(async (req, res) => {
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.4 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles | MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.5 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design SaaS futuriste', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

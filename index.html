@@ -3774,6 +3774,423 @@ pre code {
 }
 
     </style>
+<style id="v55">
+/* ======================================================================
+   v5.5 — Design SaaS futuriste « Nébuleuse »
+   Couche finale : variables refondues (clair raffiné + sombre nébuleuse),
+   fond aurora + grille lumineuse, cartes glass, dégradés violet→cyan,
+   halos lumineux, accueil personnalisé avec dégradé de texte.
+   Toutes les fonctions existantes sont conservées (CSS uniquement).
+   ====================================================================== */
+
+:root {
+  --bg: #f2f4fa;
+  --sf: rgba(255, 255, 255, 0.82);
+  --sf2: rgba(255, 255, 255, 0.95);
+  --line: rgba(13, 20, 40, 0.09);
+  --line2: rgba(13, 20, 40, 0.16);
+  --tx: #0c1222;
+  --mu: #5a6b88;
+  --mu2: #93a1bb;
+  --ac: #6d4aff;
+  --ac2: rgba(109, 74, 255, 0.1);
+  --ac3: #8b7bff;
+  --ok: #0eaa7c;
+  --okb: rgba(14, 170, 124, 0.1);
+  --er: #e5484d;
+  --erb: rgba(229, 72, 77, 0.1);
+  --wa: #d9880f;
+  --wab: rgba(217, 136, 15, 0.12);
+  --in: #2f6fed;
+  --inb: rgba(47, 111, 237, 0.1);
+  --sh: 0 1px 2px rgba(12, 18, 34, 0.05), 0 8px 24px -12px rgba(60, 60, 140, 0.18);
+  --sh2: 0 4px 12px rgba(12, 18, 34, 0.07), 0 16px 40px -16px rgba(60, 60, 140, 0.25);
+  --shd: 0 1px 2px rgba(12, 18, 34, 0.05);
+  --r: 10px;
+  --r2: 14px;
+  --r3: 18px;
+  --grd: linear-gradient(100deg, #7c5cff, #5f8bff 55%, #22d0ee);
+  --grd2: linear-gradient(135deg, #8b7bff, #6d4aff 45%, #22d0ee);
+  --aur1: rgba(109, 74, 255, 0.1);
+  --aur2: rgba(34, 208, 238, 0.09);
+  --aur3: rgba(79, 70, 229, 0.07);
+  --gridln: rgba(13, 20, 40, 0.032);
+  --glass: blur(16px) saturate(135%);
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #05070f;
+  --sf: rgba(16, 22, 40, 0.72);
+  --sf2: rgba(28, 36, 62, 0.9);
+  --line: rgba(148, 163, 190, 0.14);
+  --line2: rgba(148, 163, 190, 0.26);
+  --tx: #e9edf8;
+  --mu: #9aa8c6;
+  --mu2: #64748e;
+  --ac: #8b7bff;
+  --ac2: rgba(139, 123, 255, 0.13);
+  --ac3: #a89bff;
+  --ok: #2dd4a7;
+  --okb: rgba(45, 212, 167, 0.12);
+  --er: #ff6b81;
+  --erb: rgba(255, 107, 129, 0.12);
+  --wa: #ffc247;
+  --wab: rgba(255, 194, 71, 0.12);
+  --in: #58b6ff;
+  --inb: rgba(88, 182, 255, 0.12);
+  --sh: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 30px -14px rgba(0, 0, 0, 0.55);
+  --sh2: 0 4px 16px rgba(0, 0, 0, 0.45), 0 20px 50px -20px rgba(0, 0, 0, 0.6);
+  --shd: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --grd: linear-gradient(100deg, #8b7bff, #5f9dff 55%, #2fd9f5);
+  --grd2: linear-gradient(135deg, #8b7bff, #6d4aff 45%, #2fd9f5);
+  --aur1: rgba(124, 92, 255, 0.17);
+  --aur2: rgba(34, 208, 238, 0.12);
+  --aur3: rgba(79, 70, 229, 0.14);
+  --gridln: rgba(148, 163, 190, 0.05);
+  color-scheme: dark;
+}
+
+/* ---------- fond aurora + grille lumineuse (sous tout le contenu) ---------- */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 560px at 4% -6%, var(--aur1), transparent 62%),
+    radial-gradient(820px 520px at 102% 4%, var(--aur2), transparent 64%),
+    radial-gradient(1000px 680px at 50% 112%, var(--aur3), transparent 62%);
+}
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0.55;
+  background-image:
+    linear-gradient(var(--gridln) 1px, transparent 1px),
+    linear-gradient(90deg, var(--gridln) 1px, transparent 1px);
+  background-size: 46px 46px;
+  -webkit-mask-image: radial-gradient(1100px 720px at 62% 0%, #000 18%, transparent 92%);
+  mask-image: radial-gradient(1100px 720px at 62% 0%, #000 18%, transparent 92%);
+}
+
+/* ---------- barre latérale glass ---------- */
+aside {
+  background: var(--sf);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+  border-right: 1px solid var(--line);
+}
+.brand i#lg {
+  border-radius: 11px;
+  background: var(--grd2);
+  box-shadow: 0 6px 18px -4px rgba(109, 74, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+}
+.brand span {
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+#nav .sec {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--mu2);
+}
+#nav a,
+#setl {
+  border-radius: 10px;
+  transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+#nav a:hover,
+#setl:hover {
+  background: var(--sf2);
+  color: var(--tx);
+}
+#nav a.on {
+  background: var(--ac2);
+  color: var(--ac);
+  font-weight: 600;
+  box-shadow: inset 0 0 0 1px rgba(139, 123, 255, 0.22), 0 4px 14px -6px rgba(109, 74, 255, 0.4);
+}
+#nav a.on::before {
+  border-radius: 4px;
+  background: var(--grd);
+  box-shadow: 0 0 10px rgba(124, 92, 255, 0.8);
+}
+.side-b {
+  border-top: 1px solid var(--line);
+}
+.tg:hover {
+  background: var(--sf2);
+  color: var(--tx);
+}
+
+/* ---------- chip de compte (v5.5) ---------- */
+.av {
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  display: inline-grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 11px;
+  font-style: normal;
+  color: #fff;
+  background: var(--grd2);
+  flex-shrink: 0;
+}
+.acct {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--sf2);
+  margin-bottom: 4px;
+}
+.acct .av {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  font-size: 13px;
+  box-shadow: 0 4px 12px -4px rgba(109, 74, 255, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+.acct .ai {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+.acct .ai b {
+  font-size: 12.5px;
+  font-weight: 650;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.acct .ai small {
+  color: var(--mu2);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+}
+html[data-sb="1"] .acct {
+  padding: 6px;
+  justify-content: center;
+}
+html[data-sb="1"] .acct .ai {
+  display: none;
+}
+
+/* ---------- en-tête de page + accueil personnalisé ---------- */
+.top {
+  background: linear-gradient(to bottom, var(--bg) 55%, transparent);
+  backdrop-filter: blur(10px) saturate(130%);
+  -webkit-backdrop-filter: blur(10px) saturate(130%);
+}
+.top h2 {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+.top h2 .gn {
+  background: var(--grd);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+}
+.top p {
+  font-size: 12.5px;
+}
+
+/* ---------- cartes glass + KPI futuristes ---------- */
+.card,
+.kpi {
+  background: var(--sf);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.kpi {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+}
+.kpi::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--grd);
+  opacity: 0.9;
+}
+.kpi:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sh2);
+  border-color: var(--line2);
+}
+.kpi .ico {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.kpi b {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.card h3 {
+  letter-spacing: -0.012em;
+}
+
+/* ---------- boutons ---------- */
+button,
+.p {
+  border-radius: 10px;
+}
+.p {
+  background: var(--grd);
+  border: 1px solid transparent;
+  color: #fff;
+  font-weight: 600;
+  box-shadow: 0 6px 18px -6px rgba(109, 74, 255, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.p:hover {
+  background: var(--grd);
+  border-color: transparent;
+  filter: brightness(1.1);
+  box-shadow: 0 8px 22px -6px rgba(109, 74, 255, 0.65);
+}
+button:hover {
+  background: var(--sf2);
+}
+button:active,
+.p:active {
+  transform: scale(0.98);
+}
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--ac3);
+  outline-offset: 2px;
+}
+
+/* ---------- champs ---------- */
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  background: var(--sf2);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  color: var(--tx);
+}
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--ac);
+  box-shadow: 0 0 0 3.5px var(--ac2), 0 0 16px -6px rgba(109, 74, 255, 0.5);
+  outline: none;
+}
+::placeholder {
+  color: var(--mu2);
+  opacity: 1;
+}
+
+/* ---------- fenêtres & menus ---------- */
+dialog#d {
+  background: var(--sf);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 40px 90px -20px rgba(0, 0, 0, 0.55);
+}
+dialog#d::backdrop {
+  background: rgba(4, 6, 14, 0.6);
+  backdrop-filter: blur(4px);
+}
+.colpop {
+  background: var(--sf);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--sh2);
+}
+.mpit:hover {
+  background: var(--ac2);
+}
+.menu-btn {
+  background: var(--sf);
+  backdrop-filter: var(--glass);
+  -webkit-backdrop-filter: var(--glass);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+/* ---------- badges, pilules, états ---------- */
+.bd,
+.pill {
+  border-radius: 999px;
+  font-weight: 600;
+}
+.empty {
+  border: 1px dashed var(--line2);
+  border-radius: 12px;
+}
+th {
+  text-transform: uppercase;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  color: var(--mu2);
+}
+
+/* ---------- barres de défilement ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line2) transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: var(--line2);
+  border-radius: 99px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--mu2);
+  background-clip: content-box;
+}
+
+/* ---------- accessibilité ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+      </style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -3784,6 +4201,10 @@ pre code {
       <div class="brand"><i id="lg">C</i><span id="co">CRM</span></div>
       <nav id="nav"></nav>
       <div class="side-b">
+        <div class="acct" id="acct" hidden title="Compte connecté">
+          <span class="av" id="acctAv">A</span>
+          <span class="ai"><b id="acctNm">—</b><small id="acctRl">—</small></span>
+        </div>
         <button class="tg" id="sbt" onclick="V.sbT()" title="Réduire ou déplier le menu">
           <span id="sbi"></span><span><em id="sbt2">Réduire le menu</em></span>
         </button>
@@ -3881,8 +4302,30 @@ pre code {
       // ===== v5.4 : utilisateur connecté & droits par rubrique =====
       // ME est chargé au démarrage (/api/auth/me) : rôle admin (tous les accès) ou utilisateur
       // limité aux rubriques cochées par l'admin dans la page « Utilisateurs ».
-      let ME = { user: "admin", role: "admin", perms: ["all"], admin: true, uid: null };
+      let ME = { user: "admin", role: "admin", perms: ["all"], admin: true, uid: null, dname: null };
       const can = (...ss) => !!ME.admin || ME.perms.includes("all") || ss.some((s) => ME.perms.includes(s));
+      // ===== v5.5 : accueil personnalisé — « Bonjour Yacine Seninai » avec le nom affiché du compte =====
+      // Le nom affiché se règle dans Administration → Utilisateurs → Modifier ; à défaut, l'identifiant est mis en forme.
+      const dnName = () => {
+        const s = String(ME.dname || ME.user || "").trim().replace(/[_\.]+/g, " ").replace(/\s+/g, " ");
+        return s.replace(/(^|\s)(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+      };
+      const greet = () => {
+        const h = new Date().getHours();
+        return (h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir") + ' <span class="gn">' + e(dnName() || "Compte") + "</span>";
+      };
+      const gsub = () =>
+        new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (ME.admin ? " · Espace administrateur" : " · Votre espace");
+      // v5.5 : met à jour la chip de compte de la barre latérale (nom affiché + rôle)
+      const acctUpd = () => {
+        try {
+          const nm = dnName();
+          $("#acctAv").textContent = (nm || "A").trim()[0].toUpperCase();
+          $("#acctNm").textContent = nm || "Compte";
+          $("#acctRl").textContent = ME.admin ? "Administrateur" : "Utilisateur";
+          $("#acct").hidden = false;
+        } catch {}
+      };
       const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", set: "Paramètres" };
       const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -4209,7 +4652,7 @@ pre code {
           );
         },
         async dash() {
-          M("Bonjour 👋", V.ddNew(), SK);
+          M(greet(), V.ddNew(), SK, gsub());
           const [s, al, tk, au, st] = await Promise.all([
             api("stats"),
             api("alerts?status=unread"),
@@ -4231,7 +4674,7 @@ pre code {
                   : `<p><span class="pill er"><span class="dot er"></span>n8n en erreur</span></p><p class="late">${e(st.error || "")}</p>`
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
-          M("Bonjour 👋", V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
+          M(greet(), V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
   ${can("n8n") ? `<div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>` : ""}
@@ -4244,6 +4687,7 @@ pre code {
       )
       .join("") || '<div class="mut">Aucune action enregistrée.</div>'
   }</div></div></div>`,
+            gsub(),
           );
         },
         // ===== Alertes & notifications =====
@@ -6412,7 +6856,7 @@ pre code {
             : acc.length
               ? acc.map((p) => `<span class="bd">${e(SECT_LB[p] || p)}</span>`).join(" ")
               : '<span class="mut">Aucun accès</span>';
-          return `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:4px;flex-wrap:wrap"><div style="min-width:0"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${e(u.username)} ${adm ? '<span class="bd in">Administrateur</span>' : '<span class="bd">Utilisateur</span>'}${u.active ? "" : '<span class="bd er">Désactivé</span>'}${u.username === ME.user ? '<span class="mut" style="font-size:12px;font-weight:500">(vous)</span>' : ""}</h3><div class="chips" style="margin-top:6px">${chips}</div></div><div class="act" style="display:flex;gap:8px;align-items:center">${this.dd(
+          return `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:4px;flex-wrap:wrap"><div style="min-width:0"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${u.dname ? `<span class="av av-s">${e(u.dname.trim()[0].toUpperCase())}</span>` : ""}${e(u.username)} ${u.dname ? `<span class="mut" style="font-size:12.5px;font-weight:500">· ${e(u.dname)}</span>` : ""} ${adm ? '<span class="bd in">Administrateur</span>' : '<span class="bd">Utilisateur</span>'}${u.active ? "" : '<span class="bd er">Désactivé</span>'}${u.username === ME.user ? '<span class="mut" style="font-size:12px;font-weight:500">(vous)</span>' : ""}</h3><div class="chips" style="margin-top:6px">${chips}</div></div><div class="act" style="display:flex;gap:8px;align-items:center">${this.dd(
             "ddu" + u.id,
             "Actions",
             "list",
@@ -6453,6 +6897,7 @@ pre code {
           dlg(
             `<form id="f"><div class="dhead"><div><h3>${title}</h3><div class="sub">${u.id ? "Modifiez le compte puis enregistrez." : "Créez le compte, puis cochez ce que cette personne pourra voir."}</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
 <label>Identifiant de connexion</label><input name="username" value="${e(u.username || "")}" autocomplete="off" required>
+<label>Nom affiché <span class="mut" style="font-weight:400">— apparaît dans « Bonjour … » sur l'accueil et dans la barre latérale</span></label><input name="dname" value="${e(u.dname || "")}" placeholder="Ex. : Yacine Seninai" maxlength="80" autocomplete="off">
 <label>Mot de passe ${u.id ? '<span class="mut" style="font-weight:400">— laisser vide = inchangé</span>' : ""}</label><input name="pass" type="password" autocomplete="new-password" ${u.id ? "" : "required"} placeholder="${u.id ? "•••••••• (inchangé)" : "4 caractères minimum"}">
 <label>Rôle</label><select name="role" onchange="V._usrRole(this)"><option value="user"${adm ? "" : " selected"}>Utilisateur — accès limité aux rubriques cochées</option><option value="admin"${adm ? " selected" : ""}>Administrateur — voit tout, comme moi</option></select>
 <label style="margin-top:6px">Rubriques accessibles <span class="mut" style="font-weight:400">(pour un compte « Utilisateur »)</span></label>
@@ -6464,7 +6909,7 @@ pre code {
             ev.preventDefault();
             const d = Object.fromEntries(new FormData(ev.target));
             const perms = [...ev.target.querySelectorAll('input[name="perm"]:checked')].map((x) => x.value);
-            const payload = { username: d.username, role: d.role, perms: d.role === "admin" ? undefined : perms, active: d.active ? 1 : 0 };
+            const payload = { username: d.username, dname: (d.dname || "").trim(), role: d.role, perms: d.role === "admin" ? undefined : perms, active: d.active ? 1 : 0 };
             if (d.pass) payload.pass = d.pass;
             await cb(payload);
             cl();
@@ -6493,6 +6938,11 @@ pre code {
           this.usrForm("Modifier — " + u.username, u, async (p) => {
             const r = await api("users/" + id, "PUT", p);
             toast(r.error ? "Erreur : " + r.error : "Utilisateur modifié");
+            // v5.5 : si le compte modifié est le vôtre, rafraîchit l'identité (nom affiché) et la chip de la barre latérale
+            if (!r.error && Number(id) === ME.uid) {
+              try { const me = await api("auth/me"); if (me && !me.error) ME = me; } catch {}
+              acctUpd();
+            }
           });
         },
         usrTog(id, on) {
@@ -7149,6 +7599,12 @@ pre code {
       $("#sbi").innerHTML = ic("back");
       if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = "Déplier le menu"; }
       $("#lgi").innerHTML = ic("out");
+      // v5.5 : thème « Nébuleuse » (sombre) par défaut — le bouton Mode sombre/clair reste disponible
+      try {
+        const t0 = localStorage.t;
+        if (t0) document.documentElement.dataset.theme = t0;
+        else { localStorage.t = "dark"; document.documentElement.dataset.theme = "dark"; }
+      } catch {}
       th();
       (async () => {
         // v5.4 : l'identité (rôle + rubriques autorisées) est chargée AVANT le menu et la première page
@@ -7156,6 +7612,8 @@ pre code {
           const me = await api("auth/me");
           if (me && !me.error) ME = me;
         } catch {}
+        // v5.5 : chip de compte dans la barre latérale — nom affiché + rôle
+        acctUpd();
         const c = await api("config").catch(() => ({}));
         CFG = c;
         if (c.n8n && can("n8n")) api("n8n/workflows").catch(() => {}); // préchauffe : la fenêtre « Nouveau suivi » s'ouvre instantanément
