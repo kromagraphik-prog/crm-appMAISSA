@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.12.0",
-  "description": "CRM v5.12 : la bulle de l'Assistant IA est désormais déplaçable partout à l'écran (souris et tactile, position mémorisée), le chat est entièrement redessiné (messages aérés, avatar du logo dans l'en-tête, écran d'accueil avec l'avatar dot), et l'assistant n'affiche plus qu'un seul agent « Agent Kroma » avec son logo Kroma officiel (le « K » a disparu) ; conserve la v5.10/v5.11 et tout le reste",
+  "version": "5.13.0",
+  "description": "CRM v5.13 : chat de l'Assistant IA épuré (pied du composeur, sous-titre de l'en-tête, suggestions et paragraphe d'accueil retirés), composeur sans rectangle interne (halo de focus supprimé), bulle IA en GLOW pulsant qui se met à flotter au survol de la souris, nouvel avatar dot (boule verte) sur la bulle ; conserve la v5.10 à v5.12 et tout le reste",
   "private": true,
   "type": "module",
   "main": "server.mjs",

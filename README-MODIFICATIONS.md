@@ -1,4 +1,41 @@
-# CRM v5.12 — Modifications apportées
+# CRM v5.13 — Modifications apportées
+
+Version 5.13.0, construite sur la v5.12. **Toutes les fonctions existantes sont conservées** — cette version suit vos retours : le **chat est épuré** des textes inutiles, le **composeur n'a plus de rectangle interne**, la **bulle est en GLOW** (halo lumineux pulsant) et **se met à flotter quand la souris la survole**, et la bulle porte le **nouvel avatar dot** (la boule verte fournie).
+
+## 1. Chat épuré — textes retirés
+
+- **Pied du composeur supprimé** : « Entrée : envoyer · Maj+Entrée : nouvelle ligne » et « Agent Kroma peut faire des erreurs » n'apparaissent plus — le composeur s'arrête proprement sous le champ.
+- **En-tête allégé** : le statut affiche seulement « En ligne » (le « · répond en quelques secondes » est retiré).
+- **Écran d'accueil réduit à l'essentiel** : l'avatar et « Bonjour, je suis Agent Kroma ! » restent ; le paragraphe descriptif et les **3 suggestions cliquables sont retirés** (même épurage sur la page « Assistant IA »).
+
+## 2. Composeur : plus de rectangle interne
+
+- Le **halo de focus du champ** (un petit rectangle arrondi violet clair qui s'affichait à l'intérieur de la pilule quand on écrivait) est supprimé — dans la bulle **et** sur la page « Assistant IA ». La pilule garde son contour accent quand le champ est actif.
+
+## 3. Bulle en GLOW + flottement au survol
+
+- **Glow permanent** : la bulle porte un **halo lumineux doux** (vert + accent) qui **respire lentement** (pulsation 3,2 s) — elle est visible de loin et vivante, sans crier.
+- **Flottement au survol** : dès que la souris passe sur la bulle, elle **se met à flotter** (montée-descente douce) tant que le curseur reste dessus — le halo s'intensifie en même temps.
+- Le **glisser-déposer reste prioritaire** : pendant le déplacement, glow et flottement se coupent pour rester précis ; position toujours mémorisée.
+
+## 4. Nouvel avatar dot (boule verte)
+
+- L'image fournie remplace la précédente **sur la bulle** (bouton flottant) et **à l'écran d'accueil du chat**. Toujours **intégrée dans l'application** (aucun fichier à déployer).
+
+## 5. Vérifications effectuées
+
+- Test navigateur complet : connexion, bulle avec **animation glow** active (animationName vérifié), flottement au survol, **déplacement + mémorisation**, ouverture du panneau, en-tête « En ligne » seul, **accueil sans suggestions ni paragraphe**, **composeur sans halo interne** (box-shadow calculée = none même champ actif), envoi d'un message (erreur webhook propre), page `#ai` épurée — **0 erreur JavaScript**.
+- Syntaxe revalidée (`node --check` sur `server.mjs`, les 5 blocs de `index.html`) ; `server.mjs` inchangé.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | CSS `.fxbtn` (glow + flottement), `.fxbar textarea` / `.aib textarea` (halo retiré), CSS `.fxfoot` / `.fxhints` / `.fxwelcome p` supprimés ; rendu `FX.render` / `FX.welcome` / `V.empty` épurés ; nouvel avatar dot |
+| `package.json` / `package-lock.json` | version 5.13.0 |
+| `server.mjs`, données, fonctions, rôles | **inchangés** |
+
+---
+
+## Conservé de la v5.12 (rappel)
 
 Version 5.12.0, construite sur la v5.11. **Toutes les fonctions existantes sont conservées** — cette version suit vos retours sur la bulle IA : **elle se déplace où vous voulez**, le **design du chat change** (plus aéré et plus clair), l'assistant n'affiche **plus qu'un seul agent — Agent Kroma** — et le **logo Kroma officiel** remplace le « K », tandis que la **bulle porte l'avatar dot** fourni.
 
