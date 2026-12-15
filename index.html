@@ -4283,24 +4283,26 @@ td.ced input {
       .fcard small { font-size: 11.5px; }
       .fcard .fcgo { padding-top: 7px; font-size: 11.5px; }
     
-      /* ===== v5.11 : Assistant IA — bulle de chat flottante (style ChatGPT, design Attio × Twenty) ===== */
-      .fxbtn{position:fixed;right:22px;bottom:22px;z-index:70;width:54px;height:54px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:#18181b;color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 28px rgba(15,23,42,.24),0 2px 6px rgba(15,23,42,.14);transition:transform .15s,box-shadow .15s;padding:0}
-      .fxbtn:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(15,23,42,.28),0 3px 8px rgba(15,23,42,.16)}
-      .fxbtn .ic{width:24px;height:24px}
-      .fxbtn .fxpres{position:absolute;right:3px;bottom:3px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #18181b}
-      .fxbtn .fxbadge{position:absolute;top:-4px;right:-2px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--ac);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;box-shadow:0 2px 6px rgba(79,70,229,.4)}
-      [data-theme="dark"] .fxbtn{background:#1e2433;border-color:#2a3346}
-      [data-theme="dark"] .fxbtn .fxpres{border-color:#1e2433}
-      .fxpanel{position:fixed;right:22px;bottom:88px;z-index:70;width:402px;max-width:calc(100vw - 24px);height:min(640px,calc(100vh - 108px));background:var(--sf);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(15,23,42,.22),0 4px 16px rgba(15,23,42,.08);display:flex;flex-direction:column;overflow:hidden;transform-origin:100% 100%;animation:fxin .18s cubic-bezier(.2,.8,.3,1)}
+      /* ===== v5.12 : Assistant IA — bulle déplaçable + chat redessiné, agent unique « Agent Kroma » ===== */
+      .fxbtn{position:fixed;right:22px;bottom:22px;z-index:70;width:58px;height:58px;border-radius:50%;border:1px solid var(--line);background:#fff;display:grid;place-items:center;cursor:grab;box-shadow:0 12px 30px rgba(15,23,42,.20),0 2px 8px rgba(15,23,42,.10);transition:box-shadow .15s,transform .15s;padding:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+      .fxbtn:hover{transform:translateY(-2px);box-shadow:0 16px 38px rgba(15,23,42,.26),0 3px 10px rgba(15,23,42,.12)}
+      .fxbtn.dragging{cursor:grabbing;transform:none;transition:none;box-shadow:0 18px 44px rgba(15,23,42,.30)}
+      .fxbtn img{width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none}
+      .fxbtn .fxpres{position:absolute;right:3px;bottom:3px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #fff;z-index:2}
+      .fxbtn .fxbadge{position:absolute;top:-3px;right:-1px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--ac);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;box-shadow:0 2px 6px rgba(79,70,229,.4);z-index:2}
+      [data-theme="dark"] .fxbtn{background:#f4f5f7;border-color:#2a3346}
+      [data-theme="dark"] .fxbtn .fxpres{border-color:#f4f5f7}
+      .fxpanel{position:fixed;right:22px;bottom:94px;z-index:70;width:400px;max-width:calc(100vw - 16px);height:min(620px,calc(100vh - 112px));background:var(--sf);border:1px solid var(--line);border-radius:18px;box-shadow:0 32px 80px rgba(15,23,42,.24),0 6px 20px rgba(15,23,42,.10);display:flex;flex-direction:column;overflow:hidden;transform-origin:100% 100%;animation:fxin .18s cubic-bezier(.2,.8,.3,1)}
       .fxpanel[hidden],.fxbadge[hidden]{display:none}
       @keyframes fxin{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
       .fxpanel.fxclosing{animation:fxout .13s ease forwards}
       @keyframes fxout{to{opacity:0;transform:scale(.96) translateY(8px)}}
-      .fxhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--sf)}
-      .fxhead .fxav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
-      .fxhead .fxav .ic{width:17px;height:17px}
+      .fxhead{display:flex;align-items:center;gap:11px;padding:13px 14px;border-bottom:1px solid var(--line);background:var(--sf)}
+      .fxhead .fxav{width:38px;height:38px;border-radius:50%;overflow:hidden;flex-shrink:0;box-shadow:0 0 0 2px var(--sf),0 0 0 3.5px var(--line2)}
+      .fxav{display:inline-grid;place-items:center}
+      .fxav img{width:100%;height:100%;object-fit:cover;border-radius:50%;pointer-events:none}
       .fxhead .fxwho{min-width:0;flex:1}
-      .fxhead .fxwho b{display:block;font-size:13.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fxhead .fxwho b{display:block;font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .fxhead .fxwho small{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mu)}
       .fxhead .fxwho small i{width:7px;height:7px;border-radius:50%;background:#22c55e;flex-shrink:0;animation:fxpulse 2s ease infinite}
       @keyframes fxpulse{50%{opacity:.4}}
@@ -4308,33 +4310,26 @@ td.ced input {
       .fxhead .fxacts button{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--mu);display:grid;place-items:center;cursor:pointer;padding:0}
       .fxhead .fxacts button:hover{background:var(--sf2);color:var(--tx)}
       .fxhead .fxacts button .ic{width:15px;height:15px}
-      .fxagents{display:flex;gap:6px;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--sf2);overflow-x:auto;scrollbar-width:none}
-      .fxagents::-webkit-scrollbar{display:none}
-      .fxchip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 6px;border-radius:999px;border:1px solid var(--line);background:var(--sf);cursor:pointer;flex-shrink:0;font-size:12px;font-weight:600;color:var(--tx);transition:border-color .12s,background .12s;font-family:inherit}
-      .fxchip:hover{border-color:var(--line2)}
-      .fxchip.on{border-color:var(--ac);background:var(--ac2);color:var(--ac)}
-      .fxchip .fxav{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700;flex-shrink:0}
-      .fxchip .fxav .ic{width:12px;height:12px}
-      .fxmsgs{flex:1;overflow-y:auto;padding:16px 14px;background:var(--bg);display:flex;flex-direction:column;gap:12px}
-      .fxrow{display:flex;gap:8px;align-items:flex-end;max-width:100%}
-      .fxrow>.fxav{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);margin-bottom:2px}
-      .fxrow>.fxav .ic{width:13px;height:13px}
-      .fxme{margin-left:auto;max-width:82%;background:var(--ac);color:#fff;border-radius:12px 12px 4px 12px;padding:9px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:var(--sh)}
-      .fxbot{background:var(--sf);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:10px 12px;max-width:calc(100% - 34px);font-size:13px;line-height:1.55;word-break:break-word;box-shadow:var(--sh);min-width:0}
-      .fxbot .fxwho{display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
-      .fxbot .fxwho span{font-size:11px;font-weight:700;color:var(--mu);letter-spacing:.01em}
-      .fxbot .fxwho button{margin-left:auto;border:0;background:transparent;color:var(--mu2);font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 4px;border-radius:6px;opacity:0;transition:opacity .12s;font-family:inherit}
+      .fxmsgs{flex:1;overflow-y:auto;padding:18px 16px;background:var(--bg);display:flex;flex-direction:column;gap:14px}
+      .fxrow{display:flex;gap:9px;align-items:flex-end;max-width:100%}
+      .fxrow.me{justify-content:flex-end}
+      .fxrow>.fxav{width:30px;height:30px;border-radius:50%;overflow:hidden;flex-shrink:0;margin-bottom:2px;box-shadow:0 0 0 1.5px var(--line)}
+      .fxme{margin-left:auto;max-width:84%;background:var(--ac);color:#fff;border-radius:16px 16px 4px 16px;padding:10px 13px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:0 2px 8px rgba(79,70,229,.22)}
+      .fxbot{background:transparent;border:0;padding:0;max-width:calc(100% - 40px);font-size:13px;line-height:1.55;word-break:break-word;min-width:0}
+      .fxbot .fxwho{display:flex;align-items:center;gap:8px;margin:0 0 5px}
+      .fxbot .fxwho b{font-size:12px;font-weight:700;color:var(--tx);letter-spacing:.01em}
+      .fxbot .fxwho button{border:0;background:transparent;color:var(--mu2);font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 5px;border-radius:6px;opacity:0;transition:opacity .12s;font-family:inherit}
       .fxbot:hover .fxwho button{opacity:1}
       .fxbot .fxwho button .ic{width:12px;height:12px}
       .fxbot .fxwho button:hover{color:var(--tx);background:var(--sf2)}
       .fxbot h4{font-size:13px;margin:6px 0 2px}
       .fxbot code{background:var(--sf2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
-      .fxbot pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:12px;margin:6px 0}
+      .fxbot pre{background:#0f172a;color:#e2e8f0;border-radius:10px;padding:10px 12px;overflow-x:auto;font-size:12px;margin:6px 0}
       .fxbot ul{margin:4px 0;padding-left:18px}
       .fxbot li{margin:2px 0}
-      .fxcomposer{border-top:1px solid var(--line);background:var(--sf);padding:10px 12px 8px}
-      .fxbar{display:flex;align-items:flex-end;gap:8px;background:var(--sf2);border:1px solid var(--line2);border-radius:14px;padding:8px 8px 8px 12px;transition:border-color .15s,box-shadow .15s}
-      .fxbar:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+      .fxcomposer{border-top:1px solid var(--line);background:var(--sf);padding:11px 12px 8px}
+      .fxbar{display:flex;align-items:flex-end;gap:8px;background:var(--sf2);border:1px solid var(--line2);border-radius:16px;padding:8px 8px 8px 13px;transition:border-color .15s,box-shadow .15s}
+      .fxbar:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(79,70,229,.12);background:var(--sf)}
       .fxbar textarea{flex:1;border:0;background:transparent;outline:none;resize:none;font:inherit;font-size:13px;line-height:1.45;color:var(--tx);max-height:120px;padding:2px 0;font-family:inherit}
       .fxbar textarea::placeholder{color:var(--mu2)}
       .fxbar .fxsnd{width:34px;height:34px;border-radius:50%;border:0;background:var(--ac);color:#fff;display:grid;place-items:center;cursor:pointer;flex-shrink:0;transition:opacity .15s;padding:0}
@@ -4343,15 +4338,20 @@ td.ced input {
       .fxbar .fxsnd.busy{animation:fxspin 1s linear infinite}
       @keyframes fxspin{to{transform:rotate(360deg)}}
       .fxfoot{display:flex;justify-content:space-between;gap:10px;padding:6px 4px 0;font-size:10.5px;color:var(--mu2)}
-      .fxwelcome{margin:auto;text-align:center;padding:20px 10px}
-      .fxwelcome .fxwmark{width:52px;height:52px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--ac3),var(--ac));box-shadow:0 8px 20px rgba(79,70,229,.25)}
-      .fxwelcome .fxwmark .ic{width:24px;height:24px}
-      .fxwelcome h3{font-size:15px;font-weight:650;letter-spacing:-.01em;margin-bottom:6px}
+      .fxwelcome{margin:auto;text-align:center;padding:22px 12px}
+      .fxwelcome .fxwimg{width:72px;height:72px;border-radius:50%;object-fit:cover;margin:0 auto 14px;display:block;box-shadow:0 10px 26px rgba(15,23,42,.16)}
+      .fxwelcome h3{font-size:15.5px;font-weight:650;letter-spacing:-.01em;margin-bottom:6px}
       .fxwelcome p{font-size:12px;color:var(--mu);line-height:1.5;margin-bottom:14px}
       .fxhints{display:flex;flex-direction:column;gap:6px;align-items:stretch}
       .fxhints button{border:1px solid var(--line);background:var(--sf);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--tx);cursor:pointer;text-align:left;transition:border-color .12s,background .12s;font-family:inherit}
       .fxhints button:hover{border-color:var(--ac);background:var(--ac2)}
-      @media (max-width:980px){.fxbtn{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}.fxpanel{right:10px;left:10px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));height:min(66vh,540px)}}
+      /* page « Assistant IA » : en-tête agent unique avec logo Kroma */
+      .aiagent{display:inline-flex;align-items:center;gap:9px;padding:5px 12px 5px 6px}
+      .aiagent img{width:26px;height:26px;border-radius:50%;object-fit:cover}
+      .aiagent b{font-size:13px;font-weight:650;color:var(--tx)}
+      .aiagent .aidot{width:7px;height:7px;border-radius:50%;background:#22c55e}
+      .wmark img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+      @media (max-width:980px){.fxbtn{right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:52px;height:52px}.fxpanel{right:8px;left:8px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));height:min(66vh,540px)}}
 
 </style>
   </head>
@@ -6866,7 +6866,7 @@ td.ced input {
           M(
             "Assistant IA",
             "",
-            `<div class="aiwrap"><aside class="aiside"><button class="ainew" onclick="V.newSess()">${ic("plus")} Nouvelle conversation</button><div class="ailist" id="ailist"><div class="ailab">Conversations</div><div class="mut" style="padding:4px 10px;font-size:12px">Chargement…</div></div><div style="border-top:1px solid var(--line);padding:10px 14px"><small class="mut" style="font-size:11px;display:block;line-height:1.6">Les conversations sont enregistrées automatiquement dans le CRM.</small></div></aside><div class="aichat"><div class="aihead"><select class="aisel" onchange="V.setAgent(this.value)">${A.map((x) => `<option value="${e(x.id)}"${x.id == a ? " selected" : ""}>${e(x.name)}</option>`).join("")}</select><span class="ainote">L'assistant peut faire des erreurs — vérifiez les informations importantes.</span></div><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div></div>`,
+            `<div class="aiwrap"><aside class="aiside"><button class="ainew" onclick="V.newSess()">${ic("plus")} Nouvelle conversation</button><div class="ailist" id="ailist"><div class="ailab">Conversations</div><div class="mut" style="padding:4px 10px;font-size:12px">Chargement…</div></div><div style="border-top:1px solid var(--line);padding:10px 14px"><small class="mut" style="font-size:11px;display:block;line-height:1.6">Les conversations sont enregistrées automatiquement dans le CRM.</small></div></aside><div class="aichat"><div class="aihead"><span class="aisel aiagent"><img src="${AI_LOGO}" alt="" draggable="false"><b>${AI_NM}</b><i class="aidot"></i></span><span class="ainote">L'assistant peut faire des erreurs — vérifiez les informations importantes.</span></div><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div></div>`,
           );
           const m = $("#msgs2");
           m.scrollTop = m.scrollHeight;
@@ -6924,7 +6924,7 @@ td.ced input {
           q.focus();
         },
         empty: () =>
-          `<div class="welcome"><div class="wmark">${ic("spark")}</div><h3>Comment puis-je vous aider ?</h3><div class="wsub">Posez votre question — l'assistant connaît vos conversations passées et vos workflows n8n.</div><div class="chips" style="justify-content:center">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="V.hint(this)">${t}</button>`).join("")}</div></div>`,
+          `<div class="welcome"><div class="wmark"><img src="${AI_LOGO}" alt="${AI_NM}" draggable="false"></div><h3>Bonjour, je suis ${AI_NM} !</h3><div class="wsub">Votre assistant dédié au CRM — clients, suivis, alertes et workflows n8n. Posez votre question, je m'occupe du reste.</div><div class="chips" style="justify-content:center">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="V.hint(this)">${t}</button>`).join("")}</div></div>`,
         md: (s) => {
           let s2 = String(s ?? "");
           const C = [];
@@ -6946,7 +6946,7 @@ td.ced input {
         bub: (m, i) =>
           m.role == "user"
             ? `<div class="am user"><div class="ab">${e(m.content)}</div></div>`
-            : `<div class="am assistant"><div class="awho"><span>${e(V.nm(CUR))}</span><button class="acopy" onclick="V.cp(${i})">${ic("copy")} Copier</button></div><div class="atx">${V.md(m.content)}</div></div>`,
+            : `<div class="am assistant"><div class="awho"><span>${AI_NM}</span><button class="acopy" onclick="V.cp(${i})">${ic("copy")} Copier</button></div><div class="atx">${V.md(m.content)}</div></div>`,
         cp(i) {
           try {
             navigator.clipboard.writeText(window._MSG[i] || "");
@@ -7892,30 +7892,40 @@ td.ced input {
       // ===== v5.11 : Assistant IA — bulle de chat flottante en bas à droite (style ChatGPT, design Attio × Twenty) =====
       // Réutilise l'état global de l'assistant (CUR, CH, BUSY, sessions) : la bulle et la page
       // « Assistant IA » partagent exactement les mêmes conversations, agents et historiques.
+      // ===== v5.12 : un seul agent « Agent Kroma » — logo et avatar intégrés =====
+      const AI_NM = "Agent Kroma";
+      const AI_LOGO = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAYEBAUEBAYFBQUGBgYHCQ4JCQgICRINDQoOFRIWFhUSFBQXGiEcFxgfGRQUHScdHyIjJSUlFhwpLCgkKyEkJST/2wBDAQYGBgkICREJCREkGBQYJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCT/wAARCACAAIADASIAAhEBAxEB/8QAGwABAQACAwEAAAAAAAAAAAAAAAgGBwIDBQT/xAA5EAABAwMBBQQHBwQDAAAAAAAAAQIDBAURBgcSITFBCBNRdTY3YWJxsbMUGCNSgZTSIjJC4nSRof/EABwBAQACAwADAAAAAAAAAAAAAAAFBgMEBwECCP/EADARAAECBAQEBAUFAAAAAAAAAAABAgMEBREGEiExEyJRYUFxgfAUI0KRsRZSkqHB/9oADAMBAAIRAxEAPwDbYAPnIrQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAB4esNYWzRFoS63ZZ0pllbD+DHvu3nZxwz7FMK+8bob811/Zr/I6+0l6umeYQfJ5Lxf8N4ak6hJ8ePe91TRfLsSMtKsiMzOKsoO0Bou5V9NRQOuffVMrIWb1JhN5yoiZXPipsoh/SPpZZPMKf6rS4F5r8VIvFVGl6bEhtl78yLe632sYZuA2EqZQa1r+0Bou219TRTuuffU0r4X7tJlN5qqi4XPihspOafFCH9W+ld78wqPquGFaNL1KJEbMX5US1lsJSA2Kq5ij/vG6G/Ndf2f+xmuj9YWzW9pW62lZ1pkldD+NHuO3m4zwyvihEpUXZu9XT/MJ/kwlMSYak6fJ8eBfNdE1Xr6GaZlWQ2Zmm1AAUAjgAAAAAAAADVXaS9XTPMIPk8l9EVyoiIqqq4RE6lW7e7PcL/oumt1rpJaurmuMCMijblV4P4r4InVV4IfNst2JUGjEiut47qvveN5q4zFSr7mebveX9MdejUGuS9MpOaKt3K5bNTddvsnf8knLx2woOu5iGyTYVU/aKXUWqWyUyRPbNTW/O69XIuWul/KmURd3n445FAHF72xsc97msY1Fc5zlwiJ1VVNBbU9vyy97ZtHTq1vFk1zbzXxSH+f/AF4leVJ/EU3fp/Fqe/VTW+ZMv96GZbUdtVu0S2W2Wvuq++Ywsecx0q+MipzX3E4+OCXa2qmr6yerqHb808jpZHYxvOcqqq4TlxVTpc5z3K5yq5zlVVVVyqr4qZns92W3raFV71M37JbI3bs1dK3+hPFrE/zd7E4J1VDpFPpsnQ5ZXudb9zl8ffgif2pJw4TIDbmN2KwXPU1zitloo5Kurl5MYnJOrnLya1OqrwK32WaJn0DpOO0VVVHU1DpX1Ero0wxrnY/pbniqJjnwyffo3Q1l0LbEobRTbiuws1Q/jLO7xc75InBOiGQHP8R4mdUfkQUtDRb67r37eX3I6ZmuLypsAAVI0wAOoAXmAvMBQoAABrfb1eLhYNF09xtdXLSVcNxgVksa4VOD+C9FReqLwU+bZbttt+s0itV37qgveN1qZxFVL4szyd7q/pnpw7SPq6Z5hB8nkvIqtVFRVRUXKKnQ6NQaHL1Ok5YqWcjls5N02+6dvwScvAbFg67lw6q9GLx/wZ/puIcZxY34Ibo0Ftrrq21T6T1D3lZLWQPpKKu5v7x7VaxkviiqqJv80655me7Lth9u0a2C53nurjemoit4ZhpV9xF5u95f0we1Ni/puHGZOauVUyon1b69k6327iEvwyOR/oYJsv2BVF2WC76tjkpaFVR8dBxbLOnRZOrG+z+5fYejozbbFpa/1ul79EyO0U1ZNT0lTCzH2RiSORrHNTmxE6pxTrnpvxOafEh/V3pZe/MKj6rjxR464hiR2T2rbJlRPp31Tv38fLQQXfEq5ImxbdNUw1kEdRTzRzQytR7JI3I5r2ryVFTmh2ki7Ndrd32fTpTLvV1ne7MlG53Fni6NV/tX2cl/9Kl01qa16utEN2tFQk9NLlMqmHMcnNrk6OTwKtW8PzFMfd3Mxdnf4vRfaGpHl3Ql7HqgAgTXAAAAAAAAANV9pH1dM8wg+TyXS2tYaPtmt7QlquyTrTJK2b8GTcdvNzjjj2qYV93LQ35br+8/1L/hvEsnT5PgR75rquidbdyRlppkNmVxOGkfSyyeYU/1WlwLzX4qa1oOz/ou219NXQNuffU0rJmb1XlN5qoqZTHihsoi8VVmXqUSG6Xvyot7pbexhm47YqplCc0+KEP6u9LL35hUfVcXAa1uHZ/0Xcq+prp23PvqmV8z92rwm85VVcJjxUYVrMvTYkR0xfmRLWS4lI7YSrmJTKi7N3q6f5hP8mHP7uWhvy3X94v8TNdH6PtmiLStqtKTpTLK6b8aTfdvOxnjj2ISmJMSydQk+BAvmui6p09TNMzTIjMrT3AAUAjgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/2Q==";
+      const AI_DOT = "data:image/jpeg;base64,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";
       const FX = {
         open: 0,
         unread: 0,
         inited: 0,
-        hue(id) {
-          let h = 0;
-          for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
-          return h;
-        },
-        grad: (id) => `background:linear-gradient(135deg,hsl(${FX.hue(id)} 62% 55%),hsl(${(FX.hue(id) + 36) % 360} 55% 44%))`,
-        ltr: (id) => (String(V.nm(id) || "?").trim()[0] || "?").toUpperCase(),
-        av: (id) => `<span class="fxav" style="${FX.grad(id)}">${FX.ltr(id)}</span>`,
+        pos: { x: 0, y: 0 },
+        av: (id) => `<span class="fxav"><img src="${AI_LOGO}" alt="" draggable="false"></span>`,
         init() {
           if (FX.inited) return;
           const A = CFG.agents || [];
           if (!CFG.chat || !A.length) return; // assistant non configuré → pas de bulle (la page explique la configuration)
           if (!A.some((x) => x.id == CUR)) CUR = A[0].id;
+          FX.pos = { x: Math.max(8, window.innerWidth - 84), y: Math.max(8, window.innerHeight - 84) };
+          try {
+            const s = JSON.parse(localStorage.fx_pos || "null");
+            if (s && isFinite(s.x) && isFinite(s.y)) FX.pos = { x: s.x, y: s.y };
+          } catch {}
           document.body.insertAdjacentHTML(
             "beforeend",
-            `<button class="fxbtn" id="fxbtn" title="Assistant IA — ${e(V.nm(CUR))}" aria-label="Assistant IA" onclick="FX.toggle()">${ic("spark")}<span class="fxpres" title="En ligne"></span><span class="fxbadge" id="fxbadge" hidden></span></button><div class="fxpanel" id="fxpanel" hidden></div>`,
+            `<button class="fxbtn" id="fxbtn" title="Assistant IA — ${AI_NM} (glissez pour déplacer)" aria-label="Assistant IA"><img src="${AI_DOT}" alt="" draggable="false"><span class="fxpres" title="En ligne"></span><span class="fxbadge" id="fxbadge" hidden></span></button><div class="fxpanel" id="fxpanel" hidden></div>`,
           );
           document.addEventListener("keydown", (ev) => {
             if (ev.key == "Escape" && FX.open) FX.close();
           });
+          window.addEventListener("resize", () => {
+            FX.clamp();
+            FX.place();
+          });
+          FX.clamp();
+          FX.place();
+          FX.drag();
           FX.inited = 1;
           // synchronisation bulle ↔ page « Assistant IA » (réponse arrivée pendant que l'autre est fermée, etc.)
           window._fxSync = (a) => {
@@ -7930,9 +7940,96 @@ td.ced input {
             if (location.hash.startsWith("#ai") && CUR == a) V.ai();
           };
         },
+        clamp() {
+          const b = $("#fxbtn");
+          const w = b ? b.offsetWidth : 58;
+          FX.pos.x = Math.min(Math.max(8, FX.pos.x), Math.max(8, window.innerWidth - w - 8));
+          FX.pos.y = Math.min(Math.max(8, FX.pos.y), Math.max(8, window.innerHeight - w - 8));
+        },
+        // v5.12 : la bulle reste où on l'a laissée, le panneau s'ouvre juste au-dessus d'elle
+        place() {
+          const b = $("#fxbtn"),
+            p = $("#fxpanel");
+          if (!b) return;
+          b.style.left = FX.pos.x + "px";
+          b.style.top = FX.pos.y + "px";
+          b.style.right = "auto";
+          b.style.bottom = "auto";
+          if (p && FX.open) {
+            const r = b.getBoundingClientRect();
+            const pw = p.offsetWidth,
+              ph = p.offsetHeight;
+            let L = r.left + r.width / 2 - pw / 2;
+            L = Math.min(Math.max(8, L), Math.max(8, window.innerWidth - pw - 8));
+            const up = r.top - ph - 14,
+              dn = window.innerHeight - r.bottom - 14 - ph;
+            let T;
+            if (up >= 8) T = up;
+            else if (dn >= 8) T = r.bottom + 14;
+            else T = Math.max(8, Math.min(up, window.innerHeight - ph - 8));
+            p.style.left = L + "px";
+            p.style.top = T + "px";
+            p.style.right = "auto";
+            p.style.bottom = "auto";
+          }
+        },
+        // v5.12 : déplacement au doigt ou à la souris — un simple clic (sans bouger) ouvre le chat
+        drag() {
+          const b = $("#fxbtn");
+          if (!b) return;
+          let sx = 0,
+            sy = 0,
+            ox = 0,
+            oy = 0,
+            mv = 0,
+            pid = null;
+          b.addEventListener("pointerdown", (ev) => {
+            if (ev.button) return;
+            pid = ev.pointerId;
+            try {
+              b.setPointerCapture(pid);
+            } catch {}
+            sx = ev.clientX;
+            sy = ev.clientY;
+            ox = FX.pos.x;
+            oy = FX.pos.y;
+            mv = 0;
+            b.classList.add("dragging");
+          });
+          b.addEventListener("pointermove", (ev) => {
+            if (pid === null || ev.pointerId != pid) return;
+            const dx = ev.clientX - sx,
+              dy = ev.clientY - sy;
+            if (!mv && Math.hypot(dx, dy) < 7) return;
+            mv = 1;
+            FX.pos.x = ox + dx;
+            FX.pos.y = oy + dy;
+            FX.clamp();
+            FX.place();
+          });
+          const up = (ev) => {
+            if (pid === null || ev.pointerId != pid) return;
+            pid = null;
+            b.classList.remove("dragging");
+            if (!mv) FX.toggle();
+            else {
+              try {
+                localStorage.fx_pos = JSON.stringify(FX.pos);
+              } catch {}
+              FX.place();
+            }
+          };
+          b.addEventListener("pointerup", up);
+          b.addEventListener("pointercancel", () => {
+            pid = null;
+            b.classList.remove("dragging");
+          });
+        },
         refreshHead() {
           const b = $("#fxbtn");
-          if (b) b.title = "Assistant IA — " + V.nm(CUR);
+          if (b) b.title = "Assistant IA — " + AI_NM + " (glissez pour déplacer)";
+          FX.clamp();
+          FX.place();
           if (FX.open) FX.render();
         },
         badge(d) {
@@ -7955,6 +8052,7 @@ td.ced input {
           FX.badge(0);
           await FX.ensure(CUR);
           FX.render();
+          FX.place();
           const M = $("#fxmsgs");
           if (M) M.scrollTop = M.scrollHeight;
           const q = $("#fxq");
@@ -7983,22 +8081,20 @@ td.ced input {
         render() {
           const p = $("#fxpanel");
           if (!p) return;
-          const A = CFG.agents || [],
-            a = CUR,
+          const a = CUR,
             H = CH[a] || [];
           window._FXMSG = H.map((x) => x.content);
           p.innerHTML =
-            `<div class="fxhead">${FX.av(a)}<div class="fxwho"><b>${e(V.nm(a))}</b><small><i></i>En ligne · Assistant CRM</small></div><div class="fxacts"><button title="Nouvelle conversation" onclick="FX.newSess()">${ic("plus")}</button><button title="Fermer (Échap)" onclick="FX.close()">${ic("x")}</button></div></div>` +
-            `<div class="fxagents">${A.map((x) => `<button class="fxchip${x.id == a ? " on" : ""}" title="${e(x.name)}" onclick="FX.setAgent('${e(x.id)}')">${FX.av(x.id)}<span>${e(x.name)}</span></button>`).join("")}</div>` +
+            `<div class="fxhead">${FX.av(a)}<div class="fxwho"><b>${AI_NM}</b><small><i></i>En ligne · répond en quelques secondes</small></div><div class="fxacts"><button title="Nouvelle conversation" onclick="FX.newSess()">${ic("plus")}</button><button title="Fermer (Échap)" onclick="FX.close()">${ic("x")}</button></div></div>` +
             `<div class="fxmsgs" id="fxmsgs"><div id="fxaw">${H.length ? H.map((m, i) => FX.bub(m, i)).join("") : FX.welcome()}</div></div>` +
-            `<div class="fxcomposer"><form class="fxbar" onsubmit="FX.send(event)"><textarea id="fxq" rows="1" placeholder="Écrivez votre message…" oninput="FX.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="fxsnd" id="fxsb" disabled title="Envoyer">${ic("send")}</button></form><div class="fxfoot"><span>Entrée : envoyer · Maj+Entrée : nouvelle ligne</span><span>Peut faire des erreurs</span></div></div>`;
+            `<div class="fxcomposer"><form class="fxbar" onsubmit="FX.send(event)"><textarea id="fxq" rows="1" placeholder="Écrivez votre message…" oninput="FX.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="fxsnd" id="fxsb" disabled title="Envoyer">${ic("send")}</button></form><div class="fxfoot"><span>Entrée : envoyer · Maj+Entrée : nouvelle ligne</span><span>${AI_NM} peut faire des erreurs</span></div></div>`;
         },
         welcome: () =>
-          `<div class="fxwelcome"><div class="fxwmark">${ic("spark")}</div><h3>Comment puis-je vous aider ?</h3><p>Posez votre question — l'assistant connaît vos conversations passées et vos workflows n8n.</p><div class="fxhints">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="FX.hint(this)">${t}</button>`).join("")}</div></div>`,
+          `<div class="fxwelcome"><img class="fxwimg" src="${AI_DOT}" alt="${AI_NM}" draggable="false"><h3>Bonjour, je suis ${AI_NM} !</h3><p>Votre assistant dédié au CRM — clients, suivis, alertes et workflows n8n. Posez votre question, je m'occupe du reste.</p><div class="fxhints">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="FX.hint(this)">${t}</button>`).join("")}</div></div>`,
         bub(m, i) {
           return m.role == "user"
-            ? `<div class="fxrow"><div class="fxme">${e(m.content)}</div></div>`
-            : `<div class="fxrow">${FX.av(CUR)}<div class="fxbot"><div class="fxwho"><span>${e(V.nm(CUR))}</span><button onclick="FX.cp(${i})">${ic("copy")} Copier</button></div><div class="ftx">${V.md(m.content)}</div></div></div>`;
+            ? `<div class="fxrow me"><div class="fxme">${e(m.content)}</div></div>`
+            : `<div class="fxrow">${FX.av(CUR)}<div class="fxbot"><div class="fxwho"><b>${AI_NM}</b><button onclick="FX.cp(${i})">${ic("copy")} Copier</button></div><div class="ftx">${V.md(m.content)}</div></div></div>`;
         },
         hint(b) {
           const q = $("#fxq");
@@ -8051,7 +8147,7 @@ td.ced input {
           if (wel) wel.remove();
           aw.insertAdjacentHTML(
             "beforeend",
-            `<div class="fxrow"><div class="fxme">${e(t)}</div></div><div class="fxrow">${FX.av(a)}<div class="fxbot" id="fxlive"><div class="fxwho"><span>${e(V.nm(a))}</span></div><div class="ftx"><span class="dots"><b></b><b></b><b></b></span><span class="mut" id="fxliveT">0 s</span></div></div></div>`,
+            `<div class="fxrow me"><div class="fxme">${e(t)}</div></div><div class="fxrow">${FX.av(a)}<div class="fxbot" id="fxlive"><div class="fxwho"><b>${AI_NM}</b></div><div class="ftx"><span class="dots"><b></b><b></b><b></b></span><span class="mut" id="fxliveT">0 s</span></div></div></div>`,
           );
           let _ls = 0;
           const _lt = setInterval(() => {
@@ -8118,9 +8214,9 @@ td.ced input {
             sb2.disabled = true;
             sb2.classList.remove("busy");
           }
-          h.push({ role: "assistant", content: full });
+          if (full) h.push({ role: "assistant", content: full });
           BUSY = 0;
-          if (FX.open && CUR == a) {
+          if (FX.open && CUR == a && full) {
             FX.render();
             const M2 = $("#fxmsgs");
             if (M2) M2.scrollTop = M2.scrollHeight;

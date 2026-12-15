@@ -1,4 +1,40 @@
-# CRM v5.11 — Modifications apportées
+# CRM v5.12 — Modifications apportées
+
+Version 5.12.0, construite sur la v5.11. **Toutes les fonctions existantes sont conservées** — cette version suit vos retours sur la bulle IA : **elle se déplace où vous voulez**, le **design du chat change** (plus aéré et plus clair), l'assistant n'affiche **plus qu'un seul agent — Agent Kroma** — et le **logo Kroma officiel** remplace le « K », tandis que la **bulle porte l'avatar dot** fourni.
+
+## 1. Bulle déplaçable partout (souris + tactile)
+
+- **Glisser-déposer** : attrapez la bulle (le curseur devient une main) et posez-la **n'importe où sur l'écran** — bords doux de 8 px pour ne jamais la perdre hors-champ ; **au doigt** sur téléphone (zone tactile optimisée, plus de sélection accidentelle).
+- **Position mémorisée** : l'endroit choisi est **enregistré sur l'appareil** — la bulle revient exactement là où vous l'avez laissée, y compris après rechargement, et se replace automatiquement si la fenêtre est redimensionnée.
+- **Clic = ouverture** : un simple clic (sans glisser) ouvre le chat ; le **panneau s'ouvre toujours juste au-dessus de la bulle**, où qu'elle soit, et se recale proprement contre les bords.
+
+## 2. Design du chat entièrement refait
+
+- **Messages plus aérés** : fini les cartes encadrées — les réponses d'Agent Kroma s'affichent **directement sur le fond**, avec son **avatar logo** à gauche ; vos messages restent en **bulle accent à droite** ; bouton **Copier** discret au survol.
+- **En-tête clair** : **logo Kroma rond** avec double anneau, nom **Agent Kroma**, statut « En ligne · répond en quelques secondes » avec point pulsant, boutons nouvelle conversation et fermer.
+- **Écran d'accueil** : l'**avatar dot** en grand, « Bonjour, je suis Agent Kroma ! » et les **3 suggestions cliquables**.
+- **Composeur affiné** : champ pill auto-extensible, halo accent au focus, bouton d'envoi circulaire qui tourne pendant l'envoi.
+
+## 3. Un seul agent : Agent Kroma, avec son vrai logo
+
+- **Rangée de sélection supprimée** : la bulle et la page « Assistant IA » n'affichent **plus la liste des agents ni le menu déroulant** — un seul agent **Agent Kroma** est utilisé (l'identifiant technique configuré reste celui d'origine, les conversations enregistrées suivent toujours le même agent).
+- **Logo Kroma officiel** : l'image fournie (logo noir sur fond vert fluo) remplace **toutes les avatars-lettres « K »** — en-tête du chat, avatar à côté de chaque réponse, en-tête de la page Assistant IA, écran d'accueil de la page. Images **intégrées directement dans l'application** (aucun fichier à déployer, aucun appel réseau).
+- **Badge et statut** conservés : point vert « en ligne » sur la bulle, badge de messages non lus.
+
+## 4. Vérifications effectuées
+
+- Test navigateur complet : connexion, présence de la bulle avec l'avatar dot, **déplacement de la bulle** (position changée + mémorisée), ouverture du panneau au-dessus de la bulle, écran d'accueil avec avatar, **envoi d'un message** (erreur d'affichée proprement en local, webhook absent), page `#ai` avec en-tête Agent Kroma et logo — **0 erreur JavaScript**.
+- Syntaxe revalidée (`node --check` sur `server.mjs`, les 5 blocs de `index.html`) ; design clair et sombre respectés ; comportement téléphone adapté.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | CSS `.fx*` refondu + `.aiagent`, module `FX` (déplacement `drag`/`place`/`clamp`, position mémorisée, rendu agent unique), page `#ai` (en-tête agent unique, accueil avec logo) |
+| `package.json` / `package-lock.json` | version 5.12.0 |
+| `server.mjs`, données, fonctions, rôles | **inchangés** |
+
+---
+
+## Conservé de la v5.11 (rappel)
 
 Version 5.11.0, construite sur la v5.10. **Toutes les fonctions existantes sont conservées** — cette version transforme l'**Assistant IA** en une **bulle de discussion flottante en bas à droite** (style ChatGPT) : un avatar permanent accessible depuis **toutes les pages**, qui affiche les **agents IA** et permet de **changer d'agent en un clic**, dans un panneau de chat professionnel.
 
