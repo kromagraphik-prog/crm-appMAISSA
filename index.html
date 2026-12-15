@@ -70,6 +70,7 @@
       html,
       body {
         height: 100%;
+        overflow: hidden;
       }
       body {
         font-family:
@@ -87,7 +88,9 @@
         -moz-osx-font-smoothing: grayscale;
         display: grid;
         grid-template-columns: var(--sb) 1fr;
-        min-height: 100vh;
+        grid-template-rows: minmax(0, 1fr);
+        height: 100%;
+        overflow: hidden;
       }
       .mono {
         font-family: "JetBrains Mono", ui-monospace, monospace;
@@ -100,7 +103,7 @@
         flex-direction: column;
         position: sticky;
         top: 0;
-        height: 100vh;
+        height: 100%;
         padding: 18px 14px;
         gap: 6px;
         overflow-y: auto;
@@ -258,6 +261,10 @@
       main#m {
         padding: 0;
         min-width: 0;
+        height: 100%;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
       }
       .top {
         display: flex;

@@ -1,4 +1,36 @@
-# CRM v5.14 — Modifications apportées
+# CRM v5.15 — Modifications apportées
+
+Version 5.15.0, construite sur la v5.14. **Toutes les fonctions existantes sont conservées** — une seule correction de mise en page, suite à votre retour : la barre de menu qui disparaissait quand on faisait défiler une longue page.
+
+## 1. Barre de menu statique (le menu ne défile plus)
+
+- **Avant** : sur une page longue (ex. Paramètres), faire défiler la page faisait **monter le menu et sortir de l'écran** — il « partait avec la page ».
+- **Maintenant** : la barre de menu est **statique**. Elle reste **toujours visible, entièrement, pendant tout le défilement** — sur toutes les pages (Paramètres, Clients, Dossiers, Tableau de bord, etc.), pas seulement Paramètres.
+- **Ce qui défile** : uniquement le **contenu** de la page (la zone à droite du menu). Le menu, lui, ne bouge plus d'un pixel.
+- Fonctionne aussi quand le menu est **réduit** (icônes seules) et sur **mobile/tablette** (menu ouvrant par le bouton ☰, déjà fixe — inchangé).
+
+## 2. Détails techniques
+
+- Le défilement de la page entière a été supprimé : le document est figé à la hauteur de l'écran, et **seul `<main>` (la colonne de contenu) défile** (`overflow-y: auto`).
+- La ligne de grille du corps est fixée à la hauteur de l'écran (`grid-template-rows: minmax(0, 1fr)`), l'aside prend `height: 100%` — le menu ne peut donc plus « s'en aller » quelle que soit la longueur de la page.
+- Les en-têtes de page collants (`.top`) et les en-têtes de tableaux (`thead` collant) continuent de fonctionner, désormais à l'intérieur de la zone qui défile.
+
+## 3. Vérifications effectuées
+
+- Test navigateur (desktop 1440×900) : connexion, page Paramètres, défilement jusqu'en bas — **le menu reste entièrement visible** (aucun pixel ne sort de l'écran), la page défile bien jusqu'au pied de page.
+- Navigation au clavier/souris depuis le menu : les pages s'ouvrent toujours ; en-tête de page collant OK ; bulle IA déplaçable et panneau OK (régressions v5.12→v5.14 non détectées).
+- Test mobile/tablette (900×700) : bouton ☰ ouvre le menu en tiroir fixe, le contenu défile dans sa zone.
+- Syntaxe revalidée (`node --check` sur `server.mjs`, les 5 blocs de `index.html`) ; `server.mjs` inchangé.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | 4 règles CSS de mise en page (`html/body`, `body` grille, `main#m`, `aside`) |
+| `package.json` / `package-lock.json` | version 5.15.0 |
+| `server.mjs`, données, fonctions, rôles, bulle IA | **inchangés** |
+
+---
+
+## Conservé de la v5.14 (rappel)
 
 Version 5.14.0, construite sur la v5.13. **Toutes les fonctions existantes sont conservées** — deux retouches sur la bulle du chatbot, suite à vos retours.
 
