@@ -4282,7 +4282,78 @@ td.ced input {
       .fcard b { font-size: 13px; margin-top: 5px; }
       .fcard small { font-size: 11.5px; }
       .fcard .fcgo { padding-top: 7px; font-size: 11.5px; }
-    </style>
+    
+      /* ===== v5.11 : Assistant IA — bulle de chat flottante (style ChatGPT, design Attio × Twenty) ===== */
+      .fxbtn{position:fixed;right:22px;bottom:22px;z-index:70;width:54px;height:54px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:#18181b;color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 10px 28px rgba(15,23,42,.24),0 2px 6px rgba(15,23,42,.14);transition:transform .15s,box-shadow .15s;padding:0}
+      .fxbtn:hover{transform:translateY(-2px);box-shadow:0 14px 34px rgba(15,23,42,.28),0 3px 8px rgba(15,23,42,.16)}
+      .fxbtn .ic{width:24px;height:24px}
+      .fxbtn .fxpres{position:absolute;right:3px;bottom:3px;width:12px;height:12px;border-radius:50%;background:#22c55e;border:2px solid #18181b}
+      .fxbtn .fxbadge{position:absolute;top:-4px;right:-2px;min-width:19px;height:19px;padding:0 5px;border-radius:10px;background:var(--ac);color:#fff;font-size:11px;font-weight:700;display:grid;place-items:center;box-shadow:0 2px 6px rgba(79,70,229,.4)}
+      [data-theme="dark"] .fxbtn{background:#1e2433;border-color:#2a3346}
+      [data-theme="dark"] .fxbtn .fxpres{border-color:#1e2433}
+      .fxpanel{position:fixed;right:22px;bottom:88px;z-index:70;width:402px;max-width:calc(100vw - 24px);height:min(640px,calc(100vh - 108px));background:var(--sf);border:1px solid var(--line);border-radius:16px;box-shadow:0 24px 64px rgba(15,23,42,.22),0 4px 16px rgba(15,23,42,.08);display:flex;flex-direction:column;overflow:hidden;transform-origin:100% 100%;animation:fxin .18s cubic-bezier(.2,.8,.3,1)}
+      .fxpanel[hidden],.fxbadge[hidden]{display:none}
+      @keyframes fxin{from{opacity:0;transform:scale(.94) translateY(10px)}to{opacity:1;transform:none}}
+      .fxpanel.fxclosing{animation:fxout .13s ease forwards}
+      @keyframes fxout{to{opacity:0;transform:scale(.96) translateY(8px)}}
+      .fxhead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--sf)}
+      .fxhead .fxav{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:14px;font-weight:700;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18)}
+      .fxhead .fxav .ic{width:17px;height:17px}
+      .fxhead .fxwho{min-width:0;flex:1}
+      .fxhead .fxwho b{display:block;font-size:13.5px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+      .fxhead .fxwho small{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--mu)}
+      .fxhead .fxwho small i{width:7px;height:7px;border-radius:50%;background:#22c55e;flex-shrink:0;animation:fxpulse 2s ease infinite}
+      @keyframes fxpulse{50%{opacity:.4}}
+      .fxhead .fxacts{display:flex;gap:4px}
+      .fxhead .fxacts button{width:30px;height:30px;border-radius:8px;border:0;background:transparent;color:var(--mu);display:grid;place-items:center;cursor:pointer;padding:0}
+      .fxhead .fxacts button:hover{background:var(--sf2);color:var(--tx)}
+      .fxhead .fxacts button .ic{width:15px;height:15px}
+      .fxagents{display:flex;gap:6px;padding:9px 12px;border-bottom:1px solid var(--line);background:var(--sf2);overflow-x:auto;scrollbar-width:none}
+      .fxagents::-webkit-scrollbar{display:none}
+      .fxchip{display:inline-flex;align-items:center;gap:7px;padding:5px 10px 5px 6px;border-radius:999px;border:1px solid var(--line);background:var(--sf);cursor:pointer;flex-shrink:0;font-size:12px;font-weight:600;color:var(--tx);transition:border-color .12s,background .12s;font-family:inherit}
+      .fxchip:hover{border-color:var(--line2)}
+      .fxchip.on{border-color:var(--ac);background:var(--ac2);color:var(--ac)}
+      .fxchip .fxav{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:10px;font-weight:700;flex-shrink:0}
+      .fxchip .fxav .ic{width:12px;height:12px}
+      .fxmsgs{flex:1;overflow-y:auto;padding:16px 14px;background:var(--bg);display:flex;flex-direction:column;gap:12px}
+      .fxrow{display:flex;gap:8px;align-items:flex-end;max-width:100%}
+      .fxrow>.fxav{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;flex-shrink:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);margin-bottom:2px}
+      .fxrow>.fxav .ic{width:13px;height:13px}
+      .fxme{margin-left:auto;max-width:82%;background:var(--ac);color:#fff;border-radius:12px 12px 4px 12px;padding:9px 12px;font-size:13px;line-height:1.5;white-space:pre-wrap;word-break:break-word;box-shadow:var(--sh)}
+      .fxbot{background:var(--sf);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:10px 12px;max-width:calc(100% - 34px);font-size:13px;line-height:1.55;word-break:break-word;box-shadow:var(--sh);min-width:0}
+      .fxbot .fxwho{display:flex;align-items:center;gap:8px;margin:-2px 0 6px}
+      .fxbot .fxwho span{font-size:11px;font-weight:700;color:var(--mu);letter-spacing:.01em}
+      .fxbot .fxwho button{margin-left:auto;border:0;background:transparent;color:var(--mu2);font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;padding:2px 4px;border-radius:6px;opacity:0;transition:opacity .12s;font-family:inherit}
+      .fxbot:hover .fxwho button{opacity:1}
+      .fxbot .fxwho button .ic{width:12px;height:12px}
+      .fxbot .fxwho button:hover{color:var(--tx);background:var(--sf2)}
+      .fxbot h4{font-size:13px;margin:6px 0 2px}
+      .fxbot code{background:var(--sf2);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+      .fxbot pre{background:#0f172a;color:#e2e8f0;border-radius:8px;padding:10px 12px;overflow-x:auto;font-size:12px;margin:6px 0}
+      .fxbot ul{margin:4px 0;padding-left:18px}
+      .fxbot li{margin:2px 0}
+      .fxcomposer{border-top:1px solid var(--line);background:var(--sf);padding:10px 12px 8px}
+      .fxbar{display:flex;align-items:flex-end;gap:8px;background:var(--sf2);border:1px solid var(--line2);border-radius:14px;padding:8px 8px 8px 12px;transition:border-color .15s,box-shadow .15s}
+      .fxbar:focus-within{border-color:var(--ac);box-shadow:0 0 0 3px rgba(79,70,229,.12)}
+      .fxbar textarea{flex:1;border:0;background:transparent;outline:none;resize:none;font:inherit;font-size:13px;line-height:1.45;color:var(--tx);max-height:120px;padding:2px 0;font-family:inherit}
+      .fxbar textarea::placeholder{color:var(--mu2)}
+      .fxbar .fxsnd{width:34px;height:34px;border-radius:50%;border:0;background:var(--ac);color:#fff;display:grid;place-items:center;cursor:pointer;flex-shrink:0;transition:opacity .15s;padding:0}
+      .fxbar .fxsnd .ic{width:15px;height:15px}
+      .fxbar .fxsnd:disabled{opacity:.45;cursor:default}
+      .fxbar .fxsnd.busy{animation:fxspin 1s linear infinite}
+      @keyframes fxspin{to{transform:rotate(360deg)}}
+      .fxfoot{display:flex;justify-content:space-between;gap:10px;padding:6px 4px 0;font-size:10.5px;color:var(--mu2)}
+      .fxwelcome{margin:auto;text-align:center;padding:20px 10px}
+      .fxwelcome .fxwmark{width:52px;height:52px;border-radius:50%;margin:0 auto 12px;display:grid;place-items:center;color:#fff;background:linear-gradient(135deg,var(--ac3),var(--ac));box-shadow:0 8px 20px rgba(79,70,229,.25)}
+      .fxwelcome .fxwmark .ic{width:24px;height:24px}
+      .fxwelcome h3{font-size:15px;font-weight:650;letter-spacing:-.01em;margin-bottom:6px}
+      .fxwelcome p{font-size:12px;color:var(--mu);line-height:1.5;margin-bottom:14px}
+      .fxhints{display:flex;flex-direction:column;gap:6px;align-items:stretch}
+      .fxhints button{border:1px solid var(--line);background:var(--sf);border-radius:10px;padding:8px 12px;font-size:12px;color:var(--tx);cursor:pointer;text-align:left;transition:border-color .12s,background .12s;font-family:inherit}
+      .fxhints button:hover{border-color:var(--ac);background:var(--ac2)}
+      @media (max-width:980px){.fxbtn{right:14px;bottom:calc(14px + env(safe-area-inset-bottom))}.fxpanel{right:10px;left:10px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));height:min(66vh,540px)}}
+
+</style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -6809,6 +6880,9 @@ td.ced input {
         setAgent(id) {
           CUR = id;
           V.ai();
+          try {
+            FX.refreshHead(); // v5.11 : la bulle suit le sélecteur de la page
+          } catch {}
         },
         newSess() {
           CH[CUR] = [];
@@ -6954,6 +7028,9 @@ td.ced input {
           clearInterval(_lt);
           h.push({ role: "assistant", content: full });
           BUSY = 0;
+          try {
+            window._fxSync && window._fxSync(a); // v5.11 : la bulle suit la page (rerender ou badge non-lus)
+          } catch {}
           if (location.hash.startsWith("#ai") && CUR == a) {
             V.ai();
             const g = $("#q");
@@ -7804,7 +7881,255 @@ td.ced input {
         document.title = (c.company || "CRM") + " · CRM";
         await loadTabs();
         route();
+        setTimeout(() => {
+          try {
+            FX.init(); // v5.11 : bulle de chat IA (config chargée)
+          } catch {}
+        }, 0);
       })();
+
+
+      // ===== v5.11 : Assistant IA — bulle de chat flottante en bas à droite (style ChatGPT, design Attio × Twenty) =====
+      // Réutilise l'état global de l'assistant (CUR, CH, BUSY, sessions) : la bulle et la page
+      // « Assistant IA » partagent exactement les mêmes conversations, agents et historiques.
+      const FX = {
+        open: 0,
+        unread: 0,
+        inited: 0,
+        hue(id) {
+          let h = 0;
+          for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) % 360;
+          return h;
+        },
+        grad: (id) => `background:linear-gradient(135deg,hsl(${FX.hue(id)} 62% 55%),hsl(${(FX.hue(id) + 36) % 360} 55% 44%))`,
+        ltr: (id) => (String(V.nm(id) || "?").trim()[0] || "?").toUpperCase(),
+        av: (id) => `<span class="fxav" style="${FX.grad(id)}">${FX.ltr(id)}</span>`,
+        init() {
+          if (FX.inited) return;
+          const A = CFG.agents || [];
+          if (!CFG.chat || !A.length) return; // assistant non configuré → pas de bulle (la page explique la configuration)
+          if (!A.some((x) => x.id == CUR)) CUR = A[0].id;
+          document.body.insertAdjacentHTML(
+            "beforeend",
+            `<button class="fxbtn" id="fxbtn" title="Assistant IA — ${e(V.nm(CUR))}" aria-label="Assistant IA" onclick="FX.toggle()">${ic("spark")}<span class="fxpres" title="En ligne"></span><span class="fxbadge" id="fxbadge" hidden></span></button><div class="fxpanel" id="fxpanel" hidden></div>`,
+          );
+          document.addEventListener("keydown", (ev) => {
+            if (ev.key == "Escape" && FX.open) FX.close();
+          });
+          FX.inited = 1;
+          // synchronisation bulle ↔ page « Assistant IA » (réponse arrivée pendant que l'autre est fermée, etc.)
+          window._fxSync = (a) => {
+            if (a != CUR) return;
+            if (FX.open) {
+              FX.render();
+              const M = $("#fxmsgs");
+              if (M) M.scrollTop = M.scrollHeight;
+            } else FX.badge(1);
+          };
+          window._fxPage = (a) => {
+            if (location.hash.startsWith("#ai") && CUR == a) V.ai();
+          };
+        },
+        refreshHead() {
+          const b = $("#fxbtn");
+          if (b) b.title = "Assistant IA — " + V.nm(CUR);
+          if (FX.open) FX.render();
+        },
+        badge(d) {
+          FX.unread = d ? FX.unread + 1 : 0;
+          const b = $("#fxbadge");
+          if (b) {
+            b.hidden = !FX.unread;
+            b.textContent = FX.unread > 9 ? "9+" : FX.unread;
+          }
+        },
+        toggle() {
+          FX.open ? FX.close() : FX.show();
+        },
+        async show() {
+          if (!FX.inited) return;
+          FX.open = 1;
+          const p = $("#fxpanel");
+          p.hidden = 0;
+          p.classList.remove("fxclosing");
+          FX.badge(0);
+          await FX.ensure(CUR);
+          FX.render();
+          const M = $("#fxmsgs");
+          if (M) M.scrollTop = M.scrollHeight;
+          const q = $("#fxq");
+          if (q) q.focus();
+        },
+        close() {
+          FX.open = 0;
+          const p = $("#fxpanel");
+          if (!p) return;
+          p.classList.add("fxclosing");
+          setTimeout(() => {
+            p.hidden = 1;
+            p.classList.remove("fxclosing");
+          }, 130);
+        },
+        async ensure(a) {
+          if (!CH[a]) {
+            CH[a] = [];
+            try {
+              const r = await fetch("/api/chat/history?agent=" + encodeURIComponent(a) + "&session=" + encodeURIComponent(V.sess(a)), { credentials: "same-origin" });
+              const h = await r.json();
+              if (Array.isArray(h) && h.length && !CH[a].length) CH[a] = h.map((x) => ({ role: x.role, content: x.content }));
+            } catch {}
+          }
+        },
+        render() {
+          const p = $("#fxpanel");
+          if (!p) return;
+          const A = CFG.agents || [],
+            a = CUR,
+            H = CH[a] || [];
+          window._FXMSG = H.map((x) => x.content);
+          p.innerHTML =
+            `<div class="fxhead">${FX.av(a)}<div class="fxwho"><b>${e(V.nm(a))}</b><small><i></i>En ligne · Assistant CRM</small></div><div class="fxacts"><button title="Nouvelle conversation" onclick="FX.newSess()">${ic("plus")}</button><button title="Fermer (Échap)" onclick="FX.close()">${ic("x")}</button></div></div>` +
+            `<div class="fxagents">${A.map((x) => `<button class="fxchip${x.id == a ? " on" : ""}" title="${e(x.name)}" onclick="FX.setAgent('${e(x.id)}')">${FX.av(x.id)}<span>${e(x.name)}</span></button>`).join("")}</div>` +
+            `<div class="fxmsgs" id="fxmsgs"><div id="fxaw">${H.length ? H.map((m, i) => FX.bub(m, i)).join("") : FX.welcome()}</div></div>` +
+            `<div class="fxcomposer"><form class="fxbar" onsubmit="FX.send(event)"><textarea id="fxq" rows="1" placeholder="Écrivez votre message…" oninput="FX.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="fxsnd" id="fxsb" disabled title="Envoyer">${ic("send")}</button></form><div class="fxfoot"><span>Entrée : envoyer · Maj+Entrée : nouvelle ligne</span><span>Peut faire des erreurs</span></div></div>`;
+        },
+        welcome: () =>
+          `<div class="fxwelcome"><div class="fxwmark">${ic("spark")}</div><h3>Comment puis-je vous aider ?</h3><p>Posez votre question — l'assistant connaît vos conversations passées et vos workflows n8n.</p><div class="fxhints">${["Rédige un message de relance pour un client", "Prépare un plan de suivi pour mes nouveaux leads", "Résume les points clés de ma semaine"].map((t) => `<button onclick="FX.hint(this)">${t}</button>`).join("")}</div></div>`,
+        bub(m, i) {
+          return m.role == "user"
+            ? `<div class="fxrow"><div class="fxme">${e(m.content)}</div></div>`
+            : `<div class="fxrow">${FX.av(CUR)}<div class="fxbot"><div class="fxwho"><span>${e(V.nm(CUR))}</span><button onclick="FX.cp(${i})">${ic("copy")} Copier</button></div><div class="ftx">${V.md(m.content)}</div></div></div>`;
+        },
+        hint(b) {
+          const q = $("#fxq");
+          q.value = b.textContent;
+          FX.grow(q);
+          q.focus();
+        },
+        grow(t) {
+          t.style.height = "auto";
+          t.style.height = Math.min(t.scrollHeight, 120) + "px";
+          const b = $("#fxsb");
+          if (b) b.disabled = !t.value.trim();
+        },
+        cp(i) {
+          try {
+            navigator.clipboard.writeText(window._FXMSG[i] || "");
+            toast("Copié");
+          } catch {}
+        },
+        async setAgent(id) {
+          CUR = id;
+          await FX.ensure(id);
+          FX.render();
+          const M = $("#fxmsgs");
+          if (M) M.scrollTop = M.scrollHeight;
+          FX.refreshHead();
+          if (location.hash.startsWith("#ai")) V.ai(); // la page (si ouverte) suit le changement
+        },
+        newSess() {
+          CH[CUR] = [];
+          localStorage["sess_" + CUR] = "s" + Date.now();
+          FX.render();
+          FX.refreshHead();
+          if (location.hash.startsWith("#ai")) V.ai();
+          toast("Nouvelle conversation");
+        },
+        async send(ev) {
+          ev.preventDefault();
+          const t = $("#fxq").value.trim();
+          if (!t || BUSY) return;
+          BUSY = 1;
+          const sb = $("#fxsb");
+          sb.disabled = true;
+          sb.classList.add("busy");
+          const a = CUR,
+            h = (CH[a] = CH[a] || []);
+          h.push({ role: "user", content: t });
+          const aw = $("#fxaw");
+          const wel = aw.querySelector(".fxwelcome");
+          if (wel) wel.remove();
+          aw.insertAdjacentHTML(
+            "beforeend",
+            `<div class="fxrow"><div class="fxme">${e(t)}</div></div><div class="fxrow">${FX.av(a)}<div class="fxbot" id="fxlive"><div class="fxwho"><span>${e(V.nm(a))}</span></div><div class="ftx"><span class="dots"><b></b><b></b><b></b></span><span class="mut" id="fxliveT">0 s</span></div></div></div>`,
+          );
+          let _ls = 0;
+          const _lt = setInterval(() => {
+            const el = document.getElementById("fxliveT");
+            if (!el) return clearInterval(_lt);
+            el.textContent = ++_ls + " s";
+          }, 1000);
+          const M = $("#fxmsgs");
+          if (M) M.scrollTop = M.scrollHeight;
+          $("#fxq").value = "";
+          $("#fxq").style.height = "auto";
+          let full = "";
+          try {
+            const r = await fetch("/api/chat", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              credentials: "same-origin",
+              body: JSON.stringify({ agent: a, session: V.sess(a), messages: h.slice(0, -1).concat([{ role: "user", content: t }]) }),
+            });
+            const ct = r.headers.get("content-type") || "";
+            const live = () => document.querySelector("#fxlive .ftx");
+            if (ct.includes("text/event-stream") && r.body) {
+              const rd = r.body.getReader(),
+                dec = new TextDecoder();
+              let buf = "";
+              for (;;) {
+                const { done, value } = await rd.read();
+                if (done) break;
+                buf += dec.decode(value, { stream: true });
+                const lines = buf.split("\n");
+                buf = lines.pop();
+                for (const line of lines) {
+                  const s2 = line.trim();
+                  if (!s2.startsWith("data:")) continue;
+                  try {
+                    const j = JSON.parse(s2.slice(5));
+                    if (j.delta) {
+                      full += j.delta;
+                      const L = live();
+                      if (L) {
+                        L.innerHTML = V.md(full) + '<span class="caret"></span>';
+                        const Mm = $("#fxmsgs");
+                        if (Mm) Mm.scrollTop = Mm.scrollHeight;
+                      }
+                    }
+                    if (j.done) full = j.reply || full;
+                  } catch {}
+                }
+              }
+            } else {
+              const j = await r.json();
+              if (j.error) throw new Error(j.error);
+              full = j.reply || "";
+            }
+            if (!full) full = "(réponse vide)";
+          } catch (err) {
+            const L = document.querySelector("#fxlive .ftx");
+            if (L) L.innerHTML = `<span class="late">Erreur : ${e(err.message)}</span>`;
+            full = "";
+          }
+          clearInterval(_lt);
+          const sb2 = $("#fxsb");
+          if (sb2) {
+            sb2.disabled = true;
+            sb2.classList.remove("busy");
+          }
+          h.push({ role: "assistant", content: full });
+          BUSY = 0;
+          if (FX.open && CUR == a) {
+            FX.render();
+            const M2 = $("#fxmsgs");
+            if (M2) M2.scrollTop = M2.scrollHeight;
+          } else if (full) FX.badge(1); // réponse reçue bulle fermée → badge non-lus
+          try {
+            if (window._fxPage) window._fxPage(a); // la page « Assistant IA » (si ouverte) suit
+          } catch {}
+        },
+      };
     </script>
   </body>
 </html>

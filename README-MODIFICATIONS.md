@@ -1,4 +1,34 @@
-# CRM v5.10 — Modifications apportées
+# CRM v5.11 — Modifications apportées
+
+Version 5.11.0, construite sur la v5.10. **Toutes les fonctions existantes sont conservées** — cette version transforme l'**Assistant IA** en une **bulle de discussion flottante en bas à droite** (style ChatGPT) : un avatar permanent accessible depuis **toutes les pages**, qui affiche les **agents IA** et permet de **changer d'agent en un clic**, dans un panneau de chat professionnel.
+
+## 1. L'Assistant IA devient une bulle de chat flottante (bas droite)
+
+- **Bulle permanente façon ChatGPT** : un disque sombre de 54 px avec l'icône étoile, un **point vert « en ligne »** et une **animation de survol** — présente en permanence en bas à droite de l'application, sur toutes les rubriques, sans quitter la page en cours.
+- **Badge « messages non lus »** : quand une réponse de l'assistant arrive pendant que la bulle est fermée, un compteur violet apparaît sur la bulle — il s'efface dès l'ouverture.
+- **Panneau de chat professionnel** (400 px, coins arrondis, ombre douce, ouverture animée depuis la bulle) :
+  - **En-tête** : **avatar dégradé unique par agent** (couleur déterminée par l'identifiant de l'agent), nom de l'agent, **statut « En ligne »** avec point pulsant, boutons nouvelle conversation et fermer (Échap fonctionne aussi).
+  - **Sélecteur d'agents IA** : une rangée de **jetons-avatar cliquables** (un par agent configuré) — l'agent actif porte l'anneau accent ; **changer d'agent se fait en un clic** et chaque agent garde ses propres conversations.
+  - **Messages façon ChatGPT** : l'assistant répond **à gauche** avec son **avatar-rond** et une bulle-carte (rendu Markdown : gras, titres, listes, code, blocs de code), l'utilisateur écrit **à droite** dans une **bulle accent** ; **indicateur de frappe** (points animés) avec **chronomètre** pendant la génération, curseur de streaming pendant l'affichage, bouton **Copier** au survol.
+  - **Écran d'accueil** : avatar étoile, « Comment puis-je vous aider ? » et **suggestions cliquables** qui remplissent le champ.
+  - **Composeur** : champ arrondi auto-extensible (Maj+Entrée pour la nouvelle ligne), **bouton d'envoi circulaire accent** qui tourne pendant l'envoi, rappel « Peut faire des erreurs ».
+- **Synchronisation totale avec la page « Assistant IA »** : la bulle et la page partagent **le même état** (agent courant, conversations, sessions, historiques enregistrés dans le CRM) — une réponse envoyée depuis l'une met à jour l'autre ; la page garde sa **liste complète des conversations** et sa documentation.
+- **Design Attio × Twenty respecté** : variables de couleurs existantes, **mode sombre adapté automatiquement**, **téléphone** : panneau adapté (largeur totale, respect de la zone sûre), bulle accessible au pouce.
+- **Aucune régression** : l'assistant non configuré n'affiche **pas** de bulle (la page explique la configuration) ; la page « Assistant IA » et ses droits par rôle sont inchangés ; le serveur n'a pas changé.
+
+## 2. Vérifications effectuées
+
+- Test navigateur complet avec **2 agents** (« Commercial », « Support ») et **webhook simulé** : ouverture de la bulle depuis Accueil, envoi d'un message, **réponse affichée façon ChatGPT**, **changement d'agent en un clic** (historiques séparés), badge non-lus après réponse bulle fermée, fermeture par Échap, ouverture de la page #ai intacte — **0 erreur JavaScript**.
+- Visuel vérifié en **clair et sombre**, sur **1440 × 900** (ordinateur) et **390 × 844** (téléphone).
+- Syntaxe revalidée (`node --check` sur `server.mjs` et les 5 blocs de `index.html`) ; `server.mjs` inchangé.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | CSS de la bulle + du panneau (`.fx*`), module `FX` (état partagé, rendu, envoi avec streaming, badges), synchronisation bulle ↔ page (`_fxSync` / `_fxPage`, `setAgent`) |
+| `package.json` / `package-lock.json` | version 5.11.0 |
+| `server.mjs`, design des pages, fonctions, données, rôles | **inchangés** |
+
+## Conservé de la v5.10 (rappel) — fin de la boucle « l'application ne s'ouvre pas »
 
 Version 5.10.0, construite sur la v5.9. **Aucune fonction, page ou design changé** — cette version corrige définitivement le bug **« l'application ne s'ouvre pas correctement »** observé dans la console du navigateur sous la forme `GET /api/auth/me 401 (Unauthorized)` : la session était morte côté base de données (compte supprimé ou désactivé, base réinitialisée lors d'un redéploiement) mais le cookie restait « valable » en apparence — l'application se rechargeait **en boucle infinie** sans jamais s'afficher, ni proposer la connexion.
 
