@@ -1414,7 +1414,19 @@ http.createServer(async (req, res) => {
   };
   try {
     if (p === '/' || p === '/index.html') {
-      if (!isAuthed(req, q)) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(LOGIN_PAGE()); }
+      // v5.10 : même contrôle que l'API (authOf vérifie AUSSI que le compte existe encore et est actif).
+      // Avant : un cookie signé pointant vers un compte supprimé/désactivé (ou une base réinitialisée
+      // lors d'un redéploiement) passait ce contrôle → l'application était servie → « auth/me »
+      // renvoyait 401 → l'app se redirigeait vers « / » qui resservait l'application → boucle infinie
+      // « l'application ne s'ouvre pas ». Désormais le cookie mort est effacé et la page de connexion
+      // est servie directement. Si la base est momentanément injoignable, on garde l'ancien contrôle.
+      let _ra = null;
+      try { _ra = await authOf(req, q); } catch { _ra = isAuthed(req, q) ? {} : null; }
+      if (!_ra) {
+        if (cookies(req).crm_auth) res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+        return res.end(LOGIN_PAGE());
+      }
       const buf = fs.readFileSync(INDEX_FILE);
       if (gz()) { res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', vary: 'Accept-Encoding', 'cache-control': 'no-cache' }); return res.end(zlib.gzipSync(buf)); }
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(buf);
@@ -1569,7 +1581,10 @@ http.createServer(async (req, res) => {
 
     // ----- v5.4 : identité de l'appelant (rôle + rubriques autorisées) -----
     const a = await authOf(req, q);
-    if (!a) return send(401, { error: 'unauthorized' });
+    // v5.10 : cookie signé mais compte supprimé/désactivé ou base réinitialisée → on efface la
+    // session morte dans la réponse : la redirection du navigateur affichera la page de connexion
+    // au lieu de recharger l'application et retomber sur le même 401 (boucle « ne s'ouvre pas »).
+    if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
     const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', auth: null, config: null };

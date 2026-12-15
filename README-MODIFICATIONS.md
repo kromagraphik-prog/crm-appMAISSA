@@ -1,4 +1,30 @@
-# CRM v5.9 — Modifications apportées
+# CRM v5.10 — Modifications apportées
+
+Version 5.10.0, construite sur la v5.9. **Aucune fonction, page ou design changé** — cette version corrige définitivement le bug **« l'application ne s'ouvre pas correctement »** observé dans la console du navigateur sous la forme `GET /api/auth/me 401 (Unauthorized)` : la session était morte côté base de données (compte supprimé ou désactivé, base réinitialisée lors d'un redéploiement) mais le cookie restait « valable » en apparence — l'application se rechargeait **en boucle infinie** sans jamais s'afficher, ni proposer la connexion.
+
+## 1. Fin de la boucle « l'application ne s'ouvre pas » (401 auth/me en boucle)
+
+- **Cause identifiée** : deux contrôles différents étaient appliqués. La **page racine** validait seulement la *signature et la date d'expiration* du cookie ; l'API **`/api/auth/me`** validait *en plus* que le compte existe toujours et est actif **en base de données**. Avec un cookie pointant vers un compte disparu : la racine servait l'application → l'application appelait `auth/me` → 401 → l'application se redirigeait vers `/` → la racine resservait l'application → nouveau 401 → **boucle sans fin**, l'écran ne s'ouvrait jamais.
+- **Correctif serveur (page racine)** : la racine `/` et `/index.html` appliquent désormais **le même contrôle complet que l'API** (compte existant + actif). Si le cookie est mort, il est **effacé automatiquement** et la **page de connexion s'affiche directement** — un simple rechargement suffit à retrouver l'écran « Se connecter ».
+- **Correctif serveur (API)** : tout 401 causé par un compte disparu renvoie l'**effacement du cookie** dans la réponse — le navigateur arrête d'envoyer une session morte.
+- **Correctif navigateur (anti-boucle)** : sur un 401, l'application efface d'abord la session (appel `logout`, toujours accessible) **puis** rejoint la page de connexion — même en cas de décalage, aucun scénario ne peut recharger l'application indéfiniment.
+- **Sécurité** : si la base est momentanément injoignable, la racine garde l'ancien contrôle (aucune régression pendant une coupure PostgreSQL) ; les comptes actifs, l'admin et l'accès par clé API (n8n, agents) ne changent pas de comportement.
+
+## 2. Vérifications effectuées
+
+- **Cas du bug (reproduit puis corrigé)** : connexion d'un utilisateur → suppression de son compte par l'admin → rechargement : avant, boucle infinie ; après, **page de connexion affichée immédiatement** (cookie effacé, console propre).
+- **Cookie falsifié valable** (signature correcte, compte inexistant en base) : page de connexion affichée, pas de boucle.
+- **Parcours nominal revalidé** : connexion admin → 12 rubriques parcourues, `auth/me` 200, 0 erreur JavaScript ; déconnexion → page de connexion ; reconnexion → application.
+- Syntaxe revalidée (`node --check` sur `server.mjs` et les 5 blocs de `index.html`).
+
+| Fichier | Changements |
+| --- | --- |
+| `server.mjs` | racine `/` contrôlée comme l'API (`authOf`) + effacement du cookie mort ; 401 « compte disparu » efface la session |
+| `index.html` | `_apiNet` : sur 401, logout puis redirection (anti-boucle) |
+| `package.json` / `package-lock.json` | version 5.10.0 |
+| design, fonctions, pages, données, Dockerfile | **inchangés** |
+
+## Conservé de la v5.9 (rappel) — anti-blocage réseau
 
 Version 5.9.0, construite sur la v5.8. **Aucune fonction, page ou design changé** — cette version corrige le bug **« l'application ne charge pas / je n'arrive pas à l'ouvrir »** : l'écran restait bloqué sur le squelette de chargement quand un appel au serveur ne répondait plus (vérification email POP3 longue, base occupée, redéploiement en cours, proxy…).
 

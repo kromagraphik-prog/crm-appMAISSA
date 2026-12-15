@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.9.0",
-  "description": "CRM v5.9 : correctif anti-blocage — chaque appel API a une limite de temps (20 s lecture / 90 s écriture), un serveur qui ne répond plus affiche un message clair au lieu de bloquer l'écran ; conserve la v5.8 (Contacts compact Attio × Twenty) et tout le reste",
+  "version": "5.10.0",
+  "description": "CRM v5.10 : correctif connexion — fini la boucle « l'application ne s'ouvre pas » quand la session pointe vers un compte supprimé/désactivé ou une base réinitialisée : la page de connexion s'affiche directement au lieu de recharger en boucle ; conserve la v5.9 (anti-blocage réseau) et tout le reste",
   "private": true,
   "type": "module",
   "main": "server.mjs",

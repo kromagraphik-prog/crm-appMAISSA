@@ -4432,7 +4432,11 @@ td.ced input {
         clearTimeout(_to);
         if (r.status == 401) {
           _API_CACHE.delete(p); // v5.9 : aucun appel figé ne survit à la redirection
-          location.href = "/"; // session expirée → page de connexion
+          // v5.10 : anti-boucle — si le cookie pointe vers un compte supprimé/désactivé ou une
+          // base réinitialisée, recharger « / » resservait l'application puis redéclenchait ce
+          // même 401 à l'infini (« l'application ne s'ouvre pas »). On efface d'abord la session
+          // (l'appel logout est toujours accessible) puis on rejoint la page de connexion.
+          fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}).finally(() => { location.href = "/"; });
           return new Promise(() => {});
         }
         const j = await r.json().catch(() => ({ error: "Réponse invalide" }));
