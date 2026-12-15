@@ -4405,13 +4405,33 @@ td.ced input {
         route();
       };
       const _apiNet = async (p, m = "GET", b) => {
-        const r = await fetch("/api/" + p, {
-          method: m,
-          headers: { "content-type": "application/json" },
-          credentials: "same-origin",
-          body: b ? JSON.stringify(b) : undefined,
-        });
+        // v5.9 : garde-fou réseau — plus aucun appel ne peut bloquer l'écran indéfiniment.
+        // 20 s en lecture (GET), 90 s en écriture (POST : import CSV, vérification email…).
+        // En cas de dépassement : erreur claire affichée, l'app reste utilisable (on retente
+        // au clic suivant) au lieu de rester sur le squelette « chargement » sans fin.
+        const _to_ms = m == "GET" ? 20000 : 90000;
+        const _ctl = new AbortController();
+        const _to = setTimeout(() => _ctl.abort(), _to_ms);
+        let r;
+        try {
+          r = await fetch("/api/" + p, {
+            method: m,
+            headers: { "content-type": "application/json" },
+            credentials: "same-origin",
+            body: b ? JSON.stringify(b) : undefined,
+            signal: _ctl.signal,
+          });
+        } catch (err) {
+          clearTimeout(_to);
+          throw new Error(
+            err && err.name === "AbortError"
+              ? "Le serveur ne répond pas (délai dépassé) — réessayez dans un instant"
+              : (err && err.message) || "Connexion impossible",
+          );
+        }
+        clearTimeout(_to);
         if (r.status == 401) {
+          _API_CACHE.delete(p); // v5.9 : aucun appel figé ne survit à la redirection
           location.href = "/"; // session expirée → page de connexion
           return new Promise(() => {});
         }

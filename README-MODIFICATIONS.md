@@ -1,4 +1,28 @@
-# CRM v5.8 — Modifications apportées
+# CRM v5.9 — Modifications apportées
+
+Version 5.9.0, construite sur la v5.8. **Aucune fonction, page ou design changé** — cette version corrige le bug **« l'application ne charge pas / je n'arrive pas à l'ouvrir »** : l'écran restait bloqué sur le squelette de chargement quand un appel au serveur ne répondait plus (vérification email POP3 longue, base occupée, redéploiement en cours, proxy…).
+
+## 1. Anti-blocage réseau : plus aucun écran figé à l'infini
+
+- **Diagnostic** : tous les écrans attendent une réponse du serveur ; si UN appel restait suspendu (serveur occupé, connexion interrompue), la page restait sur « chargement » **sans fin** — aucune rubrique ne s'ouvrait, sans message.
+- **Limite de temps sur chaque appel API** : lecture **20 s**, écriture **90 s** (imports CSV et vérification email, qui peuvent durer). Passé ce délai, l'attente est coupée proprement (AbortController).
+- **Message clair à la place du blocage** : la page affiche « Le serveur ne répond pas (délai dépassé) — réessayez dans un instant » et **l'application reste utilisable** — cliquer ailleurs recharge la rubrique normalement (testé en simulant un serveur suspendu : message affiché après 20 s, navigation de récupération immédiate, aucune erreur JS).
+- **Session expirée (401)** : l'appel « fantôme » éventuel est retiré du cache avant la redirection vers la page de connexion — aucun appel figé ne peut survivre à une reconnexion.
+- **Reprise après coupure** : en cas d'échec réseau, l'entrée concernée du cache v5.7 est supprimée — la tentative suivante repart sur des données fraîches.
+
+## 2. Vérifications effectuées
+
+- Déploiement neuf du ZIP (données réalistes : 45 contacts, 3 dossiers, 2 colonnes personnalisées) : **12 rubriques parcourues, 0 erreur JavaScript, 0 écran figé**.
+- Test de charge réseau simulé : endpoint suspendu → message après 20 s → navigation de récupération OK.
+- Syntaxe revalidée (`node --check` sur les 5 blocs) ; `server.mjs` inchangé.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | `_apiNet` : AbortController (20 s GET / 90 s POST) + message d'erreur clair ; nettoyage du cache sur 401 |
+| `package.json` / `package-lock.json` | version 5.9.0 |
+| `server.mjs`, design, fonctions, données | **inchangés** |
+
+## Conservé de la v5.8 (rappel) — Contacts compact Attio × Twenty
 
 Version 5.8.0, construite sur la v5.7. **Aucune donnée, colonne, action ou fonction changée** — cette version refait **uniquement la présentation visuelle de la page Contacts** pour ressembler aux vues de données compactes d'**Attio × Twenty CRM** : priorité à la visibilité globale, à la densité d'information et à la lisibilité.
 
