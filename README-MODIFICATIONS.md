@@ -1,4 +1,31 @@
-# CRM v5.13 — Modifications apportées
+# CRM v5.14 — Modifications apportées
+
+Version 5.14.0, construite sur la v5.13. **Toutes les fonctions existantes sont conservées** — deux retouches sur la bulle du chatbot, suite à vos retours.
+
+## 1. Nouvel avatar de la bulle (image fournie)
+
+- Le **cercle du chatbot** porte désormais la **nouvelle image** : la boule verte pleine fourrure avec ses petits bras et ses pieds (PNG fourni, recadré proprement sur le personnage avec une marge pour ne rien couper).
+- Le même avatar s'affiche **à l'écran d'accueil du chat**. Toujours **intégré dans l'application** (aucun fichier à déployer, aucun appel réseau).
+
+## 2. GLOW entièrement vert
+
+- Le halo lumineux de la bulle était vert + violet : il est désormais **100 % vert** — deux couches de lueur verte qui **respirent doucement** (pulsation 3,2 s), plus intense au pic.
+- Le **flottement au survol** et le **glisser-déposer** restent inchangés (glow coupé pendant le déplacement pour rester précis).
+
+## 3. Vérifications effectuées
+
+- Test navigateur : connexion, bulle avec **nouvel avatar** (image intégrée), **animation glow verte active**, déplacement + mémorisation de la position, ouverture du panneau (en-tête « Agent Kroma », chat épuré conservé), envoi d'un message (erreur webhook propre), page `#ai` intacte — **0 erreur JavaScript**.
+- Syntaxe revalidée (`node --check` sur `server.mjs`, les 5 blocs de `index.html`) ; `server.mjs` inchangé.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | `AI_DOT` (nouvelle image), `.fxbtn` + `@keyframes fxglow` (glow vert) |
+| `package.json` / `package-lock.json` | version 5.14.0 |
+| `server.mjs`, données, fonctions, rôles | **inchangés** |
+
+---
+
+## Conservé de la v5.13 (rappel)
 
 Version 5.13.0, construite sur la v5.12. **Toutes les fonctions existantes sont conservées** — cette version suit vos retours : le **chat est épuré** des textes inutiles, le **composeur n'a plus de rectangle interne**, la **bulle est en GLOW** (halo lumineux pulsant) et **se met à flotter quand la souris la survole**, et la bulle porte le **nouvel avatar dot** (la boule verte fournie).
 

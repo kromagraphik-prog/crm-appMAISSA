@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.13.0",
-  "description": "CRM v5.13 : chat de l'Assistant IA épuré (pied du composeur, sous-titre de l'en-tête, suggestions et paragraphe d'accueil retirés), composeur sans rectangle interne (halo de focus supprimé), bulle IA en GLOW pulsant qui se met à flotter au survol de la souris, nouvel avatar dot (boule verte) sur la bulle ; conserve la v5.10 à v5.12 et tout le reste",
+  "version": "5.14.0",
+  "description": "CRM v5.14 : la bulle du chatbot porte le nouvel avatar dot (boule verte pleine fourrure fournie en PNG, recadrée sur le personnage) et son GLOW est désormais entièrement vert (halo pulsant) ; conserve la v5.10 à v5.13 et tout le reste",
   "private": true,
   "type": "module",
   "main": "server.mjs",
