@@ -225,6 +225,9 @@ try {
     : db.exec("CREATE TABLE IF NOT EXISTS wa_msgs(id INTEGER PRIMARY KEY, chat TEXT, dir TEXT DEFAULT 'in', body TEXT, who TEXT, status TEXT DEFAULT 'ok', err TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
 } catch {}
 try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)')); } catch {}
+// v5.19 : identifiant WhatsApp de chaque message (anti-doublons webhook <-> récupération directe)
+try { await (pool ? pool.query('ALTER TABLE wa_msgs ADD COLUMN mid TEXT') : db.exec('ALTER TABLE wa_msgs ADD COLUMN mid TEXT')); } catch {}
+try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -355,12 +358,15 @@ const contactByPhone = async num => {
   const r2 = await all('SELECT id,name FROM contacts WHERE ' + ctClean + " LIKE ? ORDER BY id DESC LIMIT 1", '%' + suf);
   return r2[0] || null;
 };
+// v5.19 : l'API messages/chats de WAHA répond-elle ? (null = inconnu · true = oui · false = store désactivé)
+let wahaStoreOk = null;
 // v5.18 : conversations renvoyées par WAHA, normalisées — servies du cache 30 s (stale-while-revalidate)
 // pour que l'onglet WhatsApp ne bloque plus plusieurs secondes à chaque ouverture ou sondage
 const wahaChatsRaw = async () => {
   try {
     const x = await fetch(WAHA_URL + '/api/' + encodeURIComponent(WAHA_SESSION) + '/chats?limit=100&offset=0', { headers: wahaHeaders(), signal: AbortSignal.timeout(6000), ...DISPATCH });
-    if (!x.ok) return [];
+    if (!x.ok) { if (x.status === 404) wahaStoreOk = false; return []; }
+    wahaStoreOk = true;
     const arr = await x.json().catch(() => []);
     const out = [];
     for (const c of (Array.isArray(arr) ? arr : []).slice(0, 150)) {
@@ -370,6 +376,62 @@ const wahaChatsRaw = async () => {
     }
     return out;
   } catch { return []; }
+};
+// v5.19 : récupération directe des messages d'une conversation depuis WAHA (API store) — la lecture
+// des réponses ne dépend plus du webhook WHATSAPP_HOOK_URL ; essai API récente puis ancienne API
+const wahaMsgsRaw = async chat => {
+  const enc = encodeURIComponent(chat);
+  const urls = ['/api/' + encodeURIComponent(WAHA_SESSION) + '/chats/' + enc + '/messages?limit=100&offset=0', '/api/' + encodeURIComponent(WAHA_SESSION) + '/messages?chatId=' + enc + '&limit=100&offset=0&session=' + encodeURIComponent(WAHA_SESSION)];
+  for (const u of urls) {
+    try {
+      const x = await fetch(WAHA_URL + u, { headers: wahaHeaders(), signal: AbortSignal.timeout(6000), ...DISPATCH });
+      if (!x.ok) { if (x.status === 404) wahaStoreOk = false; continue; }
+      const arr = await x.json().catch(() => null);
+      if (Array.isArray(arr)) { wahaStoreOk = true; return arr; }
+    } catch {}
+  }
+  return null;
+};
+// normalise un message renvoyé par WAHA (formats récent et ancien) pour insertion dans wa_msgs
+const waMsgNorm = m => {
+  if (!m || typeof m !== 'object') return null;
+  const body = String(m.body ?? m.text ?? '').trim();
+  if (!body) return null;
+  const fm = m.fromMe === true || m.from_me === true || (typeof m.id === 'string' && m.id.startsWith('true_'));
+  let t = Number(m.timestamp || m.messageTimestamp || (m._data && m._data.messageTimestamp) || 0);
+  if (t > 0 && t < 1e12) t *= 1000;
+  if (!t && m.createdAt) t = Date.parse(m.createdAt);
+  const d = new Date(t || Date.now());
+  let mid = String((typeof m.id === 'string' && m.id) || (m.id && (m.id._serialized || m.id.id)) || m._id || '');
+  if (!mid) mid = (fm ? 't_' : 'f_') + String(t || d.getTime()) + '_' + body.slice(0, 40);
+  const who = String(m.pushname || m.notifyName || (m._data && m._data.notifyName) || '').slice(0, 120);
+  return { mid: mid.slice(0, 190), dir: fm ? 'out' : 'in', body: body.slice(0, 4000), who: who || (fm ? 'Moi' : ''), ts: isNaN(d.getTime()) ? tsStr(new Date()) : tsStr(d) };
+};
+// fusionne les messages WAHA dans l'historique local (dédupliqués par mid) — notifie les réponses fraîches
+const waSyncChat = async chat => {
+  if (!WAHA_URL || !chat) return 0;
+  const raw = await cached('waha:msg:' + WAHA_SESSION + ':' + chat, 10, () => wahaMsgsRaw(chat));
+  if (!raw || !raw.length) return 0;
+  const msgs = raw.map(waMsgNorm).filter(Boolean).sort((x, y) => (x.ts < y.ts ? -1 : 1));
+  if (!msgs.length) return 0;
+  const known = new Set((await all('SELECT mid FROM wa_msgs WHERE chat=? AND mid IS NOT NULL ORDER BY id DESC LIMIT 500', chat)).map(x => x.mid));
+  let added = 0;
+  for (const m of msgs) {
+    if (known.has(m.mid)) continue;
+    try { await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,created) VALUES(?,?,?,?,?,?,?)', chat, m.dir, m.body, m.who, 'ok', m.mid, m.ts); added++; } catch {}
+  }
+  // notification + activité pour les réponses récupérées fraîchement (moins de 15 min, jamais vues)
+  if (added) {
+    const c = await contactByPhone(chat);
+    for (const m of msgs) {
+      if (m.dir !== 'in') continue;
+      const age = Date.now() - new Date(m.ts.replace(' ', 'T') + 'Z').getTime();
+      if (age > 15 * 60000 || age < -60000) continue;
+      await notify({ contact_id: c ? c.id : null, source: 'waha', type: 'whatsapp', severity: 'info', title: 'WhatsApp — ' + (m.who || (c && c.name) || chat.split('@')[0]), message: m.body.slice(0, 300), meta: { chat }, dedupe: 'wahapull:' + m.mid });
+      if (c) await act(c.id, 'whatsapp', 'Message WhatsApp reçu : ' + m.body.slice(0, 120));
+    }
+  }
+  return added;
 };
 // analyse multipart/form-data (upload de documents) — tampons binaires, sans dépendance
 const multipartParts = (buf, ct) => {
@@ -1322,7 +1384,7 @@ const spec = base => {
   paths['/api/docs/{id}/file'] = { get: op('downloadDoc', "Télécharger le fichier d'un document", { parameters: idp }) };
   paths['/api/waha/status'] = { get: op('wahaStatus', "État de la connexion WhatsApp (WAHA) : configuré, session, statut de la session") };
   paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
-  paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us)") };
+  paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us) — les messages manquants sont récupérés directement depuis WAHA") };
   paths['/api/waha/send'] = { post: op('wahaSend', 'Envoyer un message WhatsApp via le conteneur WAHA', { requestBody: body({ chat: { type: 'string', description: 'numéro (213555123456) ou identifiant WhatsApp (213555123456@c.us)' }, text: S }) }) };
   paths['/api/logs'] = { get: op('listLogs', "Journal des erreurs système (admin) — erreurs serveur, intégrations et navigateur — filtres : level (error|warn), q (recherche texte), limit"), delete: op('clearLogs', 'Vider le journal des erreurs système (admin)') };
   paths['/api/log-client'] = { post: op('logClient', "Enregistrer une erreur JavaScript survenue dans le navigateur de l'utilisateur", { requestBody: body({ message: S, detail: S, path: S }) }) };
@@ -1716,7 +1778,7 @@ http.createServer(async (req, res) => {
     if (p.startsWith('/api/hooks/waha/')) {
       if (req.method !== 'POST') return send(405, { error: 'POST attendu' });
       const wtok = await wahaToken();
-      if (p !== '/api/hooks/waha/' + wtok) return send(401, { error: "Lien invalide (token incorrect) — recopiez l'adresse affichée dans l'onglet WhatsApp." });
+      if (p !== '/api/hooks/waha/' + wtok) { await logSys('warn', 'whatsapp', "Webhook WAHA appelé avec un lien invalide — WAHA n'envoie pas vers la bonne adresse", "Une requête est arrivée sur " + p + " — recopiez exactement l'adresse affichée par le bouton « Webhook réception » de l'onglet WhatsApp dans la variable WHATSAPP_HOOK_URL du conteneur WAHA.", 'POST /api/hooks/waha', ''); return send(401, { error: "Lien invalide (token incorrect) — recopiez l'adresse affichée dans l'onglet WhatsApp." }); }
       let wraw = ''; for await (const c of req) wraw += c;
       let evs = [];
       try { const jw = JSON.parse(wraw || '{}'); evs = Array.isArray(jw) ? jw : [jw]; } catch { evs = []; }
@@ -1731,7 +1793,10 @@ http.createServer(async (req, res) => {
         const chat = wahaChatId(fromMe ? pp.to : pp.from) || wahaChatId(pp.chatId);
         if (!chat) continue;
         const who = String(pp.pushname || pp.notifyName || pp.who || '').slice(0, 120) || (fromMe ? 'Moi' : '');
-        await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, fromMe ? 'out' : 'in', body.slice(0, 4000), who, 'ok', tsStr(new Date()));
+        const midW = String((typeof pp.id === 'string' && pp.id) || (pp.id && (pp.id._serialized || pp.id.id)) || (pp.message && pp.message.id && (pp.message.id._serialized || pp.message.id.id)) || '').slice(0, 190);
+        // v5.19 : message déjà connu (récupéré via l'API WAHA) → on ne l'insère pas deux fois
+        if (midW && (await one('SELECT id FROM wa_msgs WHERE chat=? AND mid=? LIMIT 1', chat, midW))) continue;
+        await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,created) VALUES(?,?,?,?,?,?,?)', chat, fromMe ? 'out' : 'in', body.slice(0, 4000), who, 'ok', midW || null, tsStr(new Date()));
         st++;
         if (!fromMe) {
           const c = await contactByPhone(chat);
@@ -1891,7 +1956,8 @@ http.createServer(async (req, res) => {
           } catch (e2) { err2 = String((e2.cause && e2.cause.code) || e2.message).slice(0, 140); }
           return { ok, sessionStatus: sess ? String(sess.status || '') : '', err: err2 };
         });
-        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, ...st });
+        const hk = { received: (await one('SELECT COUNT(*) n FROM wa_msgs WHERE dir=?', 'in'))?.n || 0, lastIn: (await one('SELECT created FROM wa_msgs WHERE dir=? ORDER BY id DESC LIMIT 1', 'in'))?.created || null };
+        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, ...st, hook: hk, store: wahaStoreOk });
       }
       if (id === 'chats' && req.method === 'GET') {
         const s3 = (q.get('q') || '').trim().toLowerCase();
@@ -1930,10 +1996,13 @@ http.createServer(async (req, res) => {
       if (id === 'history' && req.method === 'GET') {
         const chat = wahaChatId(q.get('chat'));
         if (!chat) return send(400, { error: 'Destinataire invalide — utilisez un numéro (ex. 213555123456) ou un identifiant WhatsApp (@c.us).' });
-        const rows = await all('SELECT id,dir,body,who,status,err,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
+        // v5.19 : récupération directe des messages depuis WAHA — la lecture fonctionne même sans webhook
+        let added = 0;
+        try { added = await waSyncChat(chat); } catch {}
+        const rows = await all('SELECT id,dir,body,who,status,err,mid,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
         rows.reverse();
         const c = await contactByPhone(chat);
-        return send(200, { chat, contact: c, msgs: rows });
+        return send(200, { chat, contact: c, msgs: rows, synced: added });
       }
       if (id === 'send' && req.method === 'POST') {
         if (!WAHA_URL) { logSys('warn', 'whatsapp', 'Envoi WhatsApp impossible : WAHA_URL manquant', 'Ajoutez la variable WAHA_URL dans Coolify (ex. http://waha:3000) puis redéployez.', 'POST /api/waha/send', a.dname || a.user || ''); return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' }); }

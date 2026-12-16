@@ -1,3 +1,27 @@
+# CRM v5.19 — Modifications apportées
+
+Version 5.19.0, construite sur la v5.18. **Toutes les fonctions existantes sont conservées** — une seule réparation : **les messages WhatsApp reçus s'affichent enfin** (avant, on pouvait envoyer, mais les réponses n'apparaissaient jamais si le webhook WAHA n'était pas réglé).
+
+## 1. Le problème réglé
+
+Avant : les réponses WhatsApp ne pouvaient entrer dans le CRM **que par le webhook** de WAHA (variable `WHATSAPP_HOOK_URL`). Si cette variable n'était pas réglée — ou si l'adresse n'était pas joignable depuis le conteneur WAHA — aucun message reçu n'arrivait jamais : vous envoyiez vos messages, mais les réponses de vos clients restaient invisibles.
+
+## 2. Ce qui change — la lecture ne dépend plus du webhook
+
+- **Récupération directe** : à chaque ouverture d'une conversation (et à chaque rafraîchissement automatique des 20 s), le CRM demande maintenant les messages **directement au conteneur WAHA** (`GET /api/{session}/chats/{chatId}/messages`, avec repli automatique sur l'ancienne API `/api/{session}/messages`) et les enregistre dans son historique. Les réponses s'affichent **même sans aucun webhook configuré**.
+- **Anti-doublons** : chaque message porte désormais son identifiant WhatsApp (nouvelle colonne `mid`) — un message reçu via le webhook **et** récupéré via l'API n'est enregistré qu'une seule fois, dans les deux sens.
+- **Notifications 🔔** : les réponses fraîches (moins de 15 min) récupérées de cette façon créent aussi la notification 🔔 et l'activité sur la fiche du client, comme le faisait le webhook.
+- **Messages envoyés depuis votre téléphone** : ils apparaissent aussi dans l'historique du CRM (repérés comme « Moi »).
+
+## 3. Diagnostic de la réception, visible à l'écran
+
+- L'onglet WhatsApp affiche un bandeau **« Réception »** : nombre de messages reçus et date du dernier (« Réception active · 12 messages reçus · dernier il y a 3 min ») ou, si aucune réponse n'est jamais arrivée, l'explication et la marche à suivre.
+- Si l'API messages de WAHA ne répond pas (store désactivé), le bandeau le dit : **activez `WAHA_STORE_ENABLED=true`** dans le conteneur WAHA et redéployez-le.
+- La carte **6 · WhatsApp** des Paramètres affiche le même compteur de réception.
+- **Journal des erreurs** : un appel du webhook WAHA avec une adresse incorrecte (token invalide) est désormais noté comme alerte — vous voyez tout de suite si WAHA tente de vous parler à la mauvaise adresse.
+
+---
+
 # CRM v5.18 — Modifications apportées
 
 Version 5.18.0, construite sur la v5.17. **Toutes les fonctions existantes sont conservées** — une seule nouveauté : l'onglet **WhatsApp s'ouvre et se charge beaucoup plus vite** (fini l'attente de plusieurs secondes pour la connexion et la liste des discussions).

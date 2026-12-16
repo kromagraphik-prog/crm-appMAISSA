@@ -7393,7 +7393,7 @@ td.ced input {
               : s.ok
                 ? `<span class="pill wa"><span class="dot wa"></span>Session : ${e(s.sessionStatus || "démarrage")} — scannez le QR dans le dashboard WAHA</span>`
                 : `<span class="pill er"><span class="dot er"></span>WAHA injoignable${s.err ? " — " + e(s.err) : ""}</span>`) +
-            ` <code>${e(s.url || "")} · session ${e(s.session)}</code>`;
+            ` <code>${e(s.url || "")} · session ${e(s.session)}</code>${s.configured && s.hook ? ` ${s.hook.received ? `<span class="pill ok"><span class="dot ok"></span>Réception : ${nb(s.hook.received)} reçu${s.hook.received > 1 ? "s" : ""}</span>` : `<span class="pill wa"><span class="dot wa"></span>Aucune réponse reçue</span>`}` : ""}`;
         },
         // ===== v5.16 : Documents =====
         async docs() {
@@ -7505,7 +7505,15 @@ td.ced input {
           else if (!s.ok) { pill = "er"; txt = "WAHA injoignable : " + e(s.err || "erreur") + " — vérifiez WAHA_URL"; }
           else if (String(s.sessionStatus || "").toUpperCase().indexOf("WORKING") >= 0) { pill = "ok"; txt = "Connecté — session <b>" + e(s.session) + "</b>"; }
           else { pill = "wa"; txt = "Session <b>" + e(s.session) + "</b> : " + e(s.sessionStatus || "démarrage") + " — scannez le QR dans le dashboard WAHA"; }
-          w.innerHTML = `<span class="pill ${pill}"><span class="dot ${pill}"></span>WhatsApp</span> <span style="font-size:12.5px;color:var(--mu)">${txt}${s.url ? ` · <code>${e(s.url)}</code>` : ""}</span>${CFG.wahaHookUrl ? `<button class="s" style="margin-left:auto" onclick="copyTxt(CFG.wahaHookUrl,'Adresse du webhook copiée')" title="À coller dans WAHA : variable WHATSAPP_HOOK_URL">${ic("copy")} Webhook réception</button>` : ""}`;
+          const hk = s.hook || {};
+          const nr = hk.received || 0;
+          const rec =
+            !s.configured
+              ? ""
+              : nr
+                ? `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px"><span class="pill ok"><span class="dot ok"></span>Réception active</span><span style="font-size:12.5px;color:var(--mu)">${nb(nr)} message${nr > 1 ? "s" : ""} reçu${nr > 1 ? "s" : ""}${hk.lastIn ? " · dernier " + ago(hk.lastIn) : ""}</span></div>`
+                : `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px"><span class="pill wa"><span class="dot wa"></span>Aucune réponse reçue</span><span style="font-size:12.5px;color:var(--mu)">Ouvrez une conversation : les messages sont désormais récupérés directement depuis WAHA${s.store === false ? " — activez aussi <code>WAHA_STORE_ENABLED=true</code> dans le conteneur WAHA et redéployez-le" : ""}. Pour la notification 🔔 instantanée, réglez aussi <code>WHATSAPP_HOOK_URL</code> (bouton « Webhook réception »).</span></div>`;
+          w.innerHTML = `<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><span class="pill ${pill}"><span class="dot ${pill}"></span>WhatsApp</span> <span style="font-size:12.5px;color:var(--mu)">${txt}${s.url ? ` · <code>${e(s.url)}</code>` : ""}</span>${CFG.wahaHookUrl ? `<button class="s" style="margin-left:auto" onclick="copyTxt(CFG.wahaHookUrl,'Adresse du webhook copiée')" title="À coller dans WAHA : variable WHATSAPP_HOOK_URL">${ic("copy")} Webhook réception</button>` : ""}</div>` + rec;
         },
         async waList() {
           const w = $("#walist");
@@ -7532,7 +7540,7 @@ td.ced input {
           if (!chats.length) {
             w.innerHTML = loading
               ? `<div class="waehint">${ic("wa")}<b>Connexion à WhatsApp…</b><span class="mut">Vos conversations WhatsApp s'affichent ici dans quelques instants.</span></div>`
-              : `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement via le webhook WAHA.</span></div>`;
+              : `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement — récupération directe via WAHA, notification instantanée via le webhook.</span></div>`;
             return;
           }
           w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${e(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
@@ -7558,7 +7566,7 @@ td.ced input {
           if (quiet && window._WAHKEY === hk && w.querySelector(".wams")) return;
           window._WAHKEY = hk;
           const nm = c ? c.name : chat.split("@")[0];
-          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !</div>`}</div><div class="waerrbar" id="waerrbar"></div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
+          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
           const box = $("#wams");
           box.scrollTop = box.scrollHeight;
           $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });

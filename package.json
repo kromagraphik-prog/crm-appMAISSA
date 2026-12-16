@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.18.0",
-  "description": "CRM v5.18 : WhatsApp rapide — statut WAHA en cache 15 s, conversations en cache 30 s, liste affichée instantanément depuis l'historique local puis enrichie en arrière-plan, sondage discret qui ne perturbe plus la lecture ; conserve la v5.10 à v5.17 et tout le reste",
+  "version": "5.19.0",
+  "description": "CRM v5.19 : réception des messages WhatsApp réparée — les conversations sont récupérées directement depuis WAHA à l'ouverture (plus besoin du webhook pour lire), anti-doublons par identifiant de message, bandeau Réception avec compteur et diagnostic, alerte WAHA_STORE_ENABLED si le store est désactivé",
   "private": true,
   "type": "module",
   "main": "server.mjs",
