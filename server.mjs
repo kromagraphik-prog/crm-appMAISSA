@@ -20,6 +20,11 @@ const WAHA_KEY = env.WAHA_API_KEY || env.WHATSAPP_API_KEY || '';
 const WAHA_SESSION = env.WAHA_SESSION || env.WHATSAPP_SESSION || 'default';
 // v5.20 : intervalle de la synchronisation WhatsApp en tâche de fond (secondes, défaut 15, min 10)
 const WA_SYNC_MS = Math.max(10, parseInt(env.WA_SYNC, 10) || 15) * 1000;
+// v5.23 : anti-blocage des envois de masse — pause entre chaque message (millisecondes).
+// WhatsApp : WA_BULK_MS (défaut 1500, min 100) — ~1 message toutes les 1,5 s protège le numéro.
+// Email : MAIL_BULK_MS (défaut 400, min 0) — ménage le fournisseur SMTP (limites minute/heure).
+const WA_BULK_MS = Math.max(100, parseInt(env.WA_BULK_MS, 10) || 1500);
+const MAIL_BULK_MS = Math.max(0, parseInt(env.MAIL_BULK_MS, 10) || 400);
 const DOCS_MAX = Math.max(1, parseInt(env.DOCS_MAX_MB, 10) || 25) * 1048576;
 
 // ---------- authentification v5.4 : utilisateurs & rôles (admin + utilisateurs), session signée 30 jours ----------
@@ -2151,7 +2156,7 @@ http.createServer(async (req, res) => {
               if (c2) await act(c2.id, 'whatsapp', 'Message WhatsApp groupé envoyé : ' + text0.slice(0, 100));
             }
           } catch { results.push({ id: cid, name: c.name, ok: 0, error: 'WAHA injoignable' }); }
-          await new Promise(z => setTimeout(z, 120)); // petit délai entre chaque envoi (protection du compte WhatsApp)
+          await new Promise(z => setTimeout(z, WA_BULK_MS)); // v5.23 : délai anti-blocage réglable entre chaque envoi (variable WA_BULK_MS)
         }
         const sent = results.filter(x => x.ok).length, failed = results.filter(x => !x.ok && !x.skip).length, skipped = results.filter(x => x.skip).length;
         if (failed) logSys('warn', 'whatsapp', 'Envoi WhatsApp groupé : ' + sent + ' envoyé(s), ' + failed + ' échec(s)', 'destinataires : ' + ids.length + '\nmessage : ' + text0.slice(0, 200), 'POST /api/waha/bulk', a.dname || a.user || '');
@@ -2553,6 +2558,7 @@ http.createServer(async (req, res) => {
             results.push({ id: cid, name: c.name, email: em, ok: 1 });
             try { await act(c.id, 'Email', 'Email groupé envoyé : ' + sbj.slice(0, 100)); } catch {}
           }
+          await new Promise(z => setTimeout(z, MAIL_BULK_MS)); // v5.23 : délai anti-blocage réglable entre chaque email (variable MAIL_BULK_MS)
         }
         const sent = results.filter(x => x.ok).length, failed = results.filter(x => !x.ok && !x.skip).length, skipped = results.filter(x => x.skip).length;
         if (failed) logSys('warn', 'email', 'Envoi email groupé : ' + sent + ' envoyé(s), ' + failed + ' échec(s)', 'destinataires : ' + ids.length + '\nsujet : ' + subject0.slice(0, 150), 'POST /api/emails/bulk', a.dname || a.user || '');

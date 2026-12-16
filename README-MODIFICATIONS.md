@@ -1,3 +1,41 @@
+# CRM v5.23 — Modifications apportées
+
+Version 5.23.0, construite sur la v5.22. **Toutes les fonctions existantes sont conservées** — le sujet : **éviter d'être bloqué par WhatsApp ou votre fournisseur email lors des envois de masse**, avec des délais intégrés réglables et un **workflow n8n prêt à importer** pour les très gros volumes.
+
+## 1. La réponse à la question
+
+Avant, il y avait une protection minimale : **120 ms** fixes entre deux messages WhatsApp groupés et **aucun délai** entre deux emails groupés — beaucoup trop rapide pour de l'envoi en quantité : c'est exactement le profil qui déclenche le blocage d'un numéro WhatsApp ou le ralentissement d'une boîte SMTP. Désormais :
+
+- **WhatsApp groupé** : une pause de **1,5 seconde** entre chaque message (réglable, variable `WA_BULK_MS`, minimum 100).
+- **Email groupé** : une pause de **0,4 seconde** entre chaque email (réglable, variable `MAIL_BULK_MS`, minimum 0).
+- **L'écran envoie par tranches de 10** avec une pause entre chaque tranche : chaque requête reste courte (aucun timeout du serveur ou du proxy) et le bouton affiche la **progression en direct** (« Envoi… 20/50 »), avec le résultat détaillé habituel à la fin.
+- La boîte d'envoi rappelle la protection ; les deux variables sont documentées dans Paramètres → Variables Coolify.
+
+## 2. Les bons repères anti-blocage (recommandations)
+
+- **WhatsApp (WAHA)** : restez sous ~50 messages/jour sur un numéro récent, 1 message toutes les 10 s en ciblage large (20–30 s si le numéro a moins de 2 semaines), et n'envoyez qu'à des contacts qui vous connaissent. Si un envoi direct au CRM devient trop lent à votre rythme → passez au workflow n8n ci-dessous.
+- **Email** : chaque fournisseur impose ses limites (par minute et par jour). 0,4 s entre chaque email (~2,5/s) convient aux boîtes professionnelles ; si votre fournisseur limite à 100–200 messages/heure, réglez `MAIL_BULK_MS` plus haut ou utilisez n8n avec une pause plus longue.
+
+## 3. Le workflow n8n « Envois de masse espacés » (fichier n8n-envois-masse.json)
+
+Le fichier **`n8n-envois-masse.json`** est livré avec le CRM : importez-le dans n8n (Workflows → Import from file), ouvrez le node **« Réglages »** et remplissez :
+
+- **crm_url** : l'adresse de votre CRM (ex. `https://crm.mondomaine.com`) et **crm_key** : votre clé API (Paramètres → Connexion agents).
+- **canal** : `whatsapp` ou `email` · **dossier_id** : vide = tous les contacts, sinon l'id du dossier (visible dans l'URL `#contacts/f/12`).
+- **message** : vos variables **{prenom}**, **{nom}**, **{email}** sont remplacées pour chaque contact par le CRM, comme dans l'application.
+- **delai_secondes** : la pause entre chaque message — c'est vous qui décidez (10 s WhatsApp, 2 s email par défaut).
+
+Comment ça marche : le workflow **charge les contacts** (du dossier choisi), **filtre** ceux qui ont un numéro ou un email valide, puis **envoie un message par contact** via les endpoints du CRM — chaque envoi reste tracé dans la fiche du client, dans « Envoyés » et dans le Journal des erreurs. Entre chaque envoi, un **node Pause** attend le nombre de secondes choisi. À la fin, un **Résumé** compte les envoyés et les échecs. Aucun timeout possible (n8n n'a pas de limite de durée), et l'exécution est journalisée dans n8n.
+
+**Pour programmer l'envoi automatique** (ex. chaque matin à 9 h) : remplacez le premier node « Exécuter » par un trigger **Schedule**. Testez toujours avec 2–3 contacts avant un vrai envoi de masse.
+
+## 4. Rien d'autre n'a changé
+
+- Aucun nouvel endpoint : les délais s'appliquent aux endpoints d'envoi de masse existants (rôles inchangés — WhatsApp ou Email requis, 403 pour les autres comptes, testé).
+- Le fichier du workflow est fourni dans le paquet ZIP, à côté de `README-MODIFICATIONS.md`.
+
+---
+
 # CRM v5.22 — Modifications apportées
 
 Version 5.22.0, construite sur la v5.21. **Toutes les fonctions existantes sont conservées** — une seule amélioration : **renommer et supprimer un dossier de contacts devient évident**. Les fonctions existaient déjà, mais leurs boutons étaient pratiquement invisibles.

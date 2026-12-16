@@ -7398,7 +7398,7 @@ td.ced input {
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
   <div class="card"><h3>Sécurité — connexion &amp; utilisateurs</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Chaque membre se connecte avec son propre compte — créez-les et réglez leurs accès dans la page <b>Utilisateurs</b> (menu Administration). Votre compte admin est créé au premier démarrage avec les variables Coolify <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code>, qui restent toujours valables en secours. Pour changer votre mot de passe au quotidien : Utilisateurs → Modifier. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code> <code>WAHA_URL</code> <code>WAHA_API_KEY</code> <code>WAHA_SESSION</code> <code>DOCS_MAX_MB</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code> <code>WAHA_URL</code> <code>WAHA_API_KEY</code> <code>WAHA_SESSION</code> <code>DOCS_MAX_MB</code> <code>WA_BULK_MS</code> <code>MAIL_BULK_MS</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify. <code>WA_BULK_MS</code> : délai anti-blocage entre chaque message d'un envoi WhatsApp groupé, en millisecondes (défaut 1500, minimum 100). <code>MAIL_BULK_MS</code> : délai entre chaque email d'un envoi groupé (défaut 400, minimum 0). Pour de très gros volumes, utilisez le workflow n8n « n8n-envois-masse.json » fourni avec le CRM.</p></div>`,
           );
           brandUI();
           V.bkLoad().catch(() => {}); // v5.3 : charge l'état des sauvegardes dans la carte 7
@@ -7713,6 +7713,7 @@ td.ced input {
     <label>Message</label><textarea id="bkw" rows="8" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea>
     <div class="alert in" style="margin-top:8px">${ic("wa")}<div><b>Envoi individuel</b><span style="font-size:12px;color:var(--mu);display:block">${ign ? ign + " contact" + (ign > 1 ? "s" : "") + " sans numéro valide seront ignoré" + (ign > 1 ? "s" : "") + ". " : "Tous ces contacts ont un numéro. "}Les messages partent un par un, avec un petit délai entre chaque pour protéger votre compte.</span></div></div>
   </div>
+  <div class="mut" style="margin-top:10px;font-size:12px;line-height:1.5">Anti-blocage : les messages partent espacés (WhatsApp ~1,5 s et email ~0,4 s entre chaque, par tranches de 10 — réglages <code>WA_BULK_MS</code> / <code>MAIL_BULK_MS</code>). Pour de très gros volumes ou des pauses plus longues, pilotez avec le workflow n8n fourni (<code>n8n-envois-masse.json</code>) : un contact à la fois, à votre rythme.</div>
   <div id="bkres"></div>
   </div><div class="fa"><button type="button" class="s" onclick="cl()">Annuler</button><button class="p" type="submit" id="bkgo">${ic("send")} Envoyer</button></div></form>`, 1);
           window._BKTAB = tab;
@@ -7732,25 +7733,39 @@ td.ced input {
           const go = $("#bkgo");
           let payload, url;
           if (tab === "wa") {
-            payload = { ids: dests.map((c) => c.id), text: $("#bkw").value.trim() };
+            payload = { ids: [], text: $("#bkw").value.trim() };
             if (!payload.text) return toast("Écrivez d'abord votre message");
             url = "waha/bulk";
           } else {
-            payload = { ids: dests.map((c) => c.id), subject: $("#bks").value.trim(), body: $("#bkb").value.trim() };
+            payload = { ids: [], subject: $("#bks").value.trim(), body: $("#bkb").value.trim() };
             if (!payload.subject || !payload.body) return toast("Sujet et message requis");
             url = "emails/bulk";
           }
+          // v5.23 : envoi par tranches de 10 avec une pause entre chaque tranche — chaque requête
+          // reste courte (pas de timeout du proxy), le serveur espace chaque message de son côté
+          // (anti-blocage WAHA / SMTP — variables WA_BULK_MS et MAIL_BULK_MS), et l'écran
+          // affiche la progression en direct.
+          const CHUNK = 10, PAUSE = 900;
+          const rs = [];
+          let sent = 0, failed = 0, skipped = 0, err = "";
           go.disabled = true;
-          go.textContent = "Envoi en cours…";
-          const r = await api(url, "POST", payload).catch((e3) => ({ error: e3.message }));
+          for (let i = 0; i < dests.length; i += CHUNK) {
+            go.textContent = "Envoi… " + Math.min(i + CHUNK, dests.length) + "/" + dests.length;
+            const r = await api(url, "POST", { ...payload, ids: dests.slice(i, i + CHUNK).map((c) => c.id) }).catch((e3) => ({ error: e3.message }));
+            if (r && r.error) { err = r.error; break; }
+            for (const x of r.results || []) rs.push(x);
+            sent += r.sent || 0;
+            failed += r.failed || 0;
+            skipped += r.skipped || 0;
+            if (i + CHUNK < dests.length) await new Promise((z) => setTimeout(z, PAUSE));
+          }
           go.disabled = false;
           go.textContent = "Envoyer";
-          if (r && r.error) return toast("Échec : " + r.error);
-          const rs = r.results || [];
+          if (err) return toast("Échec : " + err);
           const rw = rs.map((x) => `<div class="rrow"><b style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(x.name || "Contact " + x.id)}</b>${x.skip ? '<span class="bd wa">Ignoré</span>' : x.ok ? '<span class="bd ok">Envoyé</span>' : '<span class="bd er">Échec</span>'}${x.error ? `<small class="mut" style="flex-basis:100%;font-size:11px">${e(x.error)}</small>` : ""}</div>`).join("");
-          $("#bkres").innerHTML = `<div class="bulkres">${rw}</div>` + (r.failed || r.skipped ? `<div class="mut" style="margin-top:6px;font-size:12px">${r.sent} envoyé${r.sent > 1 ? "s" : ""}${r.failed ? " · " + r.failed + " échec" + (r.failed > 1 ? "s" : "") : ""}${r.skipped ? " · " + r.skipped + " ignoré" + (r.skipped > 1 ? "s" : "") : ""}</div>` : "");
-          go.textContent = r.sent + " envoyé" + (r.sent > 1 ? "s" : "") + (r.failed ? " · " + r.failed + " échec" + (r.failed > 1 ? "s" : "") : "");
-          toast(r.sent + " message" + (r.sent > 1 ? "s" : "") + " envoyé" + (r.sent > 1 ? "s" : "") + (r.failed ? ", " + r.failed + " échec" + (r.failed > 1 ? "s" : "") : "") + (r.skipped ? ", " + r.skipped + " ignoré" + (r.skipped > 1 ? "s" : "") : ""));
+          $("#bkres").innerHTML = `<div class="bulkres">${rw}</div>` + (failed || skipped ? `<div class="mut" style="margin-top:6px;font-size:12px">${sent} envoyé${sent > 1 ? "s" : ""}${failed ? " · " + failed + " échec" + (failed > 1 ? "s" : "") : ""}${skipped ? " · " + skipped + " ignoré" + (skipped > 1 ? "s" : "") : ""}</div>` : "");
+          go.textContent = sent + " envoyé" + (sent > 1 ? "s" : "") + (failed ? " · " + failed + " échec" + (failed > 1 ? "s" : "") : "");
+          toast(sent + " message" + (sent > 1 ? "s" : "") + " envoyé" + (sent > 1 ? "s" : "") + (failed ? ", " + failed + " échec" + (failed > 1 ? "s" : "") : "") + (skipped ? ", " + skipped + " ignoré" + (skipped > 1 ? "s" : "") : ""));
           pollN();
         },
         // ===== v5.21 : envoyer un fichier à un contact — documents du CRM ou fichier téléversé =====

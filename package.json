@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.22.0",
-  "description": "CRM v5.22 : renommer et supprimer un dossier de contacts devient évident — les boutons envoyer / renommer / supprimer de chaque carte de dossier sont désormais toujours visibles (avant : uniquement au survol, invisibles sur mobile), et la vue d'un dossier ouvert ajoute les boutons Renommer et Supprimer dans sa barre ainsi que dans son menu",
+  "version": "5.23.0",
+  "description": "CRM v5.23 : les envois de masse email et WhatsApp sont espacés automatiquement pour éviter le blocage par les fournisseurs — délais réglables WA_BULK_MS (1,5 s par message WhatsApp) et MAIL_BULK_MS (0,4 s par email), envoi par tranches de 10 avec progression à l'écran, et un workflow n8n prêt à importer (n8n-envois-masse.json) pour piloter de très gros volumes à son propre rythme (un contact à la fois, pause réglable, planifiable)",
   "private": true,
   "type": "module",
   "main": "server.mjs",
