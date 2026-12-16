@@ -2963,6 +2963,8 @@
       .fcard.new:hover {
         background: var(--ac2);
       }
+      /* v5.22 : boutons d'opération et « Ouvrir » TOUJOURS visibles — avant, ils
+         n'apparaissaient qu'au survol de la carte (invisibles sur mobile/tactile) */
       .fcard .fcgo {
         margin-top: auto;
         padding-top: 9px;
@@ -2972,15 +2974,10 @@
         font-size: 12px;
         font-weight: 600;
         color: var(--ac);
-        opacity: 0;
-        transition: opacity 0.15s ease;
       }
       .fcard .fcgo .ic {
         width: 13px;
         height: 13px;
-      }
-      .fcard:hover .fcgo {
-        opacity: 1;
       }
       .fcard .fcops {
         position: absolute;
@@ -2988,17 +2985,6 @@
         right: 10px;
         display: inline-flex;
         gap: 2px;
-        opacity: 0;
-        transition: opacity 0.15s ease;
-      }
-      .fcard:hover .fcops {
-        opacity: 1;
-      }
-      @media (hover: none) {
-        .fcard .fcops,
-        .fcard .fcgo {
-          opacity: 0.6;
-        }
       }
       /* En-tête d'une colonne personnalisée : boutons renommer / supprimer au survol */
       th.custh .chop {
@@ -5622,7 +5608,7 @@ td.ced input {
                 return `<div class="fcard" onclick="V.cf(${f.id})" title="Ouvrir le dossier « ${e(f.name)} »"><div class="fic">${ic("folder")}</div><b>${e(f.name)}</b><small>${n}${pl(n)}</small><span class="fcops"><button class="mb" title="Envoyer un email ou un message WhatsApp à ce groupe" onclick="event.stopPropagation();V.bulkPick(${f.id})">${ic("send")}</button><button class="mb" title="Renommer le dossier" onclick="event.stopPropagation();V.renFolder(${f.id})">${ic("edit")}</button><button class="mb d" title="Supprimer le dossier — les contacts sont conservés" onclick="event.stopPropagation();V.delFolder(${f.id})">${ic("trash")}</button></span><span class="fcgo">Ouvrir ${ic("next")}</span></div>`;
               })
               .join("") +
-            `<div class="fcard new" onclick="V.newFolder()" title="Créer un nouveau dossier"><div class="fic new">${ic("plus")}</div><b>Nouveau dossier</b><small>Rangez vos contacts par groupe</small></div>`;
+            `<div class="fcard new" onclick="V.newFolder()" title="Créer un nouveau dossier"><div class="fic new">${ic("plus")}</div><b>Nouveau dossier</b><small>Rangez vos contacts par groupe — chaque dossier porte ses boutons envoyer / renommer / supprimer</small></div>`;
           M(
             "Contacts",
             // v5.1 : un seul menu déroulant
@@ -5726,11 +5712,14 @@ td.ced input {
             { ic: "dl", lb: "Exporter en CSV", fn: "V.cExport()" },
             can("mail") ? { ic: "mail", lb: "Envoyer un email au groupe", fn: "V.bulkGo('email')", sub: "aux contacts cochés, sinon à tout le groupe" } : null,
             can("wa") ? { ic: "wa", lb: "Message WhatsApp au groupe", fn: "V.bulkGo('wa')", sub: "aux contacts cochés, sinon à tout le groupe" } : null,
+            // v5.22 : renommer / supprimer le dossier ouvert — option visible dans le menu aussi
+            fol ? { ic: "edit", lb: "Renommer le dossier « " + e(fol.name) + " »", fn: "V.renFolder(" + fol.id + ")" } : null,
+            fol ? { ic: "trash", lb: "Supprimer le dossier", fn: "V.delFolder(" + fol.id + ")", sub: "les contacts sont conservés" } : null,
           ], "p");
           const titre = fid === "none" ? "Sans dossier" : fol ? fol.name : "Tous les contacts";
           M(
             "Contacts · " + e(titre) + ` <small class="mut" style="font-weight:400">(${rows.length})</small>`,
-            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a><div class="srch csrch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${colpop}${actMenu}`,
+            `<a href="#contacts" title="Retour à la liste des dossiers"><button>${ic("back")} Dossiers</button></a>${fol ? `<button title="Renommer ce dossier" onclick="V.renFolder(${fol.id})" style="padding:8px 10px;flex-shrink:0">${ic("edit")}</button><button class="d" title="Supprimer ce dossier — les contacts sont conservés" onclick="V.delFolder(${fol.id})" style="padding:8px 10px;flex-shrink:0">${ic("trash")}</button>` : ""}<div class="srch csrch">${ic("search")}<input placeholder="Rechercher (nom, prénom, email, formation…)…" value="${e(q)}" onchange="V.cSearch(this.value)"></div>${colpop}${actMenu}`,
             `${selbar}<div class="card flush ctbl"><div class="tw"><table><thead>${head}</thead><tbody>${body || `<tr><td colspan="${vis.length + cc.length + 2}" class="empty">${fid === "none" ? "Aucun contact sans dossier." : fid ? "Dossier vide — ajoutez un contact avec « Nouveau », ou importez une feuille avec « Importer »." : "Aucun contact — ajoutez-en un ou importez votre feuille Google Sheets."}</td></tr>`}</tbody></table></div></div>`,
           );
         },

@@ -1,3 +1,24 @@
+# CRM v5.22 — Modifications apportées
+
+Version 5.22.0, construite sur la v5.21. **Toutes les fonctions existantes sont conservées** — une seule amélioration : **renommer et supprimer un dossier de contacts devient évident**. Les fonctions existaient déjà, mais leurs boutons étaient pratiquement invisibles.
+
+## 1. Le problème réglé
+
+Les dossiers de contacts pouvaient être renommés et supprimés depuis leur création, mais les boutons n'apparaissaient **qu'au survol de la carte** (transparence 0 → 1) : sur un téléphone ou une tablette — où il n'y a pas de survol — ils étaient invisibles, et même sur PC on ne les remarquait pas. Résultat : « il n'y a pas l'option de renommer un dossier ou de le supprimer ».
+
+## 2. Ce qui change — les options sont visibles partout
+
+- **Sur chaque carte de dossier** (vue dossiers de Contacts) : les trois boutons sont **désormais toujours affichés** en haut à droite — **envoyer** (email ou WhatsApp au groupe), **renommer** (crayon) et **supprimer** (corbeille). Plus besoin de survoler la carte, et ça marche pareil au doigt sur mobile.
+- **Dans un dossier ouvert** (cliquez sur un dossier) : la barre du tableau gagne deux boutons **« Renommer »** et **« Supprimer »** juste à côté du bouton « Dossiers ». Le menu **« Menu »** de la même vue propose aussi **« Renommer le dossier « … » »** et **« Supprimer le dossier »**.
+- **L'indication « Ouvrir → »** au bas de chaque carte est également permanente (avant : au survol seulement).
+- **Supprimer un dossier ne supprime JAMAIS les contacts** : la confirmation le rappelle, et les contacts du dossier repassent simplement « Sans dossier ». Le renommage met le nouveau nom partout : cartes, menus de classement, fiches des contacts, envois groupés.
+
+## 3. Rien d'autre n'a changé
+
+- Aucun changement côté serveur : les endpoints de renommage (`PUT /api/folders/:id`) et de suppression (`DELETE /api/folders/:id`) existaient déjà avec la **visibilité par rôle** — seul un compte ayant accès à la rubrique Contacts peut renommer ou supprimer un dossier ; les autres reçoivent « Accès refusé » (403).
+
+---
+
 # CRM v5.21 — Modifications apportées
 
 Version 5.21.0, construite sur la v5.20. **Toutes les fonctions existantes sont conservées** — trois nouveautés : **les envois groupés** (un email ou un message WhatsApp à tout un dossier de contacts), **les boutons d'envoi directement sur la fiche du client** et **les pièces jointes WhatsApp** (envoyer un fichier dans une conversation).
