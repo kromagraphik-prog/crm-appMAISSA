@@ -1,6 +1,6 @@
 {
   "name": "crm-n8n",
-  "version": "5.20.0",
+  "version": "5.21.0",
   "description": "CRM v5.20 : les messages WhatsApp reçus arrivent quasi en direct — synchronisation de fond toutes les 15 s des dernières conversations (liste, badges et notifications à jour même sans webhook), sondage écran 8 s au lieu de 20 s, cache conversation 6 s, position de lecture de la liste conservée et brouillon de saisie protégé pendant l'actualisation",
   "private": true,
   "type": "module",

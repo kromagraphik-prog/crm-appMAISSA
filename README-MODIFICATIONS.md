@@ -1,3 +1,39 @@
+# CRM v5.21 — Modifications apportées
+
+Version 5.21.0, construite sur la v5.20. **Toutes les fonctions existantes sont conservées** — trois nouveautés : **les envois groupés** (un email ou un message WhatsApp à tout un dossier de contacts), **les boutons d'envoi directement sur la fiche du client** et **les pièces jointes WhatsApp** (envoyer un fichier dans une conversation).
+
+## 1. Envois groupés depuis les dossiers de contacts
+
+- **Bouton « envoyer » sur chaque dossier** : dans la vue dossiers de Contacts, chaque carte (y compris « Tous les contacts » et « Sans dossier ») porte un bouton d'envoi (flèche) — un clic ouvre la boîte « Envoyer à N contacts » préremplie avec les contacts de ce groupe.
+- **Depuis le tableau** : le menu « Menu » de la vue tableau contient « **Envoyer un email au groupe** » et « **Message WhatsApp au groupe** ». Si des contacts sont **cochés**, l'envoi part vers la sélection ; sinon vers tous les contacts affichés.
+- **Un message par contact** : chaque contact reçoit **son propre email / son propre message** — vos clients ne voient jamais les autres destinataires. Les variables **`{prenom}`**, **`{nom}`** et **`{email}`** (accolades simples ou doubles) sont remplacées pour chacun (« Bonjour {prenom}, … »).
+- **Email** : envoi individuel via votre boîte SMTP, signature jointe automatiquement, chaque envoi archivé dans l'onglet « Envoyés » et tracé sur la fiche du client. **WhatsApp** : envois un par un avec un petit délai entre chaque (protection anti-blocage du compte).
+- **Résultat détaillé** : après l'envoi, la boîte affiche chaque contact avec son état — **Envoyé / Échec / Ignoré** (contacts sans adresse email ou sans numéro WhatsApp valide), avec la raison exacte. Les échecs sont aussi notés dans le **Journal des erreurs**.
+
+## 2. Boutons d'envoi sur la fiche du contact
+
+- La fiche (cliquez sur un contact) affiche désormais une **rangée de boutons sous le nom** : **Email** (composeur prérempli avec l'adresse du client), **WhatsApp** (ouvre la conversation avec son numéro) et **Envoyer un fichier**.
+- **« Envoyer un fichier »** ouvre une fenêtre dédiée : **les documents du CRM** (onglet Documents) listés avec deux boutons chacun — **Email** (composeur prérempli avec la pièce jointe déjà sélectionnée) et **WhatsApp** (le fichier part immédiatement vers le numéro du client) — plus un bouton **« Choisir un fichier »** pour envoyer un fichier de votre ordinateur (par WhatsApp directement, ou par email après stockage dans Documents).
+- Les mêmes actions existent aussi dans le menu **Actions** de la fiche (« Envoyer un email », « Envoyer un fichier »).
+
+## 3. Pièces jointes WhatsApp
+
+- **Trombone dans la barre de saisie** : dans chaque conversation WhatsApp, cliquez sur le trombone pour choisir un fichier (document, photo, PDF…) — une **étiquette du fichier en attente** apparaît au-dessus de la barre, retirable d'un clic. Écrivez une légende si vous voulez, puis envoyez : le fichier part via WAHA (`POST /api/{session}/files`, avec repli automatique sur l'ancienne API `/api/files`).
+- **Bulles avec fichier** : chaque envoi de fichier apparaît dans la conversation avec une **étiquette du nom du fichier** et la légende ; l'historique CRM garde le nom du fichier (nouvelle colonne `fname`).
+- **Fichiers reçus** : les messages WhatsApp avec média sont enregistrés avec leur nom de fichier quand WAHA le fournit (affiché avec le même étiquette « pièce jointe »).
+- Le fichier peut aussi venir des **Documents** (fenêtre « Envoyer un fichier » de la fiche client) — dans ce cas il n'est jamais ré-uploadé : le CRM lit le document déjà stocké.
+
+## 4. Correction au passage
+
+- Dans la vue **« Tous les contacts »**, **l'export CSV** et **« Tout supprimer »** ciblaient zéro contact à cause d'une condition interne — corrigé (les envois au groupe de cette vue bénéficient du même correctif).
+
+## 5. Sécurité
+
+- Les nouveaux endpoints respectent la visibilité par rôle : `/api/waha/file` et `/api/waha/bulk` exigent la rubrique **WhatsApp**, `/api/emails/bulk` la rubrique **Email**. Un compte limité reçoit « Accès refusé » (403) — testé.
+- Taille maximale d'un fichier WhatsApp : la même que celle des documents (variable `DOCS_MAX`, 20 Mo par défaut).
+
+---
+
 # CRM v5.20 — Modifications apportées
 
 Version 5.20.0, construite sur la v5.19. **Toutes les fonctions existantes sont conservées** — une seule amélioration : **les messages WhatsApp reçus arrivent désormais quasi en direct**, dans la liste comme dans les notifications, sans avoir à actualiser ni à rouvrir la conversation.

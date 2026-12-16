@@ -230,6 +230,8 @@ try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msg
 // v5.19 : identifiant WhatsApp de chaque message (anti-doublons webhook <-> récupération directe)
 try { await (pool ? pool.query('ALTER TABLE wa_msgs ADD COLUMN mid TEXT') : db.exec('ALTER TABLE wa_msgs ADD COLUMN mid TEXT')); } catch {}
 try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)')); } catch {}
+// v5.21 : nom du fichier joint de chaque message WhatsApp (pièces jointes envoyées / reçues)
+try { await (pool ? pool.query('ALTER TABLE wa_msgs ADD COLUMN fname TEXT') : db.exec('ALTER TABLE wa_msgs ADD COLUMN fname TEXT')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -360,6 +362,24 @@ const contactByPhone = async num => {
   const r2 = await all('SELECT id,name FROM contacts WHERE ' + ctClean + " LIKE ? ORDER BY id DESC LIMIT 1", '%' + suf);
   return r2[0] || null;
 };
+// v5.21 : envoi de texte WhatsApp partagé (envoi unitaire + envois groupés) — wa_msgs rempli dans les deux cas
+const waSendText = async (chat, text, who) => {
+  const x = await fetch(WAHA_URL + '/api/sendText', { method: 'POST', headers: wahaHeaders(), body: JSON.stringify({ chatId: chat, text, session: WAHA_SESSION }), signal: AbortSignal.timeout(45000), ...DISPATCH });
+  const t2 = await x.text();
+  let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
+  if (!x.ok) {
+    const er = String(j2.message || j2.error || ('WAHA ' + x.status)).slice(0, 220);
+    await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, who, 'error', er, tsStr(new Date()));
+    return { ok: 0, error: 'WAHA a refusé (' + er + ') — vérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA.', detail: er, status: x.status };
+  }
+  const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, 'out', text, who, 'ok', tsStr(new Date()));
+  return { ok: 1, id: Number(ins.lastInsertRowid) || null };
+};
+// v5.21 : personnalisation d'un message groupé — {prenom}, {nom}, {email} (accolades simples ou doubles)
+const persTxt = (s, c) => String(s || '')
+  .replace(/\{\{?\s*(?:prenom|prénom)\s*\}\}?/gi, c.prenom || String(c.name || '').split(' ')[0] || '')
+  .replace(/\{\{?\s*(?:nom|name)\s*\}\}?/gi, c.name || '')
+  .replace(/\{\{?\s*email\s*\}\}?/gi, c.email || '');
 // v5.19 : l'API messages/chats de WAHA répond-elle ? (null = inconnu · true = oui · false = store désactivé)
 let wahaStoreOk = null;
 // v5.18 : conversations renvoyées par WAHA, normalisées — servies du cache 30 s (stale-while-revalidate)
@@ -401,7 +421,11 @@ const wahaMsgsRaw = async chat => {
 // normalise un message renvoyé par WAHA (formats récent et ancien) pour insertion dans wa_msgs
 const waMsgNorm = m => {
   if (!m || typeof m !== 'object') return null;
-  const body = String(m.body ?? m.text ?? '').trim();
+  // v5.21 : pièce jointe éventuelle (média WhatsApp) — on garde le nom du fichier
+  const med = (m.media && typeof m.media === 'object' && m.media) || (m._data && typeof m._data.media === 'object' && m._data.media) || null;
+  const fname = String((med && (med.filename || med.name)) || m.filename || '').trim().slice(0, 190);
+  let body = String(m.body ?? m.text ?? '').trim();
+  if (!body && (m.hasMedia === true || m.has_media === true || med || fname)) body = '[Pièce jointe]';
   if (!body) return null;
   const fm = m.fromMe === true || m.from_me === true || (typeof m.id === 'string' && m.id.startsWith('true_'));
   let t = Number(m.timestamp || m.messageTimestamp || (m._data && m._data.messageTimestamp) || 0);
@@ -411,7 +435,7 @@ const waMsgNorm = m => {
   let mid = String((typeof m.id === 'string' && m.id) || (m.id && (m.id._serialized || m.id.id)) || m._id || '');
   if (!mid) mid = (fm ? 't_' : 'f_') + String(t || d.getTime()) + '_' + body.slice(0, 40);
   const who = String(m.pushname || m.notifyName || (m._data && m._data.notifyName) || '').slice(0, 120);
-  return { mid: mid.slice(0, 190), dir: fm ? 'out' : 'in', body: body.slice(0, 4000), who: who || (fm ? 'Moi' : ''), ts: isNaN(d.getTime()) ? tsStr(new Date()) : tsStr(d) };
+  return { mid: mid.slice(0, 190), dir: fm ? 'out' : 'in', body: body.slice(0, 4000), fname: fname || null, who: who || (fm ? 'Moi' : ''), ts: isNaN(d.getTime()) ? tsStr(new Date()) : tsStr(d) };
 };
 // fusionne les messages WAHA dans l'historique local (dédupliqués par mid) — notifie les réponses fraîches
 const waSyncChat = async chat => {
@@ -424,7 +448,7 @@ const waSyncChat = async chat => {
   let added = 0;
   for (const m of msgs) {
     if (known.has(m.mid)) continue;
-    try { await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,created) VALUES(?,?,?,?,?,?,?)', chat, m.dir, m.body, m.who, 'ok', m.mid, m.ts); added++; } catch {}
+    try { await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,fname,created) VALUES(?,?,?,?,?,?,?,?)', chat, m.dir, m.body, m.who, 'ok', m.mid, m.fname || null, m.ts); added++; } catch {}
   }
   // notification + activité pour les réponses récupérées fraîchement (moins de 15 min, jamais vues)
   if (added) {
@@ -1410,6 +1434,9 @@ const spec = base => {
   paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
   paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us) — les messages manquants sont récupérés directement depuis WAHA") };
   paths['/api/waha/send'] = { post: op('wahaSend', 'Envoyer un message WhatsApp via le conteneur WAHA', { requestBody: body({ chat: { type: 'string', description: 'numéro (213555123456) ou identifiant WhatsApp (213555123456@c.us)' }, text: S }) }) };
+  paths['/api/waha/file'] = { post: op('wahaSendFile', "Envoyer une pièce jointe WhatsApp via WAHA (multipart/form-data : chat + fichier téléversé, ou doc_id d'un document du CRM + caption facultative)", { requestBody: { required: true, content: { 'multipart/form-data': { schema: { type: 'object', properties: { chat: S, caption: S, doc_id: I } } } } } }) };
+  paths['/api/waha/bulk'] = { post: op('wahaBulk', 'Envoyer un message WhatsApp à plusieurs contacts (ids) — message personnalisé avec {prenom}/{nom}/{email}, un envoi par contact', { requestBody: body({ ids: { type: 'array', items: I }, text: S }) }) };
+  paths['/api/emails/bulk'] = { post: op('emailsBulk', 'Envoyer un email personnalisé à plusieurs contacts (ids) — {prenom}/{nom}/{email} remplacés pour chaque contact, pièces jointes (ids de documents) facultatives', { requestBody: body({ ids: { type: 'array', items: I }, subject: S, body: S }) }) };
   paths['/api/logs'] = { get: op('listLogs', "Journal des erreurs système (admin) — erreurs serveur, intégrations et navigateur — filtres : level (error|warn), q (recherche texte), limit"), delete: op('clearLogs', 'Vider le journal des erreurs système (admin)') };
   paths['/api/log-client'] = { post: op('logClient', "Enregistrer une erreur JavaScript survenue dans le navigateur de l'utilisateur", { requestBody: body({ message: S, detail: S, path: S }) }) };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
@@ -1820,7 +1847,9 @@ http.createServer(async (req, res) => {
         const midW = String((typeof pp.id === 'string' && pp.id) || (pp.id && (pp.id._serialized || pp.id.id)) || (pp.message && pp.message.id && (pp.message.id._serialized || pp.message.id.id)) || '').slice(0, 190);
         // v5.19 : message déjà connu (récupéré via l'API WAHA) → on ne l'insère pas deux fois
         if (midW && (await one('SELECT id FROM wa_msgs WHERE chat=? AND mid=? LIMIT 1', chat, midW))) continue;
-        await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,created) VALUES(?,?,?,?,?,?,?)', chat, fromMe ? 'out' : 'in', body.slice(0, 4000), who, 'ok', midW || null, tsStr(new Date()));
+        // v5.21 : nom du fichier joint éventuel (média WhatsApp du webhook)
+        const fnW = String((pp.media && typeof pp.media === 'object' && (pp.media.filename || pp.media.name)) || pp.filename || '').trim().slice(0, 190);
+        await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,fname,created) VALUES(?,?,?,?,?,?,?,?)', chat, fromMe ? 'out' : 'in', body.slice(0, 4000), who, 'ok', midW || null, fnW || null, tsStr(new Date()));
         st++;
         if (!fromMe) {
           const c = await contactByPhone(chat);
@@ -1854,6 +1883,58 @@ http.createServer(async (req, res) => {
         out.push({ id: nid, name: nm, mime, size: f.data.length });
       }
       return send(200, { ok: 1, created: out.length, docs: out });
+    }
+
+    // ----- v5.21 : envoi d'une pièce jointe WhatsApp (multipart/form-data) — fichier direct ou document du CRM -----
+    if (p === '/api/waha/file' && req.method === 'POST') {
+      const au = await authOf(req, q);
+      if (!au) return send(401, { error: 'unauthorized' });
+      if (!can(au, 'wa')) return send(403, { error: "Accès refusé — votre compte n'a pas accès à WhatsApp." });
+      if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
+      const chunks = [];
+      let tot = 0;
+      for await (const c of req) { tot += c.length; if (tot > DOCS_MAX) return send(413, { error: 'Fichier trop lourd — maximum ' + Math.round(DOCS_MAX / 1048576) + ' Mo.' }); chunks.push(c); }
+      const mp = multipartParts(Buffer.concat(chunks), req.headers['content-type'] || '');
+      const fld = n0 => { const x = mp.find(y => y.name === n0 && !y.filename); return x ? x.data.toString('utf8').trim() : ''; };
+      const chat = wahaChatId(fld('chat'));
+      const caption = fld('caption').slice(0, 1000);
+      const docId = parseInt(fld('doc_id'), 10) || 0;
+      const up = mp.find(y => y.filename && y.data.length);
+      let fdata, fname, ftype;
+      if (docId) {
+        const dr = await one('SELECT * FROM docs WHERE id=?', docId);
+        if (!dr) return send(404, { error: 'Document introuvable — actualisez la liste des documents.' });
+        try { fdata = fs.readFileSync(DOCS_DIR + '/' + dr.id); } catch { return send(500, { error: 'Fichier du document illisible.' }); }
+        fname = dr.name || 'document'; ftype = dr.mime || 'application/octet-stream';
+      } else if (up) {
+        fdata = up.data; fname = String(up.filename).replace(/[\/\r\n\0"]/g, '_').slice(0, 190) || 'fichier'; ftype = String(up.type || 'application/octet-stream').slice(0, 120);
+      } else return send(400, { error: 'Aucun fichier reçu — choisissez un fichier ou un document.' });
+      if (!chat) return send(400, { error: 'Destinataire invalide — utilisez un numéro (ex. 213555123456) ou un identifiant WhatsApp (@c.us).' });
+      try {
+        const mkFd = () => { const f2 = new FormData(); f2.append('chatId', chat); if (caption) f2.append('caption', caption); f2.append('file', new Blob([fdata], { type: ftype }), fname); return f2; };
+        let x = await fetch(WAHA_URL + '/api/' + encodeURIComponent(WAHA_SESSION) + '/files', { method: 'POST', headers: WAHA_KEY ? { 'x-api-key': WAHA_KEY } : {}, body: mkFd(), signal: AbortSignal.timeout(60000), ...DISPATCH });
+        if (x.status === 404) { // ancienne version de WAHA : /api/files avec la session dans le formulaire
+          const f2 = mkFd(); f2.append('session', WAHA_SESSION);
+          x = await fetch(WAHA_URL + '/api/files', { method: 'POST', headers: WAHA_KEY ? { 'x-api-key': WAHA_KEY } : {}, body: f2, signal: AbortSignal.timeout(60000), ...DISPATCH });
+        }
+        const t2 = await x.text();
+        let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
+        if (!x.ok) {
+          const er = String(j2.message || j2.error || ('WAHA ' + x.status)).slice(0, 220);
+          await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,fname,created) VALUES(?,?,?,?,?,?,?,?)', chat, 'out', caption, au.dname || au.user || '', 'error', er, fname, tsStr(new Date()));
+          logSys('error', 'whatsapp', 'WAHA a refusé l\'envoi du fichier (' + er + ')', 'destinataire : ' + chat + '\nfichier : ' + fname + '\nstatut WAHA : ' + x.status + '\nvérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA', 'POST /api/waha/file', au.dname || au.user || '');
+          return send(502, { error: 'WAHA a refusé (' + er + ') — vérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA.' });
+        }
+        const midF = String((j2 && j2.id && (j2.id._serialized || j2.id.id || (typeof j2.id === 'string' && j2.id))) || '').slice(0, 190) || null;
+        const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,fname,created) VALUES(?,?,?,?,?,?,?,?)', chat, 'out', caption, au.dname || au.user || '', 'ok', midF, fname, tsStr(new Date()));
+        const c = await contactByPhone(chat);
+        if (c) { await act(c.id, 'whatsapp', 'Pièce jointe WhatsApp envoyée : ' + fname); await audit(c.id, 'wa_msgs', Number(ins.lastInsertRowid) || null, 'send', 'Fichier WhatsApp envoyé : ' + fname); }
+        return send(200, { ok: 1, id: Number(ins.lastInsertRowid) || null, chat, fname, contact: c });
+      } catch (e2) {
+        const cz = String((e2.cause && e2.cause.code) || e2.message).slice(0, 120);
+        logSys('error', 'whatsapp', 'WAHA injoignable (' + cz + ')', 'destinataire : ' + chat + '\nfichier : ' + fname + '\n' + (e2.stack || '').slice(0, 1200), 'POST /api/waha/file', au.dname || au.user || '');
+        return send(502, { error: 'WAHA injoignable (' + cz + ') — vérifiez WAHA_URL.' });
+      }
     }
 
     const b = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJson(req);
@@ -2026,7 +2107,7 @@ http.createServer(async (req, res) => {
         // v5.19 : récupération directe des messages depuis WAHA — la lecture fonctionne même sans webhook
         let added = 0;
         try { added = await waSyncChat(chat); } catch {}
-        const rows = await all('SELECT id,dir,body,who,status,err,mid,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
+        const rows = await all('SELECT id,dir,body,who,status,err,mid,fname,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
         rows.reverse();
         const c = await contactByPhone(chat);
         return send(200, { chat, contact: c, msgs: rows, synced: added });
@@ -2037,20 +2118,44 @@ http.createServer(async (req, res) => {
         const text = String(b.text || '').trim().slice(0, 4000);
         if (!chat || !text) return send(400, { error: 'Destinataire et message requis.' });
         try {
-          const x = await fetch(WAHA_URL + '/api/sendText', { method: 'POST', headers: wahaHeaders(), body: JSON.stringify({ chatId: chat, text, session: WAHA_SESSION }), signal: AbortSignal.timeout(45000), ...DISPATCH });
-          const t2 = await x.text();
-          let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
-          if (!x.ok) {
-            const er = String(j2.message || j2.error || ('WAHA ' + x.status)).slice(0, 220);
-            await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'error', er, tsStr(new Date()));
-            logSys('error', 'whatsapp', 'WAHA a refusé l\'envoi (' + er + ')', 'destinataire : ' + chat + '\nmessage : ' + text.slice(0, 200) + '\nstatut WAHA : ' + x.status + '\nvérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA', 'POST /api/waha/send', a.dname || a.user || '');
-            return send(502, { error: 'WAHA a refusé (' + er + ') — vérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA.' });
+          const rs = await waSendText(chat, text, a.dname || a.user || '');
+          if (!rs.ok) {
+            logSys('error', 'whatsapp', 'WAHA a refusé l\'envoi (' + rs.detail + ')', 'destinataire : ' + chat + '\nmessage : ' + text.slice(0, 200) + '\nstatut WAHA : ' + rs.status + '\nvérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA', 'POST /api/waha/send', a.dname || a.user || '');
+            return send(502, { error: rs.error });
           }
-          const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'ok', tsStr(new Date()));
           const c = await contactByPhone(chat);
-          if (c) { await act(c.id, 'whatsapp', 'Message WhatsApp envoyé : ' + text.slice(0, 120)); await audit(c.id, 'wa_msgs', Number(ins.lastInsertRowid) || null, 'send', 'Message WhatsApp envoyé'); }
-          return send(200, { ok: 1, id: Number(ins.lastInsertRowid) || null, chat, contact: c });
+          if (c) { await act(c.id, 'whatsapp', 'Message WhatsApp envoyé : ' + text.slice(0, 120)); await audit(c.id, 'wa_msgs', rs.id, 'send', 'Message WhatsApp envoyé'); }
+          return send(200, { ok: 1, id: rs.id, chat, contact: c });
         } catch (e2) { const cz = String((e2.cause && e2.cause.code) || e2.message).slice(0, 120); logSys('error', 'whatsapp', 'WAHA injoignable (' + cz + ')', 'destinataire : ' + (chat || b.chat || '?') + '\nurl : ' + WAHA_URL + '\n' + (e2.stack || '').slice(0, 1200) + '\nvérifiez WAHA_URL et que le conteneur WAHA est démarré', 'POST /api/waha/send', a.dname || a.user || ''); return send(502, { error: 'WAHA injoignable (' + cz + ') — vérifiez WAHA_URL.' }); }
+      }
+      // ----- v5.21 : envoi WhatsApp GROUPÉ — un message personnalisé à plusieurs contacts (un envoi par contact) -----
+      if (id === 'bulk' && req.method === 'POST') {
+        if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 500);
+        const text0 = String(b.text || '').trim().slice(0, 4000);
+        if (!ids.length || !text0) return send(400, { error: 'Destinataires et message requis.' });
+        const results = [];
+        for (const cid of ids) {
+          const c = await one('SELECT id,name,prenom,email,phone,whatsapp FROM contacts WHERE id=?', cid);
+          if (!c) { results.push({ id: cid, name: '', ok: 0, skip: 1, error: 'Contact introuvable' }); continue; }
+          const chat = wahaChatId(c.whatsapp || c.phone);
+          if (!chat) { results.push({ id: cid, name: c.name, ok: 0, skip: 1, error: 'Pas de numéro WhatsApp valide' }); continue; }
+          try {
+            const rs = await waSendText(chat, persTxt(text0, c), a.dname || a.user || '');
+            if (!rs.ok) {
+              results.push({ id: cid, name: c.name, ok: 0, error: rs.error });
+              logSys('error', 'whatsapp', 'Envoi groupé impossible pour ' + (c.name || chat) + ' (' + rs.detail + ')', 'destinataire : ' + chat + '\nstatut WAHA : ' + rs.status, 'POST /api/waha/bulk', a.dname || a.user || '');
+            } else {
+              results.push({ id: cid, name: c.name, ok: 1 });
+              const c2 = await contactByPhone(chat);
+              if (c2) await act(c2.id, 'whatsapp', 'Message WhatsApp groupé envoyé : ' + text0.slice(0, 100));
+            }
+          } catch { results.push({ id: cid, name: c.name, ok: 0, error: 'WAHA injoignable' }); }
+          await new Promise(z => setTimeout(z, 120)); // petit délai entre chaque envoi (protection du compte WhatsApp)
+        }
+        const sent = results.filter(x => x.ok).length, failed = results.filter(x => !x.ok && !x.skip).length, skipped = results.filter(x => x.skip).length;
+        if (failed) logSys('warn', 'whatsapp', 'Envoi WhatsApp groupé : ' + sent + ' envoyé(s), ' + failed + ' échec(s)', 'destinataires : ' + ids.length + '\nmessage : ' + text0.slice(0, 200), 'POST /api/waha/bulk', a.dname || a.user || '');
+        return send(200, { ok: 1, sent, failed, skipped, results });
       }
       return send(404, {});
     }
@@ -2427,6 +2532,31 @@ http.createServer(async (req, res) => {
         const r2 = await mailSend(b);
         if (r2.error) await logSys('error', 'email', 'Envoi email impossible : ' + String(r2.error).slice(0, 250), 'destinataire : ' + String(b.to || '').slice(0, 200) + '\nsujet : ' + String(b.subject || '').slice(0, 150), 'POST /api/emails/send', a.dname || a.user || '');
         return r2.error ? send(502, r2) : send(200, r2);
+      }
+      // ----- v5.21 : envoi email GROUPÉ — un email personnalisé par contact ({prenom}/{nom}/{email}) -----
+      if (req.method === 'POST' && id === 'bulk') {
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 500);
+        const subject0 = String(b.subject || '').trim().slice(0, 300), body0 = String(b.body || '').trim().slice(0, 20000);
+        if (!ids.length || !subject0 || !body0) return send(400, { error: 'Destinataires, sujet et message requis.' });
+        const results = [];
+        for (const cid of ids) {
+          const c = await one('SELECT id,name,prenom,email FROM contacts WHERE id=?', cid);
+          if (!c) { results.push({ id: cid, name: '', ok: 0, skip: 1, error: 'Contact introuvable' }); continue; }
+          const em = String(c.email || '').trim();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) { results.push({ id: cid, name: c.name, ok: 0, skip: 1, error: "Pas d'adresse email valide" }); continue; }
+          const sbj = persTxt(subject0, c), msg = persTxt(body0, c);
+          const r2 = await mailSend({ to: em, subject: sbj, body: msg, sig: b.sig, attach: b.attach });
+          if (r2.error) {
+            results.push({ id: cid, name: c.name, email: em, ok: 0, error: r2.error });
+            logSys('error', 'email', 'Envoi groupé impossible pour ' + (c.name || em) + ' : ' + String(r2.error).slice(0, 200), 'destinataire : ' + em + '\nsujet : ' + sbj.slice(0, 150), 'POST /api/emails/bulk', a.dname || a.user || '');
+          } else {
+            results.push({ id: cid, name: c.name, email: em, ok: 1 });
+            try { await act(c.id, 'Email', 'Email groupé envoyé : ' + sbj.slice(0, 100)); } catch {}
+          }
+        }
+        const sent = results.filter(x => x.ok).length, failed = results.filter(x => !x.ok && !x.skip).length, skipped = results.filter(x => x.skip).length;
+        if (failed) logSys('warn', 'email', 'Envoi email groupé : ' + sent + ' envoyé(s), ' + failed + ' échec(s)', 'destinataires : ' + ids.length + '\nsujet : ' + subject0.slice(0, 150), 'POST /api/emails/bulk', a.dname || a.user || '');
+        return send(200, { ok: 1, sent, failed, skipped, results });
       }
       // ----- v5.0 : test de la connexion sortante (SMTP) sans envoi
       if (req.method === 'POST' && id === 'smtp-test') {
