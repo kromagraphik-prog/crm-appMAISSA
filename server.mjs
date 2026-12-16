@@ -14,6 +14,11 @@ const LIMIT = Math.max(1, parseInt(env.MEMORY_LIMIT, 10) || 30);
 const INDEX_FILE = env.INDEX_FILE || '/app/index.html';
 const LOGO = env.LOGO_URL || '';
 const ALERT_DAYS = Math.max(1, parseInt(env.ALERT_DAYS, 10) || 15);
+// ---------- v5.16 : Documents + WhatsApp (WAHA) ----------
+const WAHA_URL = (env.WAHA_URL || env.WHATSAPP_URL || '').replace(/\/+$/, '');
+const WAHA_KEY = env.WAHA_API_KEY || env.WHATSAPP_API_KEY || '';
+const WAHA_SESSION = env.WAHA_SESSION || env.WHATSAPP_SESSION || 'default';
+const DOCS_MAX = Math.max(1, parseInt(env.DOCS_MAX_MB, 10) || 25) * 1048576;
 
 // ---------- authentification v5.4 : utilisateurs & rôles (admin + utilisateurs), session signée 30 jours ----------
 const ADMIN_USER = env.ADMIN_USER || 'admin';
@@ -35,8 +40,8 @@ const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || q.
 // ---------- v5.4 : rôles & accès par rubrique ----------
 // L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
 // (page Utilisateurs) — par défaut : Accueil, Contacts, Tâches, Alertes, Contrats, Paiements.
-const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'set'];
-const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', set: 'Paramètres' };
+const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'set'];
+const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', set: 'Paramètres' };
 const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
 const hashPass = p => { const s = crypto.randomBytes(16).toString('hex'); return s + ':' + crypto.scryptSync(String(p), s, 32).toString('hex'); };
 const checkPass = (p, st) => { try { const [s, h] = String(st || '').split(':'); if (!s || !h) return false; return crypto.timingSafeEqual(Buffer.from(h, 'hex'), crypto.scryptSync(String(p), s, 32)); } catch { return false; } };
@@ -125,6 +130,9 @@ const PGURL = env.POSTGRES_URL || env.DATABASE_URL || env.PG_URL || '';
 let DIALECT = 'sqlite', pool = null, db = null;
 let dataDir = env.DATA_DIR || '/data';
 try { fs.mkdirSync(dataDir, { recursive: true }); fs.accessSync(dataDir, fs.constants.W_OK); } catch { dataDir = './data'; fs.mkdirSync(dataDir, { recursive: true }); }
+// v5.16 : les documents sont stockés sur le disque (même volume que la base) + métadonnées en SQL
+const DOCS_DIR = dataDir + '/documents';
+try { fs.mkdirSync(DOCS_DIR, { recursive: true }); } catch {}
 const tsStr = d => { const p = n => String(n).padStart(2, '0'); return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()); };
 if (PGURL) {
   let pg;
@@ -202,6 +210,19 @@ try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON em
 // (ou sortis par la rétention) revenaient à chaque vérification, rechargement d'alertes et de pages.
 try { await (pool ? pool.query('CREATE TABLE IF NOT EXISTS mail_deleted(id SERIAL PRIMARY KEY, uid TEXT, created TIMESTAMPTZ DEFAULT now())') : db.exec("CREATE TABLE IF NOT EXISTS mail_deleted(id INTEGER PRIMARY KEY, uid TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")); } catch {}
 try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)')); } catch {}
+// v5.16 : documents (métadonnées ; le fichier lui-même est dans DOCS_DIR) + messages WhatsApp
+try {
+  await (pool
+    ? pool.query("CREATE TABLE IF NOT EXISTS docs(id SERIAL PRIMARY KEY, name TEXT, mime TEXT, size INTEGER DEFAULT 0, uploaded_by TEXT, created TIMESTAMPTZ DEFAULT now())")
+    : db.exec("CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT, mime TEXT, size INTEGER DEFAULT 0, uploaded_by TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
+} catch {}
+try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_docs_created ON docs(created)') : db.exec('CREATE INDEX IF NOT EXISTS idx_docs_created ON docs(created)')); } catch {}
+try {
+  await (pool
+    ? pool.query("CREATE TABLE IF NOT EXISTS wa_msgs(id SERIAL PRIMARY KEY, chat TEXT, dir TEXT DEFAULT 'in', body TEXT, who TEXT, status TEXT DEFAULT 'ok', err TEXT, created TIMESTAMPTZ DEFAULT now())")
+    : db.exec("CREATE TABLE IF NOT EXISTS wa_msgs(id INTEGER PRIMARY KEY, chat TEXT, dir TEXT DEFAULT 'in', body TEXT, who TEXT, status TEXT DEFAULT 'ok', err TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
+} catch {}
+try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)')); } catch {}
 
 // Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
 const pgSql = s => {
@@ -297,6 +318,51 @@ const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?
 const hookToken = async () => { let t = await getSetting('contact_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); } return t; };
 // Token du webhook ALERTES : les workflows n8n poussent leurs alertes via /api/hooks/alerts/<token> (affiché dans Paramètres)
 const alertToken = async () => { let t = await getSetting('alert_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); } return t; };
+// v5.16 : token du webhook WhatsApp entrant (WAHA → CRM)
+const wahaToken = async () => { let t = await getSetting('waha_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('waha_hook_token', t); } return t; };
+const wahaHeaders = () => { const h = { 'content-type': 'application/json' }; if (WAHA_KEY) h['x-api-key'] = WAHA_KEY; return h; };
+// normalise un destinataire WhatsApp : « +213 (555) 12-34-56 » → « 213555123456@c.us » ; @c.us/@g.us/@lid → inchangé
+const wahaChatId = v => {
+  let s = String(v || '').trim();
+  if (!s) return '';
+  s = s.replace(/[\s\-()]/g, '');
+  if (/^\+?\d+$/.test(s)) return s.replace(/^\+/, '') + '@c.us';
+  if (/^[\w.\-]+@(c\.us|g\.us|lid|newsletter|broadcast)$/i.test(s)) return s;
+  return '';
+};
+const digitsOf = s => String(s || '').replace(/\D/g, '');
+// retrouve un contact via les 8 derniers chiffres du numéro (téléphone ou WhatsApp)
+const contactByPhone = async num => {
+  const d = digitsOf(num);
+  if (d.length < 6) return null;
+  const suf = d.slice(-8);
+  const ctClean = "replace(replace(replace(replace(replace(coalesce(phone,'')||coalesce(whatsapp,''),' ',''),'-',''),'+',''),'(',''),')','')";
+  const r2 = await all('SELECT id,name FROM contacts WHERE ' + ctClean + " LIKE ? ORDER BY id DESC LIMIT 1", '%' + suf);
+  return r2[0] || null;
+};
+// analyse multipart/form-data (upload de documents) — tampons binaires, sans dépendance
+const multipartParts = (buf, ct) => {
+  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(String(ct || ''));
+  if (!m || !buf || !buf.length) return [];
+  const bnd = Buffer.from('--' + (m[1] || m[2]).trim().replace(/^"+|"+$/g, ''));
+  const parts = [];
+  let i = buf.indexOf(bnd);
+  while (i >= 0) {
+    const h0 = buf.indexOf('\r\n\r\n', i);
+    if (h0 < 0) break;
+    const nx = buf.indexOf(bnd, h0);
+    if (nx < 0) break;
+    const head = buf.slice(i + bnd.length + 2, h0).toString('utf8');
+    const data = buf.slice(h0 + 4, nx - 2);
+    const hh = {};
+    head.split('\r\n').forEach(l => { const j = l.indexOf(':'); if (j > 0) hh[l.slice(0, j).toLowerCase().trim()] = l.slice(j + 1).trim(); });
+    const cd = hh['content-disposition'] || '';
+    const nm = /name="([^"]*)"/i.exec(cd), fn = /filename="([^"]*)"/i.exec(cd);
+    parts.push({ name: nm ? nm[1] : '', filename: fn ? fn[1] : '', type: hh['content-type'] || '', data });
+    i = nx;
+  }
+  return parts;
+};
 const prep = b => { const o = { ...b }; if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
 const insert = async (t, b) => {
   b = prep(b);
@@ -1054,9 +1120,15 @@ const qpEnc = s => {
   }
   return out + line;
 };
-// construit le message complet (en-têtes + texte + HTML) — lignes séparées par CRLF, comme l'exige SMTP
-const smtpBuild = ({ from, fromName, tos, subject, text, html }) => {
+// base64 SMTP : lignes de 76 caractères maximum
+const b64Smtp = buf => buf.toString('base64').replace(/(.{76})/g, '$1\r\n');
+// construit le message complet (en-têtes + texte + HTML [+ pièces jointes v5.16]) — lignes séparées par CRLF, comme l'exige SMTP
+const smtpBuild = ({ from, fromName, tos, subject, text, html, atts }) => {
+  const CRLF = '\r\n';
   const bnd = '=_crm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const bnd2 = '=_crma_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+  const part = (ct, c) => '--' + bnd2 + CRLF + 'Content-Type: ' + ct + CRLF + 'Content-Transfer-Encoding: quoted-printable' + CRLF + CRLF + c + CRLF;
+  const alt = part('text/plain; charset=UTF-8', qpEnc(text)) + part('text/html; charset=UTF-8', qpEnc(html)) + '--' + bnd2 + '--' + CRLF;
   const H = [
     'From: ' + (fromName ? '"' + String(fromName).replace(/["\\]/g, '') + '" ' : '') + '<' + from + '>',
     'To: ' + tos.map(t => '<' + t + '>').join(', '),
@@ -1064,10 +1136,18 @@ const smtpBuild = ({ from, fromName, tos, subject, text, html }) => {
     'Date: ' + new Date().toUTCString(),
     'Message-ID: <' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@crm>',
     'MIME-Version: 1.0',
-    'Content-Type: multipart/alternative; boundary="' + bnd + '"',
-  ].join('\r\n');
-  const part = (ct, c) => '--' + bnd + '\r\nContent-Type: ' + ct + '\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n' + c + '\r\n';
-  return H + '\r\n\r\n' + part('text/plain; charset=UTF-8', qpEnc(text)) + part('text/html; charset=UTF-8', qpEnc(html)) + '--' + bnd + '--\r\n';
+    Array.isArray(atts) && atts.length ? 'Content-Type: multipart/mixed; boundary="' + bnd + '"' : 'Content-Type: multipart/alternative; boundary="' + bnd2 + '"',
+  ].join(CRLF);
+  if (!(Array.isArray(atts) && atts.length)) return H + CRLF + CRLF + alt;
+  const safe = f => String(f || '').replace(/["\r\n]/g, '_');
+  const attParts = atts.map(f =>
+    '--' + bnd + CRLF +
+    'Content-Type: ' + (f.type || 'application/octet-stream') + '; name="' + safe(f.filename) + '"' + CRLF +
+    'Content-Transfer-Encoding: base64' + CRLF +
+    'Content-Disposition: attachment; filename="' + safe(f.filename) + '"' + CRLF + CRLF +
+    b64Smtp(f.data) + CRLF
+  ).join('');
+  return H + CRLF + CRLF + '--' + bnd + CRLF + 'Content-Type: multipart/alternative; boundary="' + bnd2 + '"' + CRLF + CRLF + alt + CRLF + attParts + '--' + bnd + '--' + CRLF;
 };
 const smtpOpen = cfg => new Promise((res, rej) => {
   let sock;
@@ -1153,12 +1233,26 @@ const mailSend = async a => {
   const bodyHtml = bodyText.split(/\n{2,}/).map(par => '<p style="margin:0 0 12px 0;line-height:1.55">' + esc(par).replace(/\n/g, '<br>') + '</p>').join('\n');
   const html = bodyHtml + (sig ? '\n<div style="margin-top:20px">' + sig + '</div>' : '');
   const text = bodyText + (sig ? '\n\n' + htmlText(sig) : '');
-  const raw = smtpBuild({ from: cfg.user, fromName: cfg.fromName, tos, subject, text, html });
+  // v5.16 : pièces jointes — { attach: [ids de documents] } (fichiers stockés dans l'onglet Documents)
+  const atts = [];
+  if (Array.isArray(a.attach) && a.attach.length) {
+    const ids = [...new Set(a.attach.map(Number).filter(Number.isFinite))].slice(0, 10);
+    let totA = 0;
+    for (const d0 of ids) {
+      const dr = await one('SELECT * FROM docs WHERE id=?', d0);
+      if (!dr) continue;
+      let fdata; try { fdata = fs.readFileSync(DOCS_DIR + '/' + dr.id); } catch { continue; }
+      totA += fdata.length;
+      atts.push({ filename: dr.name || 'document', type: dr.mime || 'application/octet-stream', data: fdata });
+    }
+    if (totA > 20 * 1048576) return { error: 'Pièces jointes trop lourdes (max 20 Mo au total) — compressez vos fichiers ou envoyez moins de pièces.' };
+  }
+  const raw = smtpBuild({ from: cfg.user, fromName: cfg.fromName, tos, subject, text, html, atts });
   try { await smtpSession(cfg, { from: cfg.user, tos, raw }); }
   catch (e) { return { error: String(e.message || e).slice(0, 250) }; }
   let id = null;
   try {
-    id = (await run('INSERT INTO mail_sent(to_addr,to_name,subject,preview,body,sent,size) VALUES(?,?,?,?,?,?,?)', tos.join(', '), '', subject, text.replace(/\s+/g, ' ').slice(0, 180), text, tsStr(new Date()), raw.length)).lastInsertRowid;
+    id = (await run('INSERT INTO mail_sent(to_addr,to_name,subject,preview,body,sent,size) VALUES(?,?,?,?,?,?,?)', tos.join(', '), '', subject, (text.replace(/\s+/g, ' ').slice(0, 160) + (atts.length ? ' — ' + atts.length + ' pièce' + (atts.length > 1 ? 's' : '') + ' jointe' + (atts.length > 1 ? 's' : '') + ' : ' + atts.map(f3 => f3.filename).slice(0, 3).join(', ') : '')).slice(0, 180), text, tsStr(new Date()), raw.length)).lastInsertRowid;
     const mx = await one('SELECT MAX(id) m FROM mail_sent');
     if (mx && mx.m > 1000) await run('DELETE FROM mail_sent WHERE id <= ?', mx.m - 1000);
   } catch {}
@@ -1184,16 +1278,23 @@ const spec = base => {
   paths['/api/leads'] = { post: op('createLead', 'Créer ou mettre à jour un contact (lead)', { requestBody: body({ name: S, email: S, phone: S, company: S, source: S }) }) };
   paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu) — filtres q (recherche) et unread=1, renvoie aussi des compteurs') };
   paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }), delete: op('deleteEmail', 'Supprimer un email de la boîte du CRM — il n\'est plus jamais réimporté ni réalerté', { parameters: idp }) };
-  paths['/api/emails/send'] = { post: op('sendEmail', 'Envoyer un email depuis la boîte connectée (SMTP) — la signature configurée est ajoutée automatiquement et l\'email est archivé dans l\'onglet « Envoyés »', { requestBody: body({ to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: S, body: S, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' } }) }) };
+  paths['/api/emails/send'] = { post: op('sendEmail', 'Envoyer un email depuis la boîte connectée (SMTP) — la signature configurée est ajoutée automatiquement, les pièces jointes (ids de documents) sont attachées et l\'email est archivé dans l\'onglet « Envoyés »', { requestBody: body({ to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: S, body: S, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' }, attach: { type: 'array', items: { type: 'integer' }, description: 'ids des documents (onglet Documents) à joindre à l\'email' } }) }) };
   paths['/api/emails/sent'] = { get: op('listSentEmails', 'Lister les emails envoyés depuis le CRM (destinataire, sujet, aperçu, date) — filtre q') };
   paths['/api/hooks/alert'] = { post: op('pushAlert', 'Créer une alerte dans le CRM (échec de workflow, retard de paiement, échéance…)', { requestBody: body({ title: S, message: S, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: I, contact_email: S, contact_phone: S }) }) };
   paths['/api/backup'] = { get: op('backupStatus', 'État des sauvegardes : autobackup actif (chaque 24 h, 10 jours conservés), dernière/prochaine sauvegarde, liste des fichiers') };
   paths['/api/backup/run'] = { post: op('runBackup', 'Créer une sauvegarde complète maintenant (fichier .sql PostgreSQL ou .db SQLite, rotation 10 jours)') };
   paths['/api/backup/latest'] = { get: op('latestBackup', 'Télécharger la dernière sauvegarde (pour n8n : envoi vers Drive, un cloud…)', { parameters: [{ name: 'key', in: 'query', schema: S, description: 'clé API (Authorization Bearer acceptée aussi)' }] }) };
   paths['/api/alerts'] = { get: op('listAlerts', 'Lister les alertes et notifications') };
+  paths['/api/docs'] = { get: op('listDocs', 'Lister les documents stockés dans le CRM (nom, type, taille, date) — filtre q'), post: op('uploadDocs', 'Téléverser des documents (multipart/form-data, un ou plusieurs champs fichier)') };
+  paths['/api/docs/{id}'] = { put: op('renameDoc', 'Renommer un document', { parameters: idp, requestBody: body({ name: S }) }), delete: op('deleteDoc', 'Supprimer un document', { parameters: idp }) };
+  paths['/api/docs/{id}/file'] = { get: op('downloadDoc', "Télécharger le fichier d'un document", { parameters: idp }) };
+  paths['/api/waha/status'] = { get: op('wahaStatus', "État de la connexion WhatsApp (WAHA) : configuré, session, statut de la session") };
+  paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
+  paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us)") };
+  paths['/api/waha/send'] = { post: op('wahaSend', 'Envoyer un message WhatsApp via le conteneur WAHA', { requestBody: body({ chat: { type: 'string', description: 'numéro (213555123456) ou identifiant WhatsApp (213555123456@c.us)' }, text: S }) }) };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
   paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, nom affiché, rôle (admin|user) et rubriques autorisées') };
-  paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, nom affiché, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, nom affiché, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, dname: { type: 'string', description: 'nom affiché (accueil « Bonjour … »)' }, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, set' } }) }) };
+  paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, nom affiché, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, nom affiché, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, dname: { type: 'string', description: 'nom affiché (accueil « Bonjour … »)' }, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, docs, wa, set' } }) }) };
   paths['/api/users/{id}'] = { put: op('updateUser', 'Modifier un compte (admin) : nom affiché, mot de passe, rôle, rubriques, actif/désactivé', { parameters: idp, requestBody: body({ username: S, pass: S, dname: S, role: S, perms: { type: 'array', items: { type: 'string' } } }) }), delete: op('deleteUser', 'Supprimer un compte utilisateur (admin)', { parameters: idp }) };
   return { openapi: '3.0.0', info: { title: 'CRM', version: '5.5.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
@@ -1573,8 +1674,61 @@ http.createServer(async (req, res) => {
       const borigin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
       return send(200, { ok: 1, file: r2.file, size: r2.size, sizeH: r2.sizeH, kept: r2.kept, downloadUrl: borigin + '/api/backup/download/' + r2.file + '?key=' + encodeURIComponent(KEY) });
     }
+    // ----- v5.16 webhook public : réception des messages WhatsApp depuis WAHA (le token dans l'URL tient lieu d'authentification) -----
+    // Dans WAHA (Coolify) : WHATSAPP_HOOK_URL = cette adresse · WHATSAPP_HOOK_EVENTS = message
+    if (p.startsWith('/api/hooks/waha/')) {
+      if (req.method !== 'POST') return send(405, { error: 'POST attendu' });
+      const wtok = await wahaToken();
+      if (p !== '/api/hooks/waha/' + wtok) return send(401, { error: "Lien invalide (token incorrect) — recopiez l'adresse affichée dans l'onglet WhatsApp." });
+      let wraw = ''; for await (const c of req) wraw += c;
+      let evs = [];
+      try { const jw = JSON.parse(wraw || '{}'); evs = Array.isArray(jw) ? jw : [jw]; } catch { evs = []; }
+      let st = 0;
+      for (const ev of evs) {
+        const pp = (ev && (ev.payload || ev.data)) || ev || {};
+        const evName = String((ev && ev.event) || '').toLowerCase();
+        if (evName && !evName.startsWith('message')) continue;
+        const body = String(pp.body ?? pp.text ?? '').trim();
+        if (!body) continue;
+        const fromMe = pp.fromMe === true || pp.from_me === true;
+        const chat = wahaChatId(fromMe ? pp.to : pp.from) || wahaChatId(pp.chatId);
+        if (!chat) continue;
+        const who = String(pp.pushname || pp.notifyName || pp.who || '').slice(0, 120) || (fromMe ? 'Moi' : '');
+        await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, fromMe ? 'out' : 'in', body.slice(0, 4000), who, 'ok', tsStr(new Date()));
+        st++;
+        if (!fromMe) {
+          const c = await contactByPhone(chat);
+          await notify({ contact_id: c ? c.id : null, source: 'waha', type: 'whatsapp', severity: 'info', title: 'WhatsApp — ' + (who || (c && c.name) || chat.split('@')[0]), message: body.slice(0, 300), meta: { chat }, dedupe: 'waha:' + String(pp.id || chat + ':' + body.slice(0, 40)) + ':' + st });
+          if (c) await act(c.id, 'whatsapp', 'Message WhatsApp reçu : ' + body.slice(0, 120));
+        }
+      }
+      return send(200, { ok: 1, stored: st });
+    }
     // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
+
+    // ----- v5.16 : upload de documents (multipart/form-data) — corps binaire lu AVANT readJson -----
+    if (p === '/api/docs' && req.method === 'POST') {
+      const au = await authOf(req, q);
+      if (!au) return send(401, { error: 'unauthorized' });
+      if (!can(au, 'docs')) return send(403, { error: "Accès refusé — votre compte n'a pas accès aux documents." });
+      const chunks = [];
+      let tot = 0;
+      for await (const c of req) { tot += c.length; if (tot > DOCS_MAX) return send(413, { error: 'Fichiers trop lourds — maximum ' + Math.round(DOCS_MAX / 1048576) + ' Mo au total.' }); chunks.push(c); }
+      const mp = multipartParts(Buffer.concat(chunks), req.headers['content-type'] || '');
+      const files = mp.filter(x => x.filename && x.data.length);
+      if (!files.length) return send(400, { error: 'Aucun fichier reçu — choisissez un ou plusieurs fichiers.' });
+      const out = [];
+      for (const f of files.slice(0, 20)) {
+        const nm = String(f.filename).replace(/[\/\r\n\0"]/g, '_').slice(0, 200) || 'document';
+        const mime = String(f.type || 'application/octet-stream').slice(0, 120);
+        const ins = await run('INSERT INTO docs(name,mime,size,uploaded_by,created) VALUES(?,?,?,?,?)', nm, mime, f.data.length, (au.dname || au.user || '').slice(0, 120), tsStr(new Date()));
+        const nid = Number(ins.lastInsertRowid);
+        try { fs.writeFileSync(DOCS_DIR + '/' + nid, f.data); } catch (e2) { try { await run('DELETE FROM docs WHERE id=?', nid); } catch {} return send(500, { error: 'Stockage impossible : ' + e2.message }); }
+        out.push({ id: nid, name: nm, mime, size: f.data.length });
+      }
+      return send(200, { ok: 1, created: out.length, docs: out });
+    }
 
     const b = req.method === 'GET' || req.method === 'DELETE' ? {} : await readJson(req);
     const [, , r, id, sub, sub2] = p.split('/');
@@ -1587,7 +1741,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', auth: null, config: null };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null };
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -1652,6 +1806,119 @@ http.createServer(async (req, res) => {
         await run('DELETE FROM users WHERE id=?', id);
         return send(200, { ok: 1 });
       }
+    }
+
+    // ----- v5.16 : Documents — métadonnées, téléchargement, renommage, suppression -----
+    if (r === 'docs') {
+      if (req.method === 'GET' && !id) {
+        const s3 = (q.get('q') || '').trim().toLowerCase();
+        const rows = await all('SELECT id,name,mime,size,uploaded_by,created FROM docs ORDER BY id DESC LIMIT 2000');
+        const flt = rows.filter(x => !s3 || String(x.name || '').toLowerCase().includes(s3));
+        return send(200, { docs: flt, counts: { all: rows.length, shown: flt.length, total: rows.reduce((t, x) => t + (x.size || 0), 0) } });
+      }
+      if (!id) return send(404, {});
+      const drow = await one('SELECT * FROM docs WHERE id=?', id);
+      if (!drow) return send(404, { error: 'Document introuvable' });
+      if (req.method === 'GET' && sub === 'file') {
+        let f2; try { f2 = fs.readFileSync(DOCS_DIR + '/' + drow.id); } catch { return send(404, { error: 'Fichier manquant sur le disque du serveur.' }); }
+        const fn = String(drow.name || 'document').replace(/["\r\n]/g, '_');
+        res.writeHead(200, { 'content-type': drow.mime || 'application/octet-stream', 'content-length': f2.length, 'content-disposition': 'attachment; filename="' + fn + '"; filename*=UTF-8\'\'' + encodeURIComponent(fn), 'cache-control': 'no-store' });
+        return res.end(f2);
+      }
+      if (req.method === 'PUT') {
+        const nn = String(b.name || '').trim().replace(/[\/\r\n\0"]/g, '_').slice(0, 200);
+        if (!nn) return send(400, { error: 'Nom invalide' });
+        await run('UPDATE docs SET name=? WHERE id=?', nn, id);
+        return send(200, { ok: 1, name: nn });
+      }
+      if (req.method === 'DELETE') {
+        try { fs.unlinkSync(DOCS_DIR + '/' + drow.id); } catch {}
+        await run('DELETE FROM docs WHERE id=?', id);
+        return send(200, { ok: 1 });
+      }
+      return send(405, {});
+    }
+
+    // ----- v5.16 : WhatsApp — envoi via un conteneur WAHA + historique local + statut session -----
+    if (r === 'waha') {
+      if (id === 'status' && req.method === 'GET') {
+        if (!WAHA_URL) return send(200, { configured: false, url: '', session: WAHA_SESSION });
+        let ok = false, sess = null, err2 = '';
+        try {
+          const x = await fetch(WAHA_URL + '/api/sessions', { headers: wahaHeaders(), signal: AbortSignal.timeout(8000), ...DISPATCH });
+          if (x.ok) { const j = await x.json().catch(() => ({})); const arr = Array.isArray(j) ? j : j.sessions || []; sess = arr.find(s9 => (s9.name || '') === WAHA_SESSION) || arr[0] || null; ok = true; }
+          else err2 = 'WAHA ' + x.status;
+        } catch (e2) { err2 = String((e2.cause && e2.cause.code) || e2.message).slice(0, 140); }
+        return send(200, { configured: true, ok, url: WAHA_URL, session: WAHA_SESSION, sessionStatus: sess ? String(sess.status || '') : '', err: err2 });
+      }
+      if (id === 'chats' && req.method === 'GET') {
+        const s3 = (q.get('q') || '').trim().toLowerCase();
+        const lasts = await all('SELECT m.chat, m.body, m.dir, m.status, m.who, m.created FROM wa_msgs m JOIN (SELECT chat, MAX(id) mx FROM wa_msgs GROUP BY chat) g ON g.chat = m.chat AND g.mx = m.id ORDER BY m.id DESC LIMIT 300');
+        const cnts = await all('SELECT chat, COUNT(*) n FROM wa_msgs GROUP BY chat');
+        const nBy = {}; for (const x of cnts) nBy[x.chat] = x.n;
+        const chats = [];
+        const seen = new Set();
+        const cts = await all("SELECT id,name,phone,whatsapp FROM contacts WHERE coalesce(phone,'')<>'' OR coalesce(whatsapp,'')<>'' ORDER BY id DESC LIMIT 800");
+        const nameByNum = {};
+        for (const c of cts) for (const v of [c.phone, c.whatsapp]) { const d = digitsOf(v); if (d.length >= 6) { const k = d.slice(-9); if (!nameByNum[k]) nameByNum[k] = c.name; } }
+        const nmOf = chat => nameByNum[digitsOf(chat).slice(-9)] || '';
+        if (WAHA_URL) {
+          try {
+            const x = await fetch(WAHA_URL + '/api/' + encodeURIComponent(WAHA_SESSION) + '/chats?limit=100&offset=0', { headers: wahaHeaders(), signal: AbortSignal.timeout(9000), ...DISPATCH });
+            if (x.ok) {
+              const arr = await x.json().catch(() => []);
+              for (const c of (Array.isArray(arr) ? arr : []).slice(0, 150)) {
+                const cid = typeof c.id === 'object' && c.id ? (c.id._serialized || c.id.id || c.id.user || '') : String(c.id || '');
+                if (!cid) continue;
+                const nm = nmOf(cid) || c.name || (c.contact && c.contact.pushname) || c.pushname || cid.split('@')[0];
+                const prevL = lasts.find(L => L.chat === cid);
+                const pv = c.lastMessage && c.lastMessage.body ? String(c.lastMessage.body) : (prevL && prevL.body ? String(prevL.body) : '');
+                chats.push({ chat: cid, name: nm, n: nBy[cid] || 0, preview: String(pv || '').slice(0, 120), last: (lasts.find(L => L.chat === cid) || {}).created || null });
+                seen.add(cid);
+              }
+            }
+          } catch {}
+        }
+        for (const L of lasts) {
+          if (seen.has(L.chat)) continue;
+          chats.push({ chat: L.chat, name: nmOf(L.chat) || (L.dir === 'in' ? L.who : '') || L.chat.split('@')[0], n: nBy[L.chat] || 0, preview: String(L.body || '').slice(0, 120), last: L.created });
+        }
+        const flt = chats.filter(c => !s3 || (c.chat + ' ' + c.name + ' ' + c.preview).toLowerCase().includes(s3));
+        const contacts = (await all('SELECT id,name,phone,whatsapp FROM contacts ORDER BY lower(name) LIMIT 600'))
+          .filter(c => (c.whatsapp || c.phone) && (!s3 || (c.name + ' ' + (c.phone || '') + ' ' + (c.whatsapp || '')).toLowerCase().includes(s3)))
+          .slice(0, 60)
+          .map(c => ({ id: c.id, name: c.name, num: c.whatsapp || c.phone }));
+        return send(200, { chats: flt.slice(0, 120), contacts });
+      }
+      if (id === 'history' && req.method === 'GET') {
+        const chat = wahaChatId(q.get('chat'));
+        if (!chat) return send(400, { error: 'Destinataire invalide — utilisez un numéro (ex. 213555123456) ou un identifiant WhatsApp (@c.us).' });
+        const rows = await all('SELECT id,dir,body,who,status,err,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
+        rows.reverse();
+        const c = await contactByPhone(chat);
+        return send(200, { chat, contact: c, msgs: rows });
+      }
+      if (id === 'send' && req.method === 'POST') {
+        if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
+        const chat = wahaChatId(b.chat);
+        const text = String(b.text || '').trim().slice(0, 4000);
+        if (!chat || !text) return send(400, { error: 'Destinataire et message requis.' });
+        try {
+          const x = await fetch(WAHA_URL + '/api/sendText', { method: 'POST', headers: wahaHeaders(), body: JSON.stringify({ chatId: chat, text, session: WAHA_SESSION }), signal: AbortSignal.timeout(45000), ...DISPATCH });
+          const t2 = await x.text();
+          let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
+          if (!x.ok) {
+            const er = String(j2.message || j2.error || ('WAHA ' + x.status)).slice(0, 220);
+            await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'error', er, tsStr(new Date()));
+            return send(502, { error: 'WAHA a refusé (' + er + ') — vérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA.' });
+          }
+          const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'ok', tsStr(new Date()));
+          const c = await contactByPhone(chat);
+          if (c) { await act(c.id, 'whatsapp', 'Message WhatsApp envoyé : ' + text.slice(0, 120)); await audit(c.id, 'wa_msgs', Number(ins.lastInsertRowid) || null, 'send', 'Message WhatsApp envoyé'); }
+          return send(200, { ok: 1, id: Number(ins.lastInsertRowid) || null, chat, contact: c });
+        } catch (e2) { return send(502, { error: 'WAHA injoignable (' + String((e2.cause && e2.cause.code) || e2.message).slice(0, 120) + ') — vérifiez WAHA_URL.' }); }
+      }
+      return send(404, {});
     }
 
     // ----- n8n -----
@@ -2319,8 +2586,8 @@ http.createServer(async (req, res) => {
       const a2 = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '' };
-      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; }
+      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION };
+      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); }
       return send(200, out);
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
@@ -2387,10 +2654,10 @@ http.createServer(async (req, res) => {
       push({ done: true, reply: full, session });
       return res.end();
     }
-    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
+    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), docs: await all('SELECT id,name,mime,size,uploaded_by,created FROM docs'), wa_msgs: await all('SELECT * FROM wa_msgs'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
-}).listen(PORT, async () => console.log('CRM v5.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design minimaliste Attio × Twenty', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v5.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design minimaliste Attio × Twenty', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

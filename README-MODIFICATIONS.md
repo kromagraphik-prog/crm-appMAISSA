@@ -1,4 +1,70 @@
-# CRM v5.15 — Modifications apportées
+# CRM v5.16 — Modifications apportées
+
+Version 5.16.0, construite sur la v5.15. **Toutes les fonctions existantes sont conservées** — trois grandes nouveautés demandées : un espace **Documents**, les **pièces jointes dans les emails**, et la **messagerie WhatsApp** branchée sur votre conteneur **WAHA**.
+
+## 1. Onglet « Documents » — vos fichiers stockés dans le CRM
+
+- Nouvelle rubrique **Documents** dans le menu (section Outils). Vous y déposez vos fichiers : **cliquez dans la zone** ou **glissez-déposez** un ou plusieurs fichiers à la fois (jusqu'à 20 fichiers, 25 Mo au total par envoi — réglable avec la variable `DOCS_MAX_MB`).
+- Chaque document affiche un **badge de type** (PDF rouge, image bleue, archive, tableur…), sa **taille**, la **date** et la **personne qui l'a ajouté**. Une **recherche** filtre par nom, et trois compteurs en haut : nombre de documents, espace utilisé, ajoutés ces 30 derniers jours.
+- Sur chaque document : **Télécharger** (le fichier d'origine, intactly), **Renommer**, **Supprimer**. Les fichiers sont stockés **sur le disque du serveur** (dossier `documents` du volume de données) et leurs informations dans la base — ils sont **conservés même après redémarrage** et inclus dans l'**export** et la **sauvegarde automatique** de la base.
+
+## 2. Email avec pièces jointes
+
+- Dans le **composeur email** (onglet Email → Nouvel email), une zone **« Pièces jointes »** est apparue : le bouton **« Ajouter des fichiers »** ouvre le même sélecteur que Documents — chaque fichier choisi devient une **puce** (nom + taille) que l'on peut **retirer** avant l'envoi.
+- Les fichiers joints sont **automatiquement stockés dans l'onglet Documents** — ils restent donc disponibles pour un prochain email. Maximum **20 Mo au total** par email (au-delà, un message clair invite à compresser).
+- Le message part en **multipart/mixed** (pièces jointes encodées en base64, noms conservés, accents inclus) — compatible avec Gmail, Outlook, etc. L'email archivé dans **« Envoyés »** mentionne les pièces jointes dans son aperçu (« — 1 pièce jointe : conditions-formation.pdf »).
+
+## 3. Onglet « WhatsApp » — votre conteneur WAHA
+
+- Nouvelle rubrique **WhatsApp** dans le menu. Elle se connecte à **votre conteneur WAHA** existant (WhatsApp HTTP API) : il suffit d'ajouter la variable d'environnement **`WAHA_URL`** (ex. `http://waha:3000` si les deux conteneurs sont sur le même réseau Coolify) puis de redéployer — aucune autre configuration.
+- **Barre de statut** en haut : session connectée (vert), en attente de scan du QR, WAHA injoignable ou non configuré — avec le lien **« Webhook réception »** à copier.
+- **Liste des conversations** : les discussions connues de WAHA + tous les numéros ayant déjà échangé avec le CRM, avec **aperçu du dernier message**, **badge du nombre de messages** et **nom du contact CRM** reconnu automatiquement par numéro de téléphone. Le bouton **« Nouvelle conversation »** propose vos contacts avec un numéro.
+- **Envoi** : tapez votre message dans le composeur en bas (Entrée = envoyer, Maj+Entrée = nouvelle ligne) — le message part via WAHA (`/api/sendText`), la bulle verte s'affiche à droite et la conversation est **enregistrée dans le CRM**. Numéros acceptés sous toutes les formes : `+213 555 12 34 56` → `213555123456@c.us`.
+- **Réception** : copiez le lien **« Webhook réception »** dans la variable `WHATSAPP_HOOK_URL` de WAHA (événements : `message`) — chaque message reçu apparaît **automatiquement** dans la conversation (rafraîchi toutes les 20 s), crée une **alerte** dans le CRM et une **activité** sur la fiche du contact correspondant. Le lien contient un **token secret** (le régénérer depuis Paramètres si besoin).
+- La conversation reste liée à la **fiche contact** (bouton « Fiche ») ; les envois et réceptions y sont **historisés** dans les activités.
+
+## 4. Paramètres — nouvelle carte « 6 · WhatsApp (WAHA) »
+
+- Dans **Paramètres → Toutes les connexions du CRM**, une sixième puce **« 6 · WhatsApp (WAHA) »** affiche : l'état de la session (connectée / QR à scanner / injoignable), l'URL WAHA, le nom de la session (`WAHA_SESSION`, défaut `default`), les **variables à ajouter dans Coolify** (`WAHA_URL`, `WAHA_API_KEY` si votre WAHA est protégé par une clé, `WAHA_SESSION`, `DOCS_MAX_MB`) et **l'adresse du webhook de réception** avec le bouton copier.
+
+## 5. Rôles et permissions
+
+- Les deux nouvelles rubriques suivent le **même système de rôles** que le reste : un compte créé **avant** v5.16 n'a **pas** Documents ni WhatsApp par défaut (menu caché + API protégée en 403) — l'administrateur les active en un clic depuis la page **Utilisateurs** (cases Documents / WhatsApp), comme pour les autres rubriques.
+
+## 6. Corrections de navigation (profit à toutes les pages)
+
+- **Correction d'un blocage de page** : quand deux navigations partaient en même temps (ex. clic sur un lien pendant le chargement), la page pouvait rester **bloquée sur le squelette de chargement** et se re-rendre en boucle. Le routage ne relance plus une navigation identique déjà en cours — la page s'affiche toujours, même après un double-clic rapide.
+- **Retour en haut à chaque changement de page** : depuis la v5.15, seul le contenu défile — mais si vous étiez descendu dans une page longue puis changiez de rubrique, la nouvelle page pouvait s'ouvrir « dans le vide ». Désormais **chaque nouvelle page s'affiche depuis son début** (le menu, lui, reste statique — v5.15 inchangé).
+- Bouton **« Webhook réception »** et boutons **« Retour » / « Fiche »** de WhatsApp réparés (ils étaient écrasés à 30 px par le style des boutons-icônes).
+
+## 7. Vérifications effectuées
+
+- **50/50 tests navigateur PASS** (desktop 1440×900, serveur réel + **WAHA simulé** + **serveur SMTP simulé**) : upload multi-fichiers (glisser-déposer et clic), liste/recherche, téléchargement avec contenu identique octet par octet, renommage, suppression ; composeur email avec pièce jointe → message **multipart/mixed** vérifié sur le fil du serveur SMTP (nom de fichier, base64 décodable, contenu intact), archivage « Envoyés » avec mention de la pièce ; WhatsApp : statut session, liste des 2 conversations du conteneur, envoi (chatId normalisé `@c.us`, texte exact reçu par WAHA), **webhook entrant** (message reçu stocké, alerte + activité créées sur le contact reconnu par numéro, token invalide refusé) ; Paramètres : carte WhatsApp complète ; régressions v5.12→v5.15 (bulle IA glow, menu statique) OK ; **0 erreur JavaScript** sur toute la session.
+- **9/9 tests rôles PASS** : compte sans droits → menu Documents/WhatsApp cachés + API en 403 ; après autorisation par l'admin → rubriques visibles et API en 200.
+- **Mobile 390×844** vérifié : pages Documents et WhatsApp sans débordement horizontal, liste → conversation (liste cachée, bouton Retour visible, composeur en bas), retour en haut après changement de page.
+- Syntaxe revalidée (`node --check` sur `server.mjs`, les 5 blocs de `index.html`).
+
+## 8. Variables d'environnement (Coolify)
+
+| Variable | Obligatoire ? | Rôle |
+| --- | --- | --- |
+| `WAHA_URL` | Non (WhatsApp désactivé sans elle) | Adresse de votre conteneur WAHA, ex. `http://waha:3000` |
+| `WAHA_API_KEY` | Non | Clé `x-api-key` si votre WAHA est protégé |
+| `WAHA_SESSION` | Non (défaut `default`) | Nom de la session WhatsApp dans WAHA |
+| `DOCS_MAX_MB` | Non (défaut `25`) | Taille maximum acceptée par téléversement de documents |
+
+Dans **WAHA** : `WHATSAPP_HOOK_URL` = le lien « Webhook réception » copié depuis l'onglet WhatsApp (ou Paramètres → 6 · WhatsApp) et `WHATSAPP_HOOK_EVENTS=message`.
+
+| Fichier | Changements |
+| --- | --- |
+| `index.html` | Onglet Documents (CSS + vue + actions), onglet WhatsApp (CSS + vue + statut/liste/conversation/envoi), composeur email + pièces jointes, carte Paramètres WhatsApp, icônes `wa`/`clip`, routage anti-boucle + retour en haut |
+| `server.mjs` | Tables `docs` + `wa_msgs`, upload multipart `/api/docs` (+ download/rename/delete), routes `/api/waha/*` (status/chats/history/send), webhook public `/api/hooks/waha/<token>`, SMTP multipart/mixed avec pièces jointes, config/export/openapi/logs étendus |
+| `package.json` / `package-lock.json` | version 5.16.0 |
+| `Dockerfile`, `n8n-autobackup.json`, données existantes | **inchangés** |
+
+---
+
+## Conservé de la v5.15 (rappel)
 
 Version 5.15.0, construite sur la v5.14. **Toutes les fonctions existantes sont conservées** — une seule correction de mise en page, suite à votre retour : la barre de menu qui disparaissait quand on faisait défiler une longue page.
 

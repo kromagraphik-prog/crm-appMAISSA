@@ -144,7 +144,7 @@
         display: flex;
         align-items: center;
         gap: 11px;
-        padding: 9px 11px;
+        padding: 7px 11px;
         border-radius: 8px;
         color: var(--mu);
         text-decoration: none;
@@ -3296,7 +3296,7 @@ aside {
 }
 #nav a,
 #setl {
-  padding: 8px 11px;
+  padding: 6px 11px;
   border-radius: 9px;
   font-weight: 500;
   color: var(--mu);
@@ -4359,6 +4359,55 @@ td.ced input {
       .wmark img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
       @media (max-width:980px){.fxbtn{right:14px;bottom:calc(14px + env(safe-area-inset-bottom));width:52px;height:52px}.fxpanel{right:8px;left:8px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom));height:min(66vh,540px)}}
 
+/* ===== v5.16 : Documents + WhatsApp ===== */
+.dgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
+.dcard{border:1px solid var(--line2);border-radius:14px;background:var(--sf);padding:14px;display:flex;flex-direction:column;gap:8px;transition:box-shadow .15s,border-color .15s}
+.dcard:hover{box-shadow:var(--sh2)}
+.dico{width:42px;height:42px;border-radius:11px;display:grid;place-items:center;font-size:11.5px;font-weight:800;letter-spacing:.03em;background:var(--ac2);color:var(--ac)}
+.dico.er{background:rgba(220,38,38,.09);color:var(--er)}
+.dico.ok{background:var(--okb);color:var(--ok)}
+.dico.wa{background:var(--wab);color:var(--wa)}
+.dico.in{background:var(--inb);color:var(--in)}
+.dnm{font-size:13.5px;font-weight:600;word-break:break-all;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.dmeta{font-size:11.5px;color:var(--mu)}
+.dacts{display:flex;gap:6px;margin-top:auto}
+.dacts a,.dacts button{display:inline-grid;place-items:center;width:30px;height:30px;padding:0}
+.mcatt{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);background:var(--bg);border-radius:99px;padding:5px 10px;font-size:12px;max-width:100%}
+.mcatt .ic{width:13px;height:13px;flex-shrink:0}
+.mcatt small{font-size:10.5px}
+.mcatt button{width:20px;height:20px;min-width:20px;padding:0;display:grid;place-items:center}
+.wastat{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.wastat>button{flex-shrink:0;white-space:nowrap}
+.wapage{display:flex;gap:14px;align-items:stretch}
+.walist{width:330px;flex-shrink:0;border:1px solid var(--line2);border-radius:14px;background:var(--sf);overflow-y:auto;max-height:70vh;padding:6px}
+.waconv{flex:1;min-width:0;border:1px solid var(--line2);border-radius:14px;background:var(--sf);display:flex;flex-direction:column;max-height:70vh}
+.waitem{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;cursor:pointer}
+.waitem:hover{background:var(--bg)}
+.waitem.on{background:var(--ac2)}
+.waav{width:38px;height:38px;border-radius:50%;background:var(--okb);color:var(--ok);display:grid;place-items:center;font-weight:700;flex-shrink:0}
+.wamid{min-width:0;flex:1}
+.wanm{font-weight:600;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wapv{font-size:12px;color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wameta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex-shrink:0}
+.wabdg{background:var(--ok);color:#fff;border-radius:99px;font-size:10.5px;padding:1px 7px;font-weight:700}
+.wahead{display:flex;align-items:center;gap:10px;padding:12px 14px;border-bottom:1px solid var(--line2)}
+.wabk{display:none}
+.wams{flex:1;overflow-y:auto;padding:16px;background:var(--bg);display:flex;flex-direction:column;gap:8px}
+.warow{display:flex}
+.warow.me{justify-content:flex-end}
+.wab{max-width:72%;background:var(--sf);border:1px solid var(--line2);border-radius:14px;padding:8px 12px;font-size:13.5px;word-break:break-word}
+.warow.me .wab{background:var(--okb);border-color:transparent}
+.wab.err{background:rgba(220,38,38,.07);border-color:transparent;color:var(--er)}
+.wat{display:block;font-size:10px;color:var(--mu);text-align:right;margin-top:3px}
+.waerr2{color:var(--er);font-size:10px;font-weight:700}
+.wabar{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line2);align-items:flex-end}
+.wabar textarea{flex:1;resize:none;min-height:40px;max-height:130px}
+.wabar button{width:40px;height:40px;min-width:40px;display:grid;place-items:center;padding:0}
+.waehint{text-align:center;color:var(--mu);padding:26px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px}
+.waehint .ic{width:26px;height:26px}
+.waehint.big{margin:auto}
+.waerr{color:var(--er);font-size:12.5px;padding:12px;display:flex;gap:8px;align-items:center}
+@media (max-width:980px){.wapage.hasconv .walist{display:none}.wapage:not(.hasconv) .waconv{display:none}.wapage.hasconv .waconv{max-height:none;height:70vh}.wabk{display:inline-grid}}
 </style>
   </head>
   <body>
@@ -4433,6 +4482,8 @@ td.ced input {
         folder: '<path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M2 10h20"/>',
         next: '<path d="m9 18 6-6-6-6"/>',
         chev: '<path d="m6 9 6 6 6-6"/>',
+        wa: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8Z"/>',
+        clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -4557,8 +4608,8 @@ td.ced input {
           $("#acct").hidden = false;
         } catch {}
       };
-      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", set: "Paramètres" };
-      const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "set"].find(can) || "users";
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", set: "Paramètres" };
+      const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       const money = (v) => new Intl.NumberFormat("fr-DZ").format(Math.round(v || 0)) + " DA";
       const nb = (v) => new Intl.NumberFormat("fr-FR").format(Math.round((+v || 0) * 100) / 100);
@@ -4759,6 +4810,8 @@ td.ced input {
             ["ai", "spark", "Assistant IA"],
             ["memoire", "db", "Mémoire IA"],
             ["sites", "globe", "Sites et apps"],
+            ["docs", "folder", "Documents"],
+            ["wa", "wa", "WhatsApp"],
           ],
         ],
         [
@@ -5214,11 +5267,16 @@ td.ced input {
   <label>Pour (destinataires — plusieurs adresses séparées par des virgules)</label><input id="mct" placeholder="client@exemple.com" value="${e(pre.to || "")}" autocomplete="off" required>
   <label>Sujet</label><input id="mcs" placeholder="Objet de votre email" value="${e(pre.subject || "")}" required>
   <label>Message</label><textarea id="mcb" rows="10" style="width:100%;resize:vertical;min-height:150px" placeholder="Écrivez votre message…">${e(pre.body || "")}</textarea>
+  <label style="margin-top:6px">Pièces jointes <span class="mut" style="font-weight:400;font-size:11.5px">(fichiers stockés dans l'onglet Documents — max 20 Mo au total)</span></label>
+  <div id="mcatts" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>
+  <button type="button" class="s" onclick="V.mcPick()">${ic("clip")} Ajouter des fichiers</button><input id="mcfiles" type="file" multiple hidden onchange="V.mcFiles(this)">
   <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:8px"><input id="mcsg" type="checkbox" style="width:auto" checked> <span style="font-size:13.5px">Ajouter ma signature en fin de message</span></label>
   ${st.sigPreview ? `<div class="alert in" style="margin-top:8px">${ic("mail")}<div><b>Signature jointe</b><span style="font-size:12px;color:var(--mu);display:block">${e(st.sigPreview)}…</span><span style="font-size:11.5px;color:var(--mu)">Modifiable dans Réglages → Email → Signature.</span></div></div>` : ""}
   </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit" id="mcgo">${ic("send")} Envoyer l'email</button></div></form>`,
             1,
           );
+          V._MCAT = V._MCAT || [];
+          V.mcRend();
           $("#mcf").onsubmit = async (ev) => {
             ev.preventDefault();
             await V.mailSendGo();
@@ -5230,13 +5288,14 @@ td.ced input {
           const bt = $("#mcgo");
           bt.disabled = true;
           bt.textContent = "Envoi en cours…";
-          const r = await api("emails/send", "POST", { to, subject: su, body: $("#mcb").value, sig: $("#mcsg").checked ? "1" : "0" });
+          const r = await api("emails/send", "POST", { to, subject: su, body: $("#mcb").value, sig: $("#mcsg").checked ? "1" : "0", attach: (V._MCAT || []).map((x) => x.id) });
           if (r && r.error) {
             bt.disabled = false;
             bt.textContent = "Envoyer l'email";
             return toast("Échec de l'envoi : " + r.error);
           }
           cl();
+          V._MCAT = [];
           toast("Email envoyé à " + to);
           window._MTAB = "sent"; // l'envoi apparaît dans l'onglet Envoyés
           window._MQ = "";
@@ -6195,7 +6254,11 @@ td.ced input {
             { ic: "bot", lb: "Nouvelle note", fn: `V.newAct(${id})` },
             { ic: "shield", lb: "Nouveau contrat", fn: `V.newContract(${id})` },
             { ic: "card", lb: "Nouveau paiement", fn: `V.newPayment(${id})` },
-          ], "p");
+          ].concat(
+            (c.whatsapp || c.phone) && can("wa")
+              ? [{ ic: "wa", lb: "Message WhatsApp", fn: `V.waGo('${e(String(c.whatsapp || c.phone).replace(/['"\\]/g, ""))}')` }]
+              : [],
+          ), "p");
           M(
             e(c.name),
             A,
@@ -7217,7 +7280,7 @@ td.ced input {
             "Paramètres",
             "",
             `${brandCards()}
-  <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}</div></div>
+  <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}${nav("cx-w", "6 · WhatsApp (WAHA)")}</div></div>
 
   <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire : chaque inscription crée le contact ici, rangé dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
   <div style="padding:2px 20px 14px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
@@ -7259,14 +7322,224 @@ td.ced input {
   <details class="doc"><summary>Automatiser avec n8n — workflow prêt à importer (toutes les 24 h → Drive)</summary><div class="dc"><p class="mut" style="margin-top:0">Le workflow automatise tout : <b>Déclencheur toutes les 24 h → appel de l'adresse ci-dessous (la sauvegarde se crée, les 10 derniers jours sont conservés) → fichier récupéré → envoyé sur votre Google Drive</b>. Importez le fichier téléchargé dans n8n (Workflows → ⋯ → Import from file), connectez votre compte Google dans le nœud Drive, puis activez. Si vous préférez un autre stockage, remplacez simplement le nœud Drive.</p><div class="hkurl" id="bkurl">${e(CFG.backupHookUrl || "")}</div><div class="fa" style="border:0;padding:10px 0 0"><button onclick="copyTxt(CFG.backupHookUrl,'Adresse copiée')">${ic("copy")} Copier l'adresse n8n</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.bkRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.bkWf()">${ic("dl")} Télécharger le workflow n8n</button></div></div></details>
   </div>
 
+  <div class="card" id="cx-w"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · WhatsApp — votre conteneur WAHA</h3><div class="sub" style="margin:0">Le CRM envoie vos messages via votre conteneur <b>WAHA</b> déjà déployé et reçoit les réponses par webhook. Ouvrez l'onglet <b>WhatsApp</b> (menu Outils) pour discuter avec vos clients : historique par contact, notifications 🔔 et envoi depuis les fiches.</div></div><div class="act" style="display:flex;gap:8px"><a href="#wa" style="text-decoration:none"><button class="p">${ic("wa")} Ouvrir WhatsApp</button></a></div></div>
+  <div style="padding:2px 20px 14px" id="cx-wstat">${SK}</div>
+  <details class="doc"><summary>Branchement — 2 variables Coolify + 1 webhook</summary><div class="dc"><p><b>1. Dans Coolify (conteneur CRM)</b>, ajoutez :</p><p><code>WAHA_URL</code> = adresse interne de votre WAHA (ex. <code>http://waha:3000</code> — si WAHA est sur le même serveur Coolify, utilisez le nom du conteneur pour éviter le DNS public) · <code>WAHA_API_KEY</code> = clé définie dans WAHA (variable <code>WAHA_API_KEY</code> du conteneur WAHA), si définie · <code>WAHA_SESSION</code> = nom de la session (défaut <code>default</code>).</p><p><b>2. Redéployez le CRM</b> — l'onglet WhatsApp affiche l'état de la session (« connectée » = QR scanné dans le dashboard WAHA).</p><p><b>3. Pour recevoir les réponses</b> : dans WAHA, réglez <code>WHATSAPP_HOOK_URL</code> = l'adresse affichée par le bouton « Webhook réception » de l'onglet WhatsApp, et <code>WHATSAPP_HOOK_EVENTS</code> = <code>message</code>. Chaque message reçu crée une notification 🔔 et l'historique complet — si le numéro correspond à un client, l'activité apparaît sur sa fiche.</p><p class="mut">Détail technique : l'envoi utilise <code>POST {WAHA_URL}/api/sendText</code> avec les identifiants WhatsApp standard (<code>213xxxxxxx@c.us</code>) — le CRM normalise automatiquement les numéros des contacts.</p></div></details></div>
+
   <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s && s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s && s.base || "N8N_URL manquant")}</code></p>${s && s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
   <div class="card"><h3>Sécurité — connexion &amp; utilisateurs</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Chaque membre se connecte avec son propre compte — créez-les et réglez leurs accès dans la page <b>Utilisateurs</b> (menu Administration). Votre compte admin est créé au premier démarrage avec les variables Coolify <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code>, qui restent toujours valables en secours. Pour changer votre mot de passe au quotidien : Utilisateurs → Modifier. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code> <code>WAHA_URL</code> <code>WAHA_API_KEY</code> <code>WAHA_SESSION</code> <code>DOCS_MAX_MB</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify.</p></div>`,
           );
           brandUI();
           V.bkLoad().catch(() => {}); // v5.3 : charge l'état des sauvegardes dans la carte 7
+          V.waCardStat().catch(() => {});
+        },
+        waCardStat: async function () {
+          const w = $("#cx-wstat");
+          if (!w) return;
+          const s = await api("waha/status", "GET", null, 1).catch(() => null);
+          if (!w || !s || s.error) { if (w) w.innerHTML = '<span class="pill er"><span class="dot er"></span>Erreur</span>'; return; }
+          if (!s.configured) { w.innerHTML = '<span class="pill wa"><span class="dot wa"></span>Non configuré</span> <code>WAHA_URL manquant — voir le récapitulatif ci-dessus</code>'; return; }
+          const st = String(s.sessionStatus || "").toUpperCase();
+          w.innerHTML =
+            (s.ok && st.indexOf("WORKING") >= 0
+              ? '<span class="pill ok"><span class="dot ok"></span>Session connectée</span>'
+              : s.ok
+                ? `<span class="pill wa"><span class="dot wa"></span>Session : ${e(s.sessionStatus || "démarrage")} — scannez le QR dans le dashboard WAHA</span>`
+                : `<span class="pill er"><span class="dot er"></span>WAHA injoignable${s.err ? " — " + e(s.err) : ""}</span>`) +
+            ` <code>${e(s.url || "")} · session ${e(s.session)}</code>`;
+        },
+        // ===== v5.16 : Documents =====
+        async docs() {
+          const j = await api("docs", "GET", null, 1).catch(() => null);
+          const rows = j && j.docs ? j.docs : [];
+          window._DOCSL = rows;
+          const tot = (j && j.counts && j.counts.total) || rows.reduce((t, x) => t + (x.size || 0), 0);
+          const mois = rows.filter((x) => new Date(x.created) > new Date(Date.now() - 30 * 864e5)).length;
+          M(
+            "Documents",
+            `<button class="p" onclick="V.docsPick()">${ic("up")} Téléverser</button>`,
+            `<div class="kpis">
+              <div class="kpi"><div class="ico">${ic("folder")}</div><div><b>${nb(rows.length)}</b><small>Document${rows.length > 1 ? "s" : ""} stocké${rows.length > 1 ? "s" : ""}</small></div></div>
+              <div class="kpi"><div class="ico">${ic("db")}</div><div><b>${hs(tot)}</b><small>Espace utilisé</small></div></div>
+              <div class="kpi"><div class="ico">${ic("up")}</div><div><b>${nb(mois)}</b><small>Ajouté${mois > 1 ? "s" : ""} ces 30 derniers jours</small></div></div>
+            </div>
+            <div class="card" id="doczone" style="border-style:dashed;cursor:pointer;text-align:center;padding:26px 18px" onclick="V.docsPick()">${ic("up")} <b>Cliquez pour choisir des fichiers</b><span class="mut"> — ou glissez-déposez ici. Tout est stocké dans le CRM, prêt à joindre à un email.</span><input id="docfiles" type="file" multiple hidden onchange="V.docsUpd(this.files)"></div>
+            <div class="card"><div class="hd" style="border-bottom:0;padding-bottom:8px"><h3 style="margin:0">Tous les documents</h3><div class="srch" style="max-width:280px;margin-left:auto">${ic("search")}<input id="docq" placeholder="Rechercher un document…" oninput="V.docsSearch(this.value)"></div></div><div id="docgrid">${V.docsGrid(rows)}</div></div>`,
+          );
+          const z = $("#doczone");
+          if (z) {
+            ["dragover", "dragenter"].forEach((ev) => z.addEventListener(ev, (e3) => { e3.preventDefault(); z.style.borderColor = "var(--ac)"; z.style.background = "var(--ac2)"; }));
+            ["dragleave", "drop"].forEach((ev) => z.addEventListener(ev, (e3) => { e3.preventDefault(); z.style.borderColor = ""; z.style.background = ""; }));
+            z.addEventListener("drop", (e3) => { if (e3.dataTransfer && e3.dataTransfer.files.length) V.docsUpd(e3.dataTransfer.files); });
+          }
+        },
+        docsGrid(rows) {
+          if (!rows.length) return `<div style="text-align:center;padding:34px 12px" class="mut">${ic("folder")} Aucun document pour le moment — téléversez votre premier fichier ci-dessus.</div>`;
+          const col = (nm, m2) => {
+            const ext = (String(nm).split(".").pop() || "").toLowerCase();
+            if (/pdf|adobe/i.test(m2 || "") || ext === "pdf") return ["PDF", "er"];
+            if (/^image\//i.test(m2 || "") || ["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) return ["IMG", "in"];
+            if (/word|officedocument/i.test(m2 || "") || ["doc", "docx", "odt", "rtf"].includes(ext)) return ["DOC", "ac"];
+            if (/sheet|excel/i.test(m2 || "") || ["xls", "xlsx", "csv", "ods"].includes(ext)) return ["XLS", "ok"];
+            if (/zip|compressed/i.test(m2 || "") || ["zip", "rar", "7z"].includes(ext)) return ["ZIP", "wa"];
+            return ["FIC", ""];
+          };
+          return `<div class="dgrid">` + rows.map((x) => {
+            const c = col(x.name, x.mime);
+            return `<div class="dcard"><div class="dico ${c[1]}">${c[0]}</div><div class="dnm" title="${e(x.name)}">${e(x.name)}</div><div class="dmeta">${hs(x.size)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div><div class="dacts"><a class="s" href="/api/docs/${x.id}/file" download="${e(x.name)}" title="Télécharger">${ic("dl")}</a><button class="s" title="Renommer" onclick="V.docsRename(${x.id})">${ic("edit")}</button><button class="g s" title="Supprimer" onclick="V.docsDel(${x.id})">${ic("trash")}</button></div></div>`;
+          }).join("") + `</div>`;
+        },
+        docsSearch(q2) {
+          const q3 = String(q2 || "").trim().toLowerCase();
+          $("#docgrid").innerHTML = this.docsGrid((window._DOCSL || []).filter((x) => !q3 || String(x.name || "").toLowerCase().includes(q3)));
+        },
+        docsPick() { const el = $("#docfiles"); if (el) el.click(); },
+        async docsUpd(files) {
+          if (!files || !files.length) return;
+          const fd = new FormData();
+          for (const f of files) fd.append("file", f);
+          toast("Téléversement en cours…");
+          try {
+            const r = await fetch("/api/docs", { method: "POST", body: fd, credentials: "same-origin" });
+            const j = await r.json().catch(() => ({}));
+            if (j.error) return toast("Erreur : " + j.error);
+            toast(j.created + " document" + (j.created > 1 ? "s" : "") + " enregistré" + (j.created > 1 ? "s" : ""));
+          } catch (e3) { return toast("Erreur réseau : " + e3.message); }
+          route();
+        },
+        docsRename(id) {
+          const x = (window._DOCSL || []).find((r) => r.id == id);
+          if (!x) return;
+          dlg(`<form id="drf"><div class="dhead"><div><h3>Renommer le document</h3></div><button type="button" class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody"><label>Nom du document</label><input id="drn" value="${e(x.name)}" required></div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></form>`);
+          $("#drf").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const nn = $("#drn").value.trim();
+            if (!nn) return;
+            const r = await api("docs/" + id, "PUT", { name: nn });
+            toast(r.error ? "Erreur : " + r.error : "Document renommé");
+            cl();
+            route();
+          };
+        },
+        async docsDel(id) {
+          if (!confirm("Supprimer ce document ? Il ne sera plus disponible en pièce jointe des emails.")) return;
+          const r = await api("docs/" + id, "DELETE");
+          if (r && r.error) return toast("Erreur : " + r.error);
+          toast("Document supprimé");
+          route();
+        },
+        // ===== v5.16 : WhatsApp (WAHA) =====
+        async wa(chat) {
+          clearInterval(window._WAPOLL);
+          M(
+            "WhatsApp",
+            `<button class="p" onclick="V.waNew()">${ic("plus")} Nouvelle conversation</button><button class="s" title="Rafraîchir" onclick="route()">${ic("refresh")}</button>`,
+            `<div class="wastat" id="wastat">${SK}</div><div class="wapage" id="wapage"><div class="walist" id="walist"><div class="sk" style="height:80px"></div></div><div class="waconv" id="waconv"><div class="waehint big">${ic("wa")}<b>Sélectionnez une conversation</b><span class="mut">ou commencez-en une avec « Nouvelle conversation ».</span></div></div></div>`,
+          );
+          V.waStatus();
+          await V.waList();
+          if (chat) V.waOpen(decodeURIComponent(chat));
+          window._WAPOLL = setInterval(() => {
+            if ((location.hash || "").startsWith("#wa") && !document.hidden) {
+              V.waStatus();
+              if (window._WACHAT) V.waHist(window._WACHAT);
+            }
+          }, 20000);
+        },
+        async waStatus() {
+          const s = await api("waha/status", "GET", null, 1).catch(() => null);
+          const w = $("#wastat");
+          if (!w || !s || s.error) return;
+          let pill, txt;
+          if (!s.configured) { pill = "wa"; txt = "Non configuré — ajoutez la variable Coolify <code>WAHA_URL</code> (ex. <code>http://waha:3000</code>) puis redéployez. Voir Paramètres → 6 · WhatsApp."; }
+          else if (!s.ok) { pill = "er"; txt = "WAHA injoignable : " + e(s.err || "erreur") + " — vérifiez WAHA_URL"; }
+          else if (String(s.sessionStatus || "").toUpperCase().indexOf("WORKING") >= 0) { pill = "ok"; txt = "Connecté — session <b>" + e(s.session) + "</b>"; }
+          else { pill = "wa"; txt = "Session <b>" + e(s.session) + "</b> : " + e(s.sessionStatus || "démarrage") + " — scannez le QR dans le dashboard WAHA"; }
+          w.innerHTML = `<span class="pill ${pill}"><span class="dot ${pill}"></span>WhatsApp</span> <span style="font-size:12.5px;color:var(--mu)">${txt}${s.url ? ` · <code>${e(s.url)}</code>` : ""}</span>${CFG.wahaHookUrl ? `<button class="s" style="margin-left:auto" onclick="copyTxt(CFG.wahaHookUrl,'Adresse du webhook copiée')" title="À coller dans WAHA : variable WHATSAPP_HOOK_URL">${ic("copy")} Webhook réception</button>` : ""}`;
+        },
+        async waList() {
+          const j = await api("waha/chats", "GET", null, 1).catch(() => null);
+          const w = $("#walist");
+          if (!w) return;
+          if (!j || j.error) { w.innerHTML = `<div class="waerr">${ic("alert")} Impossible de charger les conversations${j && j.error ? " — " + e(j.error) : ""}</div>`; return; }
+          window._WACTS = j.contacts || [];
+          const chats = j.chats || [];
+          if (!chats.length) { w.innerHTML = `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement via le webhook WAHA.</span></div>`; return; }
+          w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${e(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
+        },
+        waOpen(chat) {
+          window._WACHAT = chat;
+          document.querySelectorAll(".waitem").forEach((x) => x.classList.toggle("on", x.getAttribute("data-chat") === chat));
+          const pg = $("#wapage");
+          if (pg) pg.classList.add("hasconv");
+          $("#waconv").innerHTML = `<div class="sk" style="height:70px"></div>`;
+          V.waHist(chat);
+        },
+        async waHist(chat) {
+          const j = await api("waha/history?chat=" + encodeURIComponent(chat), "GET", null, 1).catch(() => null);
+          const w = $("#waconv");
+          if (!w || window._WACHAT !== chat) return;
+          if (!j || j.error) { w.innerHTML = `<div class="waehint">${ic("alert")} ${j && j.error ? e(j.error) : "Chargement impossible"}</div>`; return; }
+          const c = j.contact;
+          const msgs = j.msgs || [];
+          const nm = c ? c.name : chat.split("@")[0];
+          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !</div>`}</div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
+          const box = $("#wams");
+          box.scrollTop = box.scrollHeight;
+          $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });
+          $("#wata").addEventListener("input", function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 130) + "px"; });
+          $("#waform").onsubmit = async (ev) => { ev.preventDefault(); await V.waSend(chat); };
+          if (matchMedia("(min-width:981px)").matches) $("#wata").focus();
+        },
+        waBubble(m2) {
+          const me = m2.dir === "out";
+          const err = m2.status === "error";
+          return `<div class="warow ${me ? "me" : ""}"><div class="wab${err ? " err" : ""}" title="${e(m2.created)}">${e(m2.body || "").replace(/\n/g, "<br>")}<span class="wat">${err ? '<b class="waerr2">Échec</b> ' : ""}${m2.created ? fd(m2.created).slice(-5) : ""}</span></div></div>`;
+        },
+        async waSend(chat) {
+          const t = $("#wata").value.trim();
+          if (!t) return;
+          const bt = $("#waform").querySelector("button");
+          bt.disabled = true;
+          const r = await api("waha/send", "POST", { chat, text: t }).catch((e3) => ({ error: e3.message }));
+          bt.disabled = false;
+          $("#wata").value = "";
+          $("#wata").style.height = "auto";
+          if (r && r.error) toast("Échec : " + r.error);
+          else toast("Message envoyé");
+          await V.waHist(chat);
+          V.waList();
+        },
+        waNew() {
+          const cts = window._WACTS || [];
+          dlg(`<div class="dhead"><div><h3>Nouvelle conversation WhatsApp</h3><div class="sub">Choisissez un contact avec un numéro de téléphone ou WhatsApp — le message partira vers ce numéro.</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">${cts.length ? cts.map((c) => `<div class="waitem" style="border:1px solid var(--line2);border-radius:12px;margin-bottom:8px" onclick="cl();V.waGo('${e(c.num)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name)}</div><div class="wapv">${e(c.num)}</div></div><div style="margin-left:auto;flex-shrink:0">${ic("next")}</div></div>`).join("") : `<div class="waehint">${ic("users")} Aucun contact avec un numéro — ajoutez un téléphone ou un numéro WhatsApp dans une fiche contact.</div>`}</div>`);
+        },
+        waGo(num) { cl(); location.hash = "#wa/" + encodeURIComponent(num); },
+        // ===== v5.16 : pièces jointes du composeur email (stockées dans Documents) =====
+        mcPick() { const el = $("#mcfiles"); if (el) el.click(); },
+        mcRend() {
+          const w = $("#mcatts");
+          if (w) w.innerHTML = (V._MCAT || []).map((x, i) => `<span class="mcatt">${ic("clip")} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px" title="${e(x.name)}">${e(x.name)}</span> <small class="mut">${hs(x.size)}</small><button type="button" class="g d s" title="Retirer" onclick="V.mcRemove(${i})">${ic("x")}</button></span>`).join("");
+        },
+        mcRemove(i) { (V._MCAT || []).splice(i, 1); V.mcRend(); },
+        async mcFiles(inp) {
+          const f2 = Array.from((inp && inp.files) || []);
+          if (inp) inp.value = "";
+          if (!f2.length) return;
+          for (const f of f2) {
+            const fd = new FormData();
+            fd.append("file", f);
+            const j = await fetch("/api/docs", { method: "POST", body: fd, credentials: "same-origin" }).then((r) => r.json().catch(() => ({}))).catch(() => ({}));
+            if (j.error) { toast("Erreur : " + j.error); continue; }
+            const d0 = (j.docs || [])[0];
+            if (d0) { V._MCAT = V._MCAT || []; V._MCAT.push({ id: d0.id, name: d0.name, size: d0.size }); }
+          }
+          const nn = (V._MCAT || []).length;
+          if (nn) toast(nn + " pièce" + (nn > 1 ? "s" : "") + " jointe" + (nn > 1 ? "s" : "") + " prête" + (nn > 1 ? "s" : "") + " (aussi dans Documents)");
+          V.mcRend();
         },
       };
     </script>
@@ -7762,11 +8035,19 @@ td.ced input {
       // v5.7 : numéro de navigation — la dernière navigation cliquée gagne toujours
       let _ROUTE_SEQ = 0;
       async function route() {
-        const seq = ++_ROUTE_SEQ;
         const [h, a, b] = (location.hash || "#dash").slice(1).split("/");
+        const key = h + "/" + (a || "") + "/" + (b || "");
+        // v5.16 : une navigation identique déjà en vol n'est pas relancée — sinon « hashchange » +
+        // route() explicite partent en même temps et chaque fin relance l'autre : la page reste
+        // bloquée sur le squelette et se re-rend à l'infini.
+        if (route._busy === key) return;
+        route._busy = key;
+        const seq = ++_ROUTE_SEQ;
+        route._nk = key;
         // v5.4 : garde d'accès — une rubrique non autorisée pour ce compte renvoie à la première rubrique permise
         const sec = h.startsWith("contact/") ? "contacts" : h.startsWith("wf/") || h.startsWith("suivi/") ? "n8n" : h;
         if (V[h] && !can(sec)) {
+          route._busy = null;
           const hm = HOME();
           if (hm === sec) {
             M("Accès restreint", "", alertBox("Accès restreint", '<p class="mut">Votre compte n\'a accès à aucune rubrique. Demandez à l\'administrateur de vous donner un accès (page Utilisateurs).</p>', "wa"));
@@ -7777,17 +8058,29 @@ td.ced input {
           return;
         }
         mark();
+        const prevH = route._h;
+        route._h = h;
         try {
           await V[h](a, b);
         } catch (err) {
           M("Erreur", "", `<div class="card">${e(err.message)}</div>`);
         }
         if (seq != _ROUTE_SEQ) {
-          // v5.7 : une navigation plus récente a démarré pendant le chargement → on relance
-          // le routage pour réafficher la page demandée (ses données sont déjà en cache :
-          // instantané) au lieu de laisser une page périmée à l'écran.
-          route();
+          // v5.7 : une navigation plus récente a démarré pendant le chargement — v5.16 : on ne
+          // relance le routage QUE si le hash courant n'est pas déjà pris en charge par cette
+          // navigation plus récente (sinon les deux chaînes se relancent l'une l'autre en boucle).
+          route._busy = null;
+          const nb = (location.hash || "#dash").slice(1).split("/");
+          const nk = nb[0] + "/" + (nb[1] || "") + "/" + (nb[2] || "");
+          if (nk !== route._nk) route();
           return;
+        }
+        route._busy = null;
+        // v5.16 : changement de page → on repart du haut du contenu (le menu latéral reste
+        // statique — v5.15 — et la nouvelle page s'affiche depuis son début, jamais vide).
+        if (h !== prevH) {
+          const mm = $("#m");
+          if (mm) mm.scrollTop = 0;
         }
         pollN();
       }
