@@ -1,3 +1,27 @@
+# CRM v5.20 — Modifications apportées
+
+Version 5.20.0, construite sur la v5.19. **Toutes les fonctions existantes sont conservées** — une seule amélioration : **les messages WhatsApp reçus arrivent désormais quasi en direct**, dans la liste comme dans les notifications, sans avoir à actualiser ni à rouvrir la conversation.
+
+## 1. Le problème réglé
+
+Avant : une conversation n'était synchronisée avec WAHA **que lorsqu'on l'ouvrait**, et l'écran ne rafraîchissait les choses **que toutes les 20 s — et uniquement la conversation ouverte**. Résultat : les nouvelles réponses « n'arrivaient pas directement » — il fallait actualiser la page ou rouvrir la discussion pour les voir, et la liste des conversations (badges, aperçus) restait figée.
+
+## 2. Ce qui change — tout arrive tout seul
+
+- **Synchronisation de fond côté serveur** : toutes les **15 secondes** (réglable via la variable `WA_SYNC`, minimum 10), le CRM récupère automatiquement les derniers messages des **20 conversations les plus actives** directement depuis WAHA. La liste, les badges de non-lus et les notifications 🔔 se mettent à jour tout seuls — **même sans webhook configuré**.
+- **Sondage écran accéléré** : la conversation ouverte est rafraîchie **toutes les 8 s** (au lieu de 20 s) et la liste **toutes les 16 s** — un nouveau message s'affiche en quelques secondes.
+- **Cache serveur raccourci** : la vérification par conversation passe de 10 s à **6 s** (le statut WAHA reste en cache 15 s, la liste WAHA 30 s — aucun risque de surcharge du conteneur).
+- `/api/waha/chats` déclenche aussi une synchronisation en arrière-plan à chaque appel complet.
+- **Aperçu toujours frais** : chaque conversation affiche le message le plus récent — celui du CRM s'il est plus récent que le dernier message connu de WAHA, sinon celui de WAHA.
+
+## 3. La lecture reste confortable pendant l'actualisation
+
+- **Position de lecture de la liste conservée** : le rafraîchissement de la liste ne fait plus remonter en haut.
+- **Brouillon protégé** : si vous étiez en train d'écrire un message et qu'une réponse arrive pendant ce temps, votre texte en cours de saisie est **conservé** (le curseur reste à la même place).
+- **Rafraîchissement discret** conservé : si rien de neuf n'est arrivé, rien ne bouge à l'écran (position de lecture et saisie intactes).
+
+---
+
 # CRM v5.19 — Modifications apportées
 
 Version 5.19.0, construite sur la v5.18. **Toutes les fonctions existantes sont conservées** — une seule réparation : **les messages WhatsApp reçus s'affichent enfin** (avant, on pouvait envoyer, mais les réponses n'apparaissaient jamais si le webhook WAHA n'était pas réglé).

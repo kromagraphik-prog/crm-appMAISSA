@@ -18,6 +18,8 @@ const ALERT_DAYS = Math.max(1, parseInt(env.ALERT_DAYS, 10) || 15);
 const WAHA_URL = (env.WAHA_URL || env.WHATSAPP_URL || '').replace(/\/+$/, '');
 const WAHA_KEY = env.WAHA_API_KEY || env.WHATSAPP_API_KEY || '';
 const WAHA_SESSION = env.WAHA_SESSION || env.WHATSAPP_SESSION || 'default';
+// v5.20 : intervalle de la synchronisation WhatsApp en tâche de fond (secondes, défaut 15, min 10)
+const WA_SYNC_MS = Math.max(10, parseInt(env.WA_SYNC, 10) || 15) * 1000;
 const DOCS_MAX = Math.max(1, parseInt(env.DOCS_MAX_MB, 10) || 25) * 1048576;
 
 // ---------- authentification v5.4 : utilisateurs & rôles (admin + utilisateurs), session signée 30 jours ----------
@@ -372,7 +374,11 @@ const wahaChatsRaw = async () => {
     for (const c of (Array.isArray(arr) ? arr : []).slice(0, 150)) {
       const cid = typeof c.id === 'object' && c.id ? (c.id._serialized || c.id.id || c.id.user || '') : String(c.id || '');
       if (!cid) continue;
-      out.push({ chat: cid, name: c.name || (c.contact && c.contact.pushname) || c.pushname || '', pv: String((c.lastMessage && c.lastMessage.body) || '').slice(0, 120) });
+      const lm = c.lastMessage || {};
+      let pvT = Number(lm.timestamp || lm.messageTimestamp || 0);
+      if (pvT > 0 && pvT < 1e12) pvT *= 1000;
+      if (!pvT && lm.createdAt) pvT = Date.parse(lm.createdAt) || 0;
+      out.push({ chat: cid, name: c.name || (c.contact && c.contact.pushname) || c.pushname || '', pv: String(lm.body || '').slice(0, 120), pvTs: pvT || 0 });
     }
     return out;
   } catch { return []; }
@@ -410,7 +416,7 @@ const waMsgNorm = m => {
 // fusionne les messages WAHA dans l'historique local (dédupliqués par mid) — notifie les réponses fraîches
 const waSyncChat = async chat => {
   if (!WAHA_URL || !chat) return 0;
-  const raw = await cached('waha:msg:' + WAHA_SESSION + ':' + chat, 10, () => wahaMsgsRaw(chat));
+  const raw = await cached('waha:msg:' + WAHA_SESSION + ':' + chat, 6, () => wahaMsgsRaw(chat));
   if (!raw || !raw.length) return 0;
   const msgs = raw.map(waMsgNorm).filter(Boolean).sort((x, y) => (x.ts < y.ts ? -1 : 1));
   if (!msgs.length) return 0;
@@ -432,6 +438,21 @@ const waSyncChat = async chat => {
     }
   }
   return added;
+};
+// v5.20 : synchronisation en tâche de fond des conversations les plus actives — les messages reçus
+// arrivent dans la liste, les badges et les notifications même sans webhook, sans rien ouvrir
+let _waSyncBusy = false;
+const waSyncAll = async () => {
+  if (!WAHA_URL || _waSyncBusy) return 0;
+  _waSyncBusy = true;
+  try {
+    const rows = await all('SELECT chat, MAX(id) mx FROM wa_msgs GROUP BY chat ORDER BY mx DESC LIMIT 60');
+    const chats = rows.map(x => x.chat);
+    try { for (const c of (await cached('waha:ch:' + WAHA_SESSION, 30, wahaChatsRaw)) || []) if (!chats.includes(c.chat)) chats.push(c.chat); } catch {}
+    let n = 0;
+    for (const c of chats.slice(0, 20)) { try { n += await waSyncChat(c); } catch {} }
+    return n;
+  } finally { _waSyncBusy = false; }
 };
 // analyse multipart/form-data (upload de documents) — tampons binaires, sans dépendance
 const multipartParts = (buf, ct) => {
@@ -972,6 +993,9 @@ const mailCheck = async manual => {
 };
 setTimeout(() => mailCheck().catch(() => {}), 6000);
 setInterval(() => mailCheck().catch(() => {}), MAIL_POLL);
+// v5.20 : synchronisation WhatsApp de fond — liste et notifications à jour en continu
+setTimeout(() => waSyncAll().catch(() => {}), 8000);
+setInterval(() => waSyncAll().catch(() => {}), WA_SYNC_MS);
 
 // =====================================================================
 // v5.3 : AUTOBACKUP — sauvegarde automatique de la base, chaque 24 h
@@ -1960,6 +1984,7 @@ http.createServer(async (req, res) => {
         return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, ...st, hook: hk, store: wahaStoreOk });
       }
       if (id === 'chats' && req.method === 'GET') {
+        if (q.get('fast') !== '1') waSyncAll().catch(() => {}); // v5.20 : badges/aperçus frais au prochain passage
         const s3 = (q.get('q') || '').trim().toLowerCase();
         const fast = q.get('fast') === '1'; // v5.18 : fast=1 → historique local uniquement, réponse instantanée
         const lasts = await all('SELECT m.chat, m.body, m.dir, m.status, m.who, m.created FROM wa_msgs m JOIN (SELECT chat, MAX(id) mx FROM wa_msgs GROUP BY chat) g ON g.chat = m.chat AND g.mx = m.id ORDER BY m.id DESC LIMIT 300');
@@ -1977,7 +2002,9 @@ http.createServer(async (req, res) => {
             const cid = c.chat;
             const prevL = lasts.find(L => L.chat === cid);
             const nm = nmOf(cid) || c.name || cid.split('@')[0];
-            const pv = c.pv || (prevL && prevL.body ? String(prevL.body) : '');
+            // v5.20 : l'aperçu affiche le message le plus récent — local si plus frais que WAHA
+            const ltC = prevL ? Date.parse(String(prevL.created).includes('T') ? String(prevL.created) : String(prevL.created).replace(' ', 'T') + 'Z') : 0;
+            const pv = (prevL && prevL.body && (!(c.pvTs || 0) || ltC >= (c.pvTs || 0) - 2000)) ? String(prevL.body) : (c.pv || (prevL && prevL.body ? String(prevL.body) : ''));
             chats.push({ chat: cid, name: nm, n: nBy[cid] || 0, preview: pv, last: prevL ? prevL.created : null });
             seen.add(cid);
           }

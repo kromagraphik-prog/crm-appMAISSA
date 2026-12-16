@@ -7488,13 +7488,16 @@ td.ced input {
           if (chat) V.waOpen(decodeURIComponent(chat));
           window._WAKEY = "";
           window._WAFASTSHOWN = 0;
+          // v5.20 : rafraîchissement vivant — conversation ouverte toutes les 8 s, liste toutes les 16 s,
+          // statut toutes les 48 s ; les messages reçus apparaissent quasi en direct (cache serveur 6 s + tâche de fond)
           window._WAPOLL = setInterval(() => {
             if ((location.hash || "").startsWith("#wa") && !document.hidden) {
               window._WATICK = (window._WATICK || 0) + 1;
-              if (window._WATICK % 3 === 1) V.waStatus(); // v5.18 : statut vérifié toutes les 60 s (cache serveur 15 s, plus de blocage)
-              if (window._WACHAT) V.waHist(window._WACHAT, 1); // v5.18 : rafraîchissement discret — ne réaffiche que si de nouveaux messages
+              if (window._WATICK % 6 === 1) V.waStatus();
+              if (window._WACHAT) V.waHist(window._WACHAT, 1);
+              if (window._WATICK % 2 === 0) V.waList();
             }
-          }, 20000);
+          }, 8000);
         },
         async waStatus() {
           const s = await api("waha/status", "GET", null, 1).catch(() => null);
@@ -7537,13 +7540,16 @@ td.ced input {
         waRender(chats, loading) {
           const w = $("#walist");
           if (!w) return;
+          const st = w.scrollTop; // v5.20 : la position de lecture de la liste est conservée au rafraîchissement
           if (!chats.length) {
             w.innerHTML = loading
               ? `<div class="waehint">${ic("wa")}<b>Connexion à WhatsApp…</b><span class="mut">Vos conversations WhatsApp s'affichent ici dans quelques instants.</span></div>`
               : `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement — récupération directe via WAHA, notification instantanée via le webhook.</span></div>`;
+            w.scrollTop = st;
             return;
           }
           w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${e(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
+          w.scrollTop = st;
         },
         waOpen(chat) {
           window._WACHAT = chat;
@@ -7565,12 +7571,14 @@ td.ced input {
           const hk = msgs.length + ":" + (msgs.length ? String(msgs[msgs.length - 1].id) + ":" + String(msgs[msgs.length - 1].body || "") : "");
           if (quiet && window._WAHKEY === hk && w.querySelector(".wams")) return;
           window._WAHKEY = hk;
+          const draft = $("#wata") ? $("#wata").value : ""; // v5.20 : brouillon protégé pendant le rafraîchissement
           const nm = c ? c.name : chat.split("@")[0];
           w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
           const box = $("#wams");
           box.scrollTop = box.scrollHeight;
           $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });
           $("#wata").addEventListener("input", function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 130) + "px"; });
+          if (draft) { const ta = $("#wata"); if (ta) { ta.value = draft; ta.setSelectionRange(draft.length, draft.length); ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 130) + "px"; } }
           $("#waform").onsubmit = async (ev) => { ev.preventDefault(); await V.waSend(chat); };
           // v5.17 : si l'envoi a échoué sur cette conversation, l'erreur exacte reste affichée au-dessus de la barre de saisie
           const eb0 = $("#waerrbar"),
