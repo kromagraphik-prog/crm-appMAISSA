@@ -7486,10 +7486,13 @@ td.ced input {
           V.waStatus();
           await V.waList();
           if (chat) V.waOpen(decodeURIComponent(chat));
+          window._WAKEY = "";
+          window._WAFASTSHOWN = 0;
           window._WAPOLL = setInterval(() => {
             if ((location.hash || "").startsWith("#wa") && !document.hidden) {
-              V.waStatus();
-              if (window._WACHAT) V.waHist(window._WACHAT);
+              window._WATICK = (window._WATICK || 0) + 1;
+              if (window._WATICK % 3 === 1) V.waStatus(); // v5.18 : statut vérifié toutes les 60 s (cache serveur 15 s, plus de blocage)
+              if (window._WACHAT) V.waHist(window._WACHAT, 1); // v5.18 : rafraîchissement discret — ne réaffiche que si de nouveaux messages
             }
           }, 20000);
         },
@@ -7505,30 +7508,55 @@ td.ced input {
           w.innerHTML = `<span class="pill ${pill}"><span class="dot ${pill}"></span>WhatsApp</span> <span style="font-size:12.5px;color:var(--mu)">${txt}${s.url ? ` · <code>${e(s.url)}</code>` : ""}</span>${CFG.wahaHookUrl ? `<button class="s" style="margin-left:auto" onclick="copyTxt(CFG.wahaHookUrl,'Adresse du webhook copiée')" title="À coller dans WAHA : variable WHATSAPP_HOOK_URL">${ic("copy")} Webhook réception</button>` : ""}`;
         },
         async waList() {
-          const j = await api("waha/chats", "GET", null, 1).catch(() => null);
           const w = $("#walist");
           if (!w) return;
-          if (!j || j.error) { w.innerHTML = `<div class="waerr">${ic("alert")} Impossible de charger les conversations${j && j.error ? " — " + e(j.error) : ""}</div>`; return; }
-          window._WACTS = j.contacts || [];
+          // v5.18 : la liste s'affiche d'abord depuis l'historique local du CRM (instantané), puis WAHA l'enrichit en arrière-plan
+          const jf = await api("waha/chats?fast=1", "GET", null, 1).catch(() => null);
+          if (!$("#walist")) return;
+          if (jf && !jf.error) { window._WACTS = jf.contacts || []; window._WAFASTSHOWN = 1; V.waRender(jf.chats || [], 1); }
+          if (window._WAFULL) return;
+          window._WAFULL = 1;
+          const j = await api("waha/chats", "GET", null, 1).catch(() => null);
+          window._WAFULL = 0;
+          const w2 = $("#walist");
+          if (!w2) return;
+          if (!j || j.error) { if (!jf || jf.error) w2.innerHTML = `<div class="waerr">${ic("alert")} Impossible de charger les conversations${j && j.error ? " — " + e(j.error) : ""}</div>`; return; }
+          window._WACTS = j.contacts || window._WACTS || [];
           const chats = j.chats || [];
-          if (!chats.length) { w.innerHTML = `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement via le webhook WAHA.</span></div>`; return; }
+          const key = JSON.stringify(chats.map((c) => [c.chat, c.preview, c.n]));
+          if (window._WAFASTSHOWN || key !== window._WAKEY) { window._WAKEY = key; window._WAFASTSHOWN = 0; V.waRender(chats, 0); }
+        },
+        waRender(chats, loading) {
+          const w = $("#walist");
+          if (!w) return;
+          if (!chats.length) {
+            w.innerHTML = loading
+              ? `<div class="waehint">${ic("wa")}<b>Connexion à WhatsApp…</b><span class="mut">Vos conversations WhatsApp s'affichent ici dans quelques instants.</span></div>`
+              : `<div class="waehint">${ic("wa")}<b>Aucune conversation</b><span class="mut">Envoyez le premier message avec « Nouvelle conversation » — vos contacts avec un numéro vous sont proposés. Les réponses reçues arrivent ici automatiquement via le webhook WAHA.</span></div>`;
+            return;
+          }
           w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${e(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
         },
         waOpen(chat) {
           window._WACHAT = chat;
+          window._WAHKEY = "";
           document.querySelectorAll(".waitem").forEach((x) => x.classList.toggle("on", x.getAttribute("data-chat") === chat));
           const pg = $("#wapage");
           if (pg) pg.classList.add("hasconv");
           $("#waconv").innerHTML = `<div class="sk" style="height:70px"></div>`;
           V.waHist(chat);
         },
-        async waHist(chat) {
+        async waHist(chat, quiet) {
           const j = await api("waha/history?chat=" + encodeURIComponent(chat), "GET", null, 1).catch(() => null);
           const w = $("#waconv");
           if (!w || window._WACHAT !== chat) return;
-          if (!j || j.error) { w.innerHTML = `<div class="waehint">${ic("alert")} ${j && j.error ? e(j.error) : "Chargement impossible"}</div>`; return; }
+          if (!j || j.error) { if (!quiet || !w.querySelector(".wams")) w.innerHTML = `<div class="waehint">${ic("alert")} ${j && j.error ? e(j.error) : "Chargement impossible"}</div>`; return; }
           const c = j.contact;
           const msgs = j.msgs || [];
+          // v5.18 : sondage discret — si aucun nouveau message depuis le dernier affichage, la conversation n'est pas réaffichée (la position de lecture est conservée)
+          const hk = msgs.length + ":" + (msgs.length ? String(msgs[msgs.length - 1].id) + ":" + String(msgs[msgs.length - 1].body || "") : "");
+          if (quiet && window._WAHKEY === hk && w.querySelector(".wams")) return;
+          window._WAHKEY = hk;
           const nm = c ? c.name : chat.split("@")[0];
           w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !</div>`}</div><div class="waerrbar" id="waerrbar"></div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
           const box = $("#wams");

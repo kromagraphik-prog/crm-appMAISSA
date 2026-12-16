@@ -355,6 +355,22 @@ const contactByPhone = async num => {
   const r2 = await all('SELECT id,name FROM contacts WHERE ' + ctClean + " LIKE ? ORDER BY id DESC LIMIT 1", '%' + suf);
   return r2[0] || null;
 };
+// v5.18 : conversations renvoyées par WAHA, normalisées — servies du cache 30 s (stale-while-revalidate)
+// pour que l'onglet WhatsApp ne bloque plus plusieurs secondes à chaque ouverture ou sondage
+const wahaChatsRaw = async () => {
+  try {
+    const x = await fetch(WAHA_URL + '/api/' + encodeURIComponent(WAHA_SESSION) + '/chats?limit=100&offset=0', { headers: wahaHeaders(), signal: AbortSignal.timeout(6000), ...DISPATCH });
+    if (!x.ok) return [];
+    const arr = await x.json().catch(() => []);
+    const out = [];
+    for (const c of (Array.isArray(arr) ? arr : []).slice(0, 150)) {
+      const cid = typeof c.id === 'object' && c.id ? (c.id._serialized || c.id.id || c.id.user || '') : String(c.id || '');
+      if (!cid) continue;
+      out.push({ chat: cid, name: c.name || (c.contact && c.contact.pushname) || c.pushname || '', pv: String((c.lastMessage && c.lastMessage.body) || '').slice(0, 120) });
+    }
+    return out;
+  } catch { return []; }
+};
 // analyse multipart/form-data (upload de documents) — tampons binaires, sans dépendance
 const multipartParts = (buf, ct) => {
   const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(String(ct || ''));
@@ -1865,16 +1881,21 @@ http.createServer(async (req, res) => {
     if (r === 'waha') {
       if (id === 'status' && req.method === 'GET') {
         if (!WAHA_URL) return send(200, { configured: false, url: '', session: WAHA_SESSION });
-        let ok = false, sess = null, err2 = '';
-        try {
-          const x = await fetch(WAHA_URL + '/api/sessions', { headers: wahaHeaders(), signal: AbortSignal.timeout(8000), ...DISPATCH });
-          if (x.ok) { const j = await x.json().catch(() => ({})); const arr = Array.isArray(j) ? j : j.sessions || []; sess = arr.find(s9 => (s9.name || '') === WAHA_SESSION) || arr[0] || null; ok = true; }
-          else err2 = 'WAHA ' + x.status;
-        } catch (e2) { err2 = String((e2.cause && e2.cause.code) || e2.message).slice(0, 140); }
-        return send(200, { configured: true, ok, url: WAHA_URL, session: WAHA_SESSION, sessionStatus: sess ? String(sess.status || '') : '', err: err2 });
+        // v5.18 : statut mis en cache 15 s — l'ouverture de l'onglet et le sondage ne bloquent plus sur WAHA
+        const st = await cached('waha:st:' + WAHA_SESSION, 15, async () => {
+          let ok = false, sess = null, err2 = '';
+          try {
+            const x = await fetch(WAHA_URL + '/api/sessions', { headers: wahaHeaders(), signal: AbortSignal.timeout(5000), ...DISPATCH });
+            if (x.ok) { const j = await x.json().catch(() => ({})); const arr = Array.isArray(j) ? j : j.sessions || []; sess = arr.find(s9 => (s9.name || '') === WAHA_SESSION) || arr[0] || null; ok = true; }
+            else err2 = 'WAHA ' + x.status;
+          } catch (e2) { err2 = String((e2.cause && e2.cause.code) || e2.message).slice(0, 140); }
+          return { ok, sessionStatus: sess ? String(sess.status || '') : '', err: err2 };
+        });
+        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, ...st });
       }
       if (id === 'chats' && req.method === 'GET') {
         const s3 = (q.get('q') || '').trim().toLowerCase();
+        const fast = q.get('fast') === '1'; // v5.18 : fast=1 → historique local uniquement, réponse instantanée
         const lasts = await all('SELECT m.chat, m.body, m.dir, m.status, m.who, m.created FROM wa_msgs m JOIN (SELECT chat, MAX(id) mx FROM wa_msgs GROUP BY chat) g ON g.chat = m.chat AND g.mx = m.id ORDER BY m.id DESC LIMIT 300');
         const cnts = await all('SELECT chat, COUNT(*) n FROM wa_msgs GROUP BY chat');
         const nBy = {}; for (const x of cnts) nBy[x.chat] = x.n;
@@ -1884,22 +1905,16 @@ http.createServer(async (req, res) => {
         const nameByNum = {};
         for (const c of cts) for (const v of [c.phone, c.whatsapp]) { const d = digitsOf(v); if (d.length >= 6) { const k = d.slice(-9); if (!nameByNum[k]) nameByNum[k] = c.name; } }
         const nmOf = chat => nameByNum[digitsOf(chat).slice(-9)] || '';
-        if (WAHA_URL) {
-          try {
-            const x = await fetch(WAHA_URL + '/api/' + encodeURIComponent(WAHA_SESSION) + '/chats?limit=100&offset=0', { headers: wahaHeaders(), signal: AbortSignal.timeout(9000), ...DISPATCH });
-            if (x.ok) {
-              const arr = await x.json().catch(() => []);
-              for (const c of (Array.isArray(arr) ? arr : []).slice(0, 150)) {
-                const cid = typeof c.id === 'object' && c.id ? (c.id._serialized || c.id.id || c.id.user || '') : String(c.id || '');
-                if (!cid) continue;
-                const nm = nmOf(cid) || c.name || (c.contact && c.contact.pushname) || c.pushname || cid.split('@')[0];
-                const prevL = lasts.find(L => L.chat === cid);
-                const pv = c.lastMessage && c.lastMessage.body ? String(c.lastMessage.body) : (prevL && prevL.body ? String(prevL.body) : '');
-                chats.push({ chat: cid, name: nm, n: nBy[cid] || 0, preview: String(pv || '').slice(0, 120), last: (lasts.find(L => L.chat === cid) || {}).created || null });
-                seen.add(cid);
-              }
-            }
-          } catch {}
+        if (WAHA_URL && !fast) {
+          // v5.18 : enrichissement WAHA servi du cache 30 s — premier appel au plus 6 s, ensuite instantané
+          for (const c of await cached('waha:ch:' + WAHA_SESSION, 30, wahaChatsRaw)) {
+            const cid = c.chat;
+            const prevL = lasts.find(L => L.chat === cid);
+            const nm = nmOf(cid) || c.name || cid.split('@')[0];
+            const pv = c.pv || (prevL && prevL.body ? String(prevL.body) : '');
+            chats.push({ chat: cid, name: nm, n: nBy[cid] || 0, preview: pv, last: prevL ? prevL.created : null });
+            seen.add(cid);
+          }
         }
         for (const L of lasts) {
           if (seen.has(L.chat)) continue;

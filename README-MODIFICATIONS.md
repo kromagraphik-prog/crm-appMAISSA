@@ -1,3 +1,25 @@
+# CRM v5.18 — Modifications apportées
+
+Version 5.18.0, construite sur la v5.17. **Toutes les fonctions existantes sont conservées** — une seule nouveauté : l'onglet **WhatsApp s'ouvre et se charge beaucoup plus vite** (fini l'attente de plusieurs secondes pour la connexion et la liste des discussions).
+
+## 1. Le problème réglé
+
+Avant : à chaque ouverture de l'onglet WhatsApp, le CRM interrogeait le conteneur WAHA **en direct et sans cache** — le statut de la session (jusqu'à 8 s d'attente) et la liste des conversations (jusqu'à 9 s d'attente, WAHA interroge WhatsApp Web). Résultat : un écran vide pendant plusieurs secondes, et un sondage toutes les 20 s qui rechargeait tout et faisait sauter la lecture en cours.
+
+## 2. Ce qui change côté serveur (WAHA ne bloque plus)
+
+- **Statut de la session en cache 15 s** (`stale-while-revalidate`) : la première vérification peut prendre jusqu'à 5 s, ensuite la réponse est **instantanée** et WAHA n'est réinterrogé qu'en arrière-plan. Le délai d'attente passe de 8 s à 5 s.
+- **Liste des conversations WAHA en cache 30 s** : même mécanisme — premier appel au plus 6 s, ensuite instantané, rafraîchissement en arrière-plan. Les conversations **locales** (historique du CRM, reçu via webhook) sont renvoyées immédiatement dans tous les cas.
+- **Nouveau mode rapide `?fast=1`** sur `/api/waha/chats` : répond **uniquement** avec les données locales du CRM, sans jamais attendre WAHA — c'est ce que l'écran demande en premier.
+
+## 3. Ce qui change à l'écran
+
+- **La liste des discussions s'affiche instantanément** dès l'ouverture de l'onglet (historique local), avec un indicateur « Connexion à WhatsApp… » si WAHA n'a pas encore répondu ; les conversations WAHA (libellés, aperçus) arrivent juste après en arrière-plan, **sans clignoter** si rien n'a changé.
+- **Statut vérifié toutes les 60 s** au lieu de 20 s — toujours instantané grâce au cache serveur.
+- **Rafraîchissement discret de la conversation ouverte** : le sondage des 20 s ne réaffiche plus la discussion si **aucun nouveau message** n'est arrivé — la position de lecture (scroll) est conservée, et une erreur passagère n'efface plus la conversation affichée.
+
+---
+
 # CRM v5.17 — Modifications apportées
 
 Version 5.17.0, construite sur la v5.16. **Toutes les fonctions existantes sont conservées** — deux nouveautés demandées : un **Journal des erreurs système** intégré au CRM (pour voir *pourquoi* une erreur s'est produite, sans ouvrir les logs du conteneur) et des **messages d'erreur précis et persistants** quand un envoi (WhatsApp, email) échoue.
