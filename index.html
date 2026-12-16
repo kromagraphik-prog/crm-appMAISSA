@@ -4406,6 +4406,12 @@ td.ced input {
 .waehint{text-align:center;color:var(--mu);padding:26px 14px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:13px}
 .waehint .ic{width:26px;height:26px}
 .waehint.big{margin:auto}
+/* v5.17 : bandeau d'échec persistant (WhatsApp) + Journal des erreurs */
+.waerrbar{display:none;align-items:flex-start;gap:9px;background:var(--erb);border:1px solid rgba(220,38,38,.25);color:var(--er);border-radius:10px;padding:9px 12px;font-size:12.5px;line-height:1.45;margin:10px 14px 0}
+.waerrbar svg{flex-shrink:0;margin-top:1px}
+.waerrbar b{color:var(--er)}
+.logpre{font:11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-word;background:var(--sf2);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;margin-top:8px;max-height:240px;overflow:auto;color:var(--tx);text-align:left}
+.logq{min-width:190px;max-width:230px}
 .waerr{color:var(--er);font-size:12.5px;padding:12px;display:flex;gap:8px;align-items:center}
 @media (max-width:980px){.wapage.hasconv .walist{display:none}.wapage:not(.hasconv) .waconv{display:none}.wapage.hasconv .waconv{max-height:none;height:70vh}.wabk{display:inline-grid}}
 </style>
@@ -4569,6 +4575,8 @@ td.ced input {
         }
         const j = await r.json().catch(() => ({ error: "Réponse invalide" }));
         if (!r.ok && !j.error) j.error = "Erreur " + r.status;
+        // v5.17 : chaque appel API en échec (4xx/5xx) est consigné dans le Journal des erreurs
+        if (!r.ok && r.status !== 401 && r.status !== 403 && p.split("?")[0] !== "log-client") _clog(j.error || "Erreur " + r.status, "HTTP " + r.status + " — " + m + " /api/" + p, location.hash);
         return j;
       };
       // Liste blindée : renvoie TOUJOURS un tableau. Si le serveur renvoie une erreur (objet
@@ -4581,6 +4589,29 @@ td.ced input {
         if (j && j.error) toast("Erreur : " + j.error);
         return [];
       };
+      // ===== v5.17 : capture des erreurs du navigateur → Journal des erreurs =====
+      // Toute erreur JavaScript non interceptée et tout appel API en échec (4xx/5xx) partent dans le
+      // journal du serveur : l'admin voit dans « Journal des erreurs » ce qui s'est passé côté écran
+      // aussi, avec la page où c'est arrivé. Fire-and-forget, jamais de boucle (le logeur ne se loge pas).
+      const _clog = (() => {
+        let last = "", lastT = 0, n = 0;
+        const send = (message, detail, path) => {
+          try {
+            message = String(message || "").slice(0, 600);
+            if (!message) return;
+            const now = Date.now();
+            if (message === last && now - lastT < 1200) return; // pas de doublon en rafale
+            if (now - lastT > 60000) n = 0;
+            if (++n > 60) return; // garde-fou : jamais plus de 60 envois par minute
+            last = message;
+            lastT = now;
+            fetch("/api/log-client", { method: "POST", headers: { "content-type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ message, detail: String(detail || "").slice(0, 4000), path: String(path || location.hash || "").slice(0, 250) }) }).catch(() => {});
+          } catch {}
+        };
+        addEventListener("error", (ev) => send(ev.message || "Erreur JavaScript", (ev.error && ev.error.stack) || (ev.filename ? ev.filename + ":" + (ev.lineno || 0) : ""), location.hash));
+        addEventListener("unhandledrejection", (ev) => { const r = ev.reason; send((r && (r.message || String(r))) || "Promesse rejetée", (r && r.stack) || "", location.hash); });
+        return send;
+      })();
       // ===== v5.4 : utilisateur connecté & droits par rubrique =====
       // ME est chargé au démarrage (/api/auth/me) : rôle admin (tous les accès) ou utilisateur
       // limité aux rubriques cochées par l'admin dans la page « Utilisateurs ».
@@ -4816,7 +4847,7 @@ td.ced input {
         ],
         [
           "Administration",
-          [["users", "users", "Utilisateurs"]],
+          [["users", "users", "Utilisateurs"], ["logs", "list", "Journal des erreurs"]],
         ],
       ];
       async function loadTabs() {
@@ -4942,7 +4973,8 @@ td.ced input {
             api("alerts?status=unread"),
             api("tasks"),
             api("audit?limit=10"),
-            api("n8n/status").catch(() => null),
+            // v5.17 : la sonde n8n ne part que si la rubrique est permise — un compte limité ne génère plus de 403 silencieux (ni de bruit dans le Journal)
+            can("n8n") ? api("n8n/status").catch(() => null) : null,
           ]);
           const alA = Array.isArray(al) ? al : [],
             tkA = Array.isArray(tk) ? tk : [],
@@ -5288,10 +5320,22 @@ td.ced input {
           const bt = $("#mcgo");
           bt.disabled = true;
           bt.textContent = "Envoi en cours…";
+          const mc0 = $("#mcerr");
+          if (mc0) mc0.remove(); // v5.17 : on repart d'un composeur sans erreur
           const r = await api("emails/send", "POST", { to, subject: su, body: $("#mcb").value, sig: $("#mcsg").checked ? "1" : "0", attach: (V._MCAT || []).map((x) => x.id) });
           if (r && r.error) {
             bt.disabled = false;
             bt.textContent = "Envoyer l'email";
+            // v5.17 : la raison exacte reste affichée dans le composeur (le toast disparaît en 2,6 s)
+            const fa = $("#mcf .fa");
+            if (fa) {
+              const dv = document.createElement("div");
+              dv.className = "alert er";
+              dv.id = "mcerr";
+              dv.style.cssText = "margin-bottom:10px";
+              dv.innerHTML = ic("alert") + '<div><b>Échec de l\'envoi</b><span style="display:block;font-size:12.5px;color:var(--mu)">' + e(r.error) + "</span></div>";
+              fa.parentNode.insertBefore(dv, fa);
+            }
             return toast("Échec de l'envoi : " + r.error);
           }
           cl();
@@ -7486,12 +7530,19 @@ td.ced input {
           const c = j.contact;
           const msgs = j.msgs || [];
           const nm = c ? c.name : chat.split("@")[0];
-          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !</div>`}</div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
+          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !</div>`}</div><div class="waerrbar" id="waerrbar"></div><form class="wabar" id="waform"><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button></form>`;
           const box = $("#wams");
           box.scrollTop = box.scrollHeight;
           $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });
           $("#wata").addEventListener("input", function () { this.style.height = "auto"; this.style.height = Math.min(this.scrollHeight, 130) + "px"; });
           $("#waform").onsubmit = async (ev) => { ev.preventDefault(); await V.waSend(chat); };
+          // v5.17 : si l'envoi a échoué sur cette conversation, l'erreur exacte reste affichée au-dessus de la barre de saisie
+          const eb0 = $("#waerrbar"),
+            werr = window._WAERR;
+          if (eb0 && werr && werr.chat === chat) {
+            eb0.style.display = "flex";
+            eb0.innerHTML = ic("alert") + '<div><b>Le message n\'a pas été envoyé.</b><span style="display:block">' + e(werr.msg) + "</span></div>";
+          }
           if (matchMedia("(min-width:981px)").matches) $("#wata").focus();
         },
         waBubble(m2) {
@@ -7508,6 +7559,8 @@ td.ced input {
           bt.disabled = false;
           $("#wata").value = "";
           $("#wata").style.height = "auto";
+          // v5.17 : l'erreur exacte reste visible (bandeau au-dessus de la barre de saisie) jusqu'à un envoi réussi
+          window._WAERR = r && r.error ? { chat, msg: r.error } : null;
           if (r && r.error) toast("Échec : " + r.error);
           else toast("Message envoyé");
           await V.waHist(chat);
@@ -7540,6 +7593,67 @@ td.ced input {
           const nn = (V._MCAT || []).length;
           if (nn) toast(nn + " pièce" + (nn > 1 ? "s" : "") + " jointe" + (nn > 1 ? "s" : "") + " prête" + (nn > 1 ? "s" : "") + " (aussi dans Documents)");
           V.mcRend();
+        },
+        // ===== v5.17 : Journal des erreurs système (admin) =====
+        async logs() {
+          M(
+            "Journal des erreurs",
+            `<button class="s" onclick="route()">${ic("refresh")} Actualiser</button><button class="d" onclick="V.logsClear()" title="Effacer toutes les entrées">${ic("trash")} Vider</button>`,
+            `<div id="logbody"><div class="sk" style="height:220px"></div></div>`,
+          );
+          await V.logsRender();
+        },
+        async logsRender() {
+          const w = $("#logbody");
+          if (!w) return;
+          const lv = window._LOGLV || "all",
+            qs = window._LOGQ || "";
+          const j = await api("logs?level=" + encodeURIComponent(lv) + "&q=" + encodeURIComponent(qs) + "&limit=300", "GET", null, 1).catch(() => null);
+          if (!w) return;
+          if (!j || j.error) {
+            w.innerHTML = alertBox("Journal indisponible", j && j.error ? e(j.error) : "Le serveur n'a pas répondu.", "er");
+            return;
+          }
+          const pill = (l) => (l === "error" ? '<span class="pill er"><span class="dot er"></span>Erreur</span>' : '<span class="pill wa"><span class="dot wa"></span>Alerte</span>');
+          const SRC = { serveur: "Serveur", processus: "Processus", navigateur: "Navigateur", email: "Email", mail: "Boîte mail", whatsapp: "WhatsApp", chat: "Assistant IA", connexion: "Connexion" };
+          const c = j.counts || {};
+          const nb2 = (x) => x || 0;
+          const on = ' style="background:var(--ac2);color:var(--ac)"';
+          const rows = (j.items || []).map(
+            (m2) => `<tr><td class="mut" style="white-space:nowrap">${fd(m2.ts)}</td><td>${pill(m2.level)}</td><td style="white-space:nowrap"><span class="bd in" style="font-size:11px">${e(SRC[m2.source] || m2.source)}</span></td><td><b>${e(m2.msg)}</b>${m2.detail ? `<button class="s" style="margin-left:8px;padding:2px 9px;font-size:11px" onclick="V.logDet(this)">Détails</button><pre class="logpre" style="display:none">${e(m2.detail)}</pre>` : ""}<div class="mut" style="font-size:11px;margin-top:3px">${e(m2.path || "")}${m2.who ? (m2.path ? " — " : "") + e(m2.who) : ""}</div></td></tr>`,
+          ).join("");
+          w.innerHTML = `<div class="card flush"><div class="hd" style="padding:16px 20px;flex-wrap:wrap;gap:10px"><div><h3>${nb2(j.total)} entrée${j.total > 1 ? "s" : ""} — ${nb2(c.error)} erreur${nb2(c.error) > 1 ? "s" : ""}, ${nb2(c.warn)} alerte${nb2(c.warn) > 1 ? "s" : ""}</h3><div class="sub" style="margin:0">Erreurs du serveur, de WhatsApp, des emails, du chatbot et du navigateur — la cause complète s'affiche avec « Détails ».</div></div><div style="display:flex;gap:8px;margin-left:auto;flex-wrap:wrap;align-items:center"><button class="s"${lv == "all" ? on : ""} onclick="V.logsFilter('all')">Tout</button><button class="s"${lv == "error" ? on : ""} onclick="V.logsFilter('error')">${ic("alert")} Erreurs (${nb2(c.error)})</button><button class="s"${lv == "warn" ? on : ""} onclick="V.logsFilter('warn')">Alertes (${nb2(c.warn)})</button><input id="logq" class="logq" placeholder="Rechercher…" value="${e(qs)}" oninput="V.logsSearch(this.value)"></div></div><div class="tw"><table><thead><tr><th>Date</th><th>Niveau</th><th>Source</th><th>Message</th></tr></thead><tbody>${rows || '<tr><td colspan="4" class="empty">Aucune erreur enregistrée — tout fonctionne.</td></tr>'}</tbody></table></div></div>`;
+          const qi = $("#logq");
+          if (qi && qs) {
+            qi.focus();
+            qi.setSelectionRange(qs.length, qs.length);
+          }
+        },
+        logsFilter(lv) {
+          window._LOGLV = lv;
+          V.logsRender();
+        },
+        _logsT: 0,
+        logsSearch(v2) {
+          clearTimeout(V._logsT);
+          V._logsT = setTimeout(() => {
+            window._LOGQ = v2;
+            V.logsRender();
+          }, 350);
+        },
+        logDet(btn) {
+          const pr = btn.nextElementSibling;
+          if (!pr) return;
+          const off = pr.style.display === "none";
+          pr.style.display = off ? "" : "none";
+          btn.textContent = off ? "Masquer" : "Détails";
+        },
+        async logsClear() {
+          if (!confirm("Vider tout le journal des erreurs ? Cette action est définitive.")) return;
+          await api("logs", "DELETE");
+          window._WAERR = null;
+          toast("Journal vidé");
+          V.logsRender();
         },
       };
     </script>

@@ -1,5 +1,40 @@
-# CRM v5.16 — Modifications apportées
+# CRM v5.17 — Modifications apportées
 
+Version 5.17.0, construite sur la v5.16. **Toutes les fonctions existantes sont conservées** — deux nouveautés demandées : un **Journal des erreurs système** intégré au CRM (pour voir *pourquoi* une erreur s'est produite, sans ouvrir les logs du conteneur) et des **messages d'erreur précis et persistants** quand un envoi (WhatsApp, email) échoue.
+
+## 1. Onglet « Journal des erreurs » — la cause de chaque erreur, dans le CRM
+
+- Nouvelle rubrique **Journal des erreurs** dans le menu (section Administration, visible par les administrateurs). Elle liste **toutes les erreurs du système** : erreurs du serveur, de WhatsApp (WAHA), des emails (SMTP/POP3), du chatbot, du processus Node et **du navigateur** (erreurs JavaScript côté écran).
+- Chaque entrée affiche : **date**, **niveau** (Erreur / Alerte), **source** (Serveur, WhatsApp, Email, Navigateur…), le **message** et un bouton **« Détails »** qui déplie la cause complète (pile d'erreur technique, destinataire concerné, URL, identifiant de la personne qui a déclenché l'action).
+- **Filtres** en haut : Tout / Erreurs / Alertes, plus une **recherche** (message, source, utilisateur, page). Compteurs d'entrées affichés en tête. Boutons **Actualiser** et **Vider** (avec confirmation).
+- Le journal garde les **~700 dernières entrées** (les plus anciennes sont supprimées automatiquement) et survit aux redémarrages : il est stocké en base comme le reste.
+
+## 2. Ce qui est journalisé automatiquement
+
+- **Erreurs inattendues du serveur** (500) : la requête, la pile d'erreur complète et l'utilisateur concerné.
+- **WhatsApp** : message refusé par WAHA (avec le motif exact renvoyé par WAHA), WAHA injoignable (avec le code réseau), `WAHA_URL` manquante.
+- **Emails** : envoi impossible (motif SMTP), test SMTP en échec, vérification de la boîte en échec (tâche de fond).
+- **Chatbot / Assistant IA** : webhook n8n qui répond une erreur, LibreChat injoignable.
+- **Sécurité** : chaque **échec de connexion** (identifiant/mot de passe incorrect) est noté comme alerte.
+- **Navigateur** : toute erreur JavaScript non interceptée et **chaque appel API en échec** (4xx/5xx) est envoyé au journal avec la page où c'est arrivé — c'est souvent là que se cache la raison d'un « Erreur » affiché à l'écran.
+- **Processus** : les erreurs fatales Node (uncaughtException / unhandledRejection) sont journalisées au lieu d'interrompre brutalement le service.
+
+## 3. Envois qui échouent : le vrai message d'erreur reste à l'écran
+
+- **WhatsApp** : quand un message ne part pas, le toast n'est plus le seul indice — un **bandeau rouge persistant** s'affiche au-dessus de la barre de saisie avec la **raison exacte** (session WhatsApp non scannée, WAHA injoignable, numéro invalide…). Il reste affiché sur la conversation (même après l'actualisation automatique des 20 s) jusqu'à ce qu'un envoi réussisse. La bulle « Échec » rouge reste dans l'historique.
+- **Email** : si l'envoi échoue depuis le composeur, l'erreur exacte s'affiche **dans le composeur** (bandeau au-dessus des boutons) au lieu de disparaître avec le toast — vous pouvez corriger et renvoyer sans recommencer le message.
+
+## 4. Rôles et permissions
+
+- Le journal est réservé aux **administrateurs** : menu caché pour les autres comptes, et l'API (`/api/logs`) renvoie 403 aux non-admins. La remontée des erreurs navigateur (`/api/log-client`) est ouverte à tout utilisateur connecté (aucune donnée sensible, aucun droit obtenu).
+
+## 5. Pour l'intégration (n8n / agents)
+
+- L'API suit : `GET /api/logs` (filtres `level=error|warn`, `q`, `limit`) et `DELETE /api/logs` (purge), plus `POST /api/log-client`. La spécification **/openapi.json** est à jour — un agent n8n peut donc relire le journal.
+
+---
+
+# Historique — CRM v5.16 (version précédente)
 Version 5.16.0, construite sur la v5.15. **Toutes les fonctions existantes sont conservées** — trois grandes nouveautés demandées : un espace **Documents**, les **pièces jointes dans les emails**, et la **messagerie WhatsApp** branchée sur votre conteneur **WAHA**.
 
 ## 1. Onglet « Documents » — vos fichiers stockés dans le CRM

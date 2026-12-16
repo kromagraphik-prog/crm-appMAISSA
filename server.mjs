@@ -157,6 +157,8 @@ CREATE TABLE IF NOT EXISTS campaigns(id ${ID}, name TEXT, channel TEXT, budget $
 CREATE TABLE IF NOT EXISTS invoices(id ${ID}, contact_id INTEGER, type TEXT DEFAULT 'devis', number TEXT, items TEXT, tva ${R} DEFAULT 19, total ${R} DEFAULT 0, status TEXT DEFAULT 'brouillon', created ${TS});
 CREATE TABLE IF NOT EXISTS links(id ${ID}, title TEXT, url TEXT, category TEXT);
 CREATE TABLE IF NOT EXISTS webhook_log(id ${ID}, event TEXT, status TEXT, payload TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS sys_log(id ${ID}, ts ${TS}, level TEXT, source TEXT, msg TEXT, detail TEXT, path TEXT, who TEXT);
+CREATE INDEX IF NOT EXISTS idx_syslog ON sys_log(level,id);
 CREATE TABLE IF NOT EXISTS chat_messages(id ${ID}, agent TEXT, session TEXT, role TEXT, content TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_chat ON chat_messages(agent,session,id);
 CREATE TABLE IF NOT EXISTS trackers(id ${ID}, name TEXT, workflow_id TEXT, workflow_name TEXT, node TEXT, mode TEXT DEFAULT 'items', cols TEXT DEFAULT '[]', lim INTEGER DEFAULT 50, created ${TS});
@@ -312,6 +314,19 @@ const emit = async (event, data) => {
 const act = async (cid, type, text) => { if (cid) await run('INSERT INTO activities(contact_id,type,text) VALUES(?,?,?)', cid, type, text); };
 // Journal d'actions : alimente l'historique complet de la fiche contact
 const audit = (contact_id, entity, entity_id, action, detail) => run('INSERT INTO audit_log(contact_id,entity,entity_id,action,detail) VALUES(?,?,?,?,?)', contact_id, entity, entity_id, action, String(detail || '').slice(0, 200));
+
+// ---------- v5.17 : journal des erreurs système ----------
+// Chaque anomalie (serveur, intégrations WhatsApp / email / n8n, navigateur) est enregistrée en base
+// puis consultable dans l'onglet « Journal des erreurs » (admin) — pour comprendre POURQUOI une
+// erreur s'est produite sans avoir à ouvrir les logs du conteneur. Fire-and-forget : ne jamais
+// laisser le journal faire échouer une requête.
+const logSys = async (level, source, msg, detail, path, who) => {
+  try {
+    await run('INSERT INTO sys_log(ts,level,source,msg,detail,path,who) VALUES(?,?,?,?,?,?,?)', tsStr(new Date()), level === 'warn' ? 'warn' : 'error', String(source || 'serveur').slice(0, 40), String(msg || 'Erreur inconnue').slice(0, 600), String(detail || '').slice(0, 4000), String(path || '').slice(0, 250), String(who || '').slice(0, 120));
+    const m = await one('SELECT MAX(id) m FROM sys_log');
+    if (m && m.m > 1000) await run('DELETE FROM sys_log WHERE id <= ?', m.m - 700); // garde ~700 dernières entrées
+  } catch {}
+};
 // Réglages sauvegardés en base (consignes du chatbot, adresse du chatbot, token du webhook formulaire)
 const setSetting = (k, v) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v ?? ''));
 const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?', k))?.value;
@@ -873,6 +888,7 @@ const mailCheck = async manual => {
   } catch (e) {
     console.error('vérification email : ' + (e && e.stack ? e.stack : e));
     await setSetting('mail_last_error', String(e.message || e).slice(0, 250));
+    logSys('error', 'mail', 'Vérification de la boîte impossible : ' + String(e.message || e).slice(0, 250), e && e.stack ? String(e.stack).slice(0, 1500) : '', 'POP3 (tâche de fond)', '');
     return { ok: 0, error: String(e.message || e).slice(0, 250) };
   } finally { MAILBUSY = 0; }
 };
@@ -1292,6 +1308,8 @@ const spec = base => {
   paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
   paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us)") };
   paths['/api/waha/send'] = { post: op('wahaSend', 'Envoyer un message WhatsApp via le conteneur WAHA', { requestBody: body({ chat: { type: 'string', description: 'numéro (213555123456) ou identifiant WhatsApp (213555123456@c.us)' }, text: S }) }) };
+  paths['/api/logs'] = { get: op('listLogs', "Journal des erreurs système (admin) — erreurs serveur, intégrations et navigateur — filtres : level (error|warn), q (recherche texte), limit"), delete: op('clearLogs', 'Vider le journal des erreurs système (admin)') };
+  paths['/api/log-client'] = { post: op('logClient', "Enregistrer une erreur JavaScript survenue dans le navigateur de l'utilisateur", { requestBody: body({ message: S, detail: S, path: S }) }) };
   paths['/api/stats'] = { get: op('getStats', 'Compteurs du CRM : contacts, tâches dues, alertes non lues, contrats à échéance, retards de paiement') };
   paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, nom affiché, rôle (admin|user) et rubriques autorisées') };
   paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, nom affiché, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, nom affiché, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, dname: { type: 'string', description: 'nom affiché (accueil « Bonjour … »)' }, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, docs, wa, set' } }) }) };
@@ -1506,6 +1524,7 @@ const mcpResp = async m => {
 
 http.createServer(async (req, res) => {
   const U = new URL(req.url, 'http://x'), p = U.pathname, q = U.searchParams;
+  let _auth = null; // v5.17 : identité de l'appelant, mémorisée pour journaliser les erreurs inattendues
   const gz = () => (req.headers['accept-encoding'] || '').includes('gzip');
   const send = (c, d) => {
     const t = typeof d === 'string' ? d : JSON.stringify(d);
@@ -1570,6 +1589,8 @@ http.createServer(async (req, res) => {
         return send(200, { ok: 1, role: 'admin' });
       }
       await new Promise(r2 => setTimeout(r2, 500));
+      // v5.17 : chaque refus de connexion est journalisé (utile pour repérer des tentatives)
+      logSys('warn', 'connexion', 'Échec de connexion — identifiant ou mot de passe incorrect', 'identifiant saisi : ' + lun.slice(0, 80), 'POST /api/auth/login', '');
       return send(401, { error: 'Identifiant ou mot de passe incorrect' });
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(200, { ok: 1 }); }
@@ -1735,13 +1756,14 @@ http.createServer(async (req, res) => {
 
     // ----- v5.4 : identité de l'appelant (rôle + rubriques autorisées) -----
     const a = await authOf(req, q);
+    _auth = a;
     // v5.10 : cookie signé mais compte supprimé/désactivé ou base réinitialisée → on efface la
     // session morte dans la réponse : la redirection du navigateur affichera la page de connexion
     // au lieu de recharger l'application et retomber sur le même 401 (boucle « ne s'ouvre pas »).
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null };
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -1899,7 +1921,7 @@ http.createServer(async (req, res) => {
         return send(200, { chat, contact: c, msgs: rows });
       }
       if (id === 'send' && req.method === 'POST') {
-        if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
+        if (!WAHA_URL) { logSys('warn', 'whatsapp', 'Envoi WhatsApp impossible : WAHA_URL manquant', 'Ajoutez la variable WAHA_URL dans Coolify (ex. http://waha:3000) puis redéployez.', 'POST /api/waha/send', a.dname || a.user || ''); return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' }); }
         const chat = wahaChatId(b.chat);
         const text = String(b.text || '').trim().slice(0, 4000);
         if (!chat || !text) return send(400, { error: 'Destinataire et message requis.' });
@@ -1910,13 +1932,14 @@ http.createServer(async (req, res) => {
           if (!x.ok) {
             const er = String(j2.message || j2.error || ('WAHA ' + x.status)).slice(0, 220);
             await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'error', er, tsStr(new Date()));
+            logSys('error', 'whatsapp', 'WAHA a refusé l\'envoi (' + er + ')', 'destinataire : ' + chat + '\nmessage : ' + text.slice(0, 200) + '\nstatut WAHA : ' + x.status + '\nvérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA', 'POST /api/waha/send', a.dname || a.user || '');
             return send(502, { error: 'WAHA a refusé (' + er + ') — vérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA.' });
           }
           const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, 'out', text, a.dname || a.user || '', 'ok', tsStr(new Date()));
           const c = await contactByPhone(chat);
           if (c) { await act(c.id, 'whatsapp', 'Message WhatsApp envoyé : ' + text.slice(0, 120)); await audit(c.id, 'wa_msgs', Number(ins.lastInsertRowid) || null, 'send', 'Message WhatsApp envoyé'); }
           return send(200, { ok: 1, id: Number(ins.lastInsertRowid) || null, chat, contact: c });
-        } catch (e2) { return send(502, { error: 'WAHA injoignable (' + String((e2.cause && e2.cause.code) || e2.message).slice(0, 120) + ') — vérifiez WAHA_URL.' }); }
+        } catch (e2) { const cz = String((e2.cause && e2.cause.code) || e2.message).slice(0, 120); logSys('error', 'whatsapp', 'WAHA injoignable (' + cz + ')', 'destinataire : ' + (chat || b.chat || '?') + '\nurl : ' + WAHA_URL + '\n' + (e2.stack || '').slice(0, 1200) + '\nvérifiez WAHA_URL et que le conteneur WAHA est démarré', 'POST /api/waha/send', a.dname || a.user || ''); return send(502, { error: 'WAHA injoignable (' + cz + ') — vérifiez WAHA_URL.' }); }
       }
       return send(404, {});
     }
@@ -2291,6 +2314,7 @@ http.createServer(async (req, res) => {
       // ----- v5.0 : envoi d'un email (Nouvel email / Répondre / MCP) — signature jointe automatiquement
       if (req.method === 'POST' && id === 'send') {
         const r2 = await mailSend(b);
+        if (r2.error) await logSys('error', 'email', 'Envoi email impossible : ' + String(r2.error).slice(0, 250), 'destinataire : ' + String(b.to || '').slice(0, 200) + '\nsujet : ' + String(b.subject || '').slice(0, 150), 'POST /api/emails/send', a.dname || a.user || '');
         return r2.error ? send(502, r2) : send(200, r2);
       }
       // ----- v5.0 : test de la connexion sortante (SMTP) sans envoi
@@ -2298,7 +2322,7 @@ http.createServer(async (req, res) => {
         const sc = await smtpCfg();
         if (!sc.host || !sc.user || !sc.pass) return send(400, { error: "Renseignez le serveur sortant (SMTP), l'identifiant et le mot de passe, puis enregistrez." });
         try { await smtpSession(sc, { test: 1 }); return send(200, { ok: 1 }); }
-        catch (e) { return send(502, { error: String(e.message || e).slice(0, 250) }); }
+        catch (e) { logSys('warn', 'email', 'Test SMTP en échec : ' + String(e.message || e).slice(0, 250), 'serveur : ' + sc.host + ':' + sc.port, 'POST /api/emails/smtp-test', a.dname || a.user || ''); return send(502, { error: String(e.message || e).slice(0, 250) }); }
       }
       if (req.method === 'GET' && id === 'status') {
         const cfg = await mailCfg();
@@ -2542,6 +2566,27 @@ http.createServer(async (req, res) => {
       if (id === 'test') { await emit('test', { ok: 1 }); return send(200, { ok: 1 }); }
       if (sub === 'retry') { const w = await one('SELECT * FROM webhook_log WHERE id=?', id); if (!w) return send(404, {}); const st = HOOK ? await post(w.payload) : 'non configuré'; await run('UPDATE webhook_log SET status=? WHERE id=?', st, id); return send(200, { status: st }); }
     }
+    // ----- v5.17 : journal des erreurs système (admin uniquement) — consultation, recherche, purge -----
+    if (r === 'logs') {
+      if (req.method === 'GET') {
+        const lv = String(q.get('level') || ''), qs = String(q.get('q') || '').trim(), lim = Math.min(500, +q.get('limit') || 300);
+        const w = [], args = [];
+        if (lv === 'error' || lv === 'warn') { w.push('level=?'); args.push(lv); }
+        if (qs) { w.push('(msg LIKE ? OR detail LIKE ? OR path LIKE ? OR who LIKE ? OR source LIKE ?)'); const lk = '%' + qs + '%'; args.push(lk, lk, lk, lk, lk); }
+        const items = await all('SELECT * FROM sys_log' + (w.length ? ' WHERE ' + w.join(' AND ') : '') + ' ORDER BY id DESC LIMIT ' + lim, ...args);
+        const counts = {}; for (const x of await all('SELECT level, COUNT(*) n FROM sys_log GROUP BY level')) counts[x.level] = x.n;
+        return send(200, { items, counts, total: (await one('SELECT COUNT(*) n FROM sys_log')).n });
+      }
+      if (req.method === 'DELETE') { await run('DELETE FROM sys_log'); return send(200, { ok: 1 }); }
+      return send(404, {});
+    }
+    // ----- v5.17 : réception des erreurs JavaScript du navigateur (tout utilisateur connecté) -----
+    if (r === 'log-client' && req.method === 'POST') {
+      const items = Array.isArray(b.items) ? b.items.slice(0, 10) : [{ message: b.message, detail: b.detail || b.stack, path: b.path }];
+      let n = 0;
+      for (const it of items) if (it && String(it.message || '').trim()) { await logSys('error', 'navigateur', String(it.message).slice(0, 600), String(it.detail || '').slice(0, 4000), String(it.path || '').slice(0, 250), (a.dname || a.user || '') + ' — ' + String(req.headers['user-agent'] || '').slice(0, 80)); n++; }
+      return send(200, { ok: 1, saved: n });
+    }
     // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
     if (r === 'settings') {
       // v5.4 : les mots de passe ne sont JAMAIS renvoyés ; les tokens de webhook ne sont renvoyés qu'aux accès Paramètres
@@ -2616,7 +2661,7 @@ http.createServer(async (req, res) => {
         // Webhook n8n : réponse complète en un bloc (le workflow exécute sa logique puis répond)
         const x = await fetch(wh, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ agent, session, messages: ctx, message: lm?.content, consignes }), signal: AbortSignal.timeout(180000), ...DISPATCH });
         const t = await x.text(); let j; try { j = JSON.parse(t); } catch { j = { reply: t }; }
-        if (!x.ok) return send(502, { error: 'n8n ' + x.status + ' — vérifie que le workflow est actif (URL Production)' });
+        if (!x.ok) { logSys('error', 'chat', 'Le webhook du chatbot a répondu ' + x.status, 'vérifie que le workflow n8n est actif (URL Production)\nurl : ' + wh, 'POST /api/chat', a.dname || a.user || ''); return send(502, { error: 'n8n ' + x.status + ' — vérifie que le workflow est actif (URL Production)' }); }
         const reply = String(j.reply ?? j.output ?? j.text ?? j.message ?? '');
         if (reply) await addMsg(agent, session, 'assistant', reply);
         return send(200, { reply, session });
@@ -2627,7 +2672,7 @@ http.createServer(async (req, res) => {
       const ctx2 = consignes ? [{ role: 'system', content: consignes }, ...ctx] : ctx;
       let x;
       try { x = await fetch(base + '/api/agents/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, body: JSON.stringify({ model: agent, messages: ctx2, stream: true }), signal: AbortSignal.timeout(180000), ...DISPATCH }); }
-      catch (e) { return send(502, { error: 'LibreChat injoignable (' + (e.cause?.code || e.message) + ')' }); }
+      catch (e) { logSys('error', 'chat', 'LibreChat injoignable (' + (e.cause?.code || e.message) + ')', 'url : ' + base, 'POST /api/chat', a.dname || a.user || ''); return send(502, { error: 'LibreChat injoignable (' + (e.cause?.code || e.message) + ')' }); }
       if (!x.ok) { const j = await x.json().catch(() => ({})); return send(502, { error: (j.error && (j.error.message || j.error)) || 'LibreChat ' + x.status }); }
       const ct = x.headers.get('content-type') || '';
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache', connection: 'keep-alive' });
@@ -2656,8 +2701,17 @@ http.createServer(async (req, res) => {
     }
     if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), docs: await all('SELECT id,name,mime,size,uploaded_by,created FROM docs'), wa_msgs: await all('SELECT * FROM wa_msgs'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
-  } catch (e) { console.error(p, req.method, e.message); if (!res.headersSent) send(500, { error: String(e.message || e) }); }
+  } catch (e) {
+    console.error(p, req.method, e.message);
+    // v5.17 : toute erreur inattendue atterrit dans le journal (onglet « Journal des erreurs »)
+    logSys('error', 'serveur', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), req.method + ' ' + p, _auth ? String(_auth.dname || _auth.user || '') : '');
+    if (!res.headersSent) send(500, { error: String(e.message || e) });
+  }
 }).listen(PORT, async () => console.log('CRM v5.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design minimaliste Attio × Twenty', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+
+// v5.17 : erreurs fatales du processus Node — journalisées au lieu d'interrompre brutalement le service
+process.on('uncaughtException', e => { console.error('uncaughtException : ' + (e.stack || e)); logSys('error', 'processus', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), 'uncaughtException', ''); });
+process.on('unhandledRejection', e => { const m = e && e.message ? e.message : String(e); console.error('unhandledRejection : ' + m); logSys('error', 'processus', String(m).slice(0, 600), String((e && e.stack) || '').slice(0, 3500), 'unhandledRejection', ''); });
 
 
 // Préchauffage du cache n8n : le tableau de bord et la liste des workflows répondent instantanément

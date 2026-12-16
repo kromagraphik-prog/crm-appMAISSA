@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.16.0",
-  "description": "CRM v5.16 : onglet Documents (stockage de vos fichiers), pièces jointes dans les emails, et onglet WhatsApp connecté à votre conteneur WAHA (envoi et réception) ; conserve la v5.10 à v5.15 et tout le reste",
+  "version": "5.17.0",
+  "description": "CRM v5.17 : Journal des erreurs système (onglet admin qui explique pourquoi une erreur s'est produite — serveur, WhatsApp, emails, chatbot, navigateur) et messages d'erreur précis et persistants sur les envois ; conserve la v5.10 à v5.16 et tout le reste",
   "private": true,
   "type": "module",
   "main": "server.mjs",
