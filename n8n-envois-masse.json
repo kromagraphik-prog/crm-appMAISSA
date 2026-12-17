@@ -1,0 +1,286 @@
+{
+  "name": "CRM — Envois de masse espacés (email / WhatsApp)",
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "nodes": [
+    {
+      "id": "a1000000-0000-4000-8000-000000000001",
+      "name": "Exécuter",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        -360,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000002",
+      "name": "Réglages",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -140,
+        300
+      ],
+      "parameters": {
+        "options": {},
+        "assignments": {
+          "assignments": [
+            {
+              "id": "s1",
+              "name": "crm_url",
+              "value": "http://votre-crm:3000",
+              "type": "string"
+            },
+            {
+              "id": "s2",
+              "name": "crm_key",
+              "value": "COLLEZ_ICI_VOTRE_CLE_API",
+              "type": "string"
+            },
+            {
+              "id": "s3",
+              "name": "canal",
+              "value": "whatsapp",
+              "type": "string"
+            },
+            {
+              "id": "s4",
+              "name": "dossier_id",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "s5",
+              "name": "sujet_email",
+              "value": "Information pour {prenom}",
+              "type": "string"
+            },
+            {
+              "id": "s6",
+              "name": "message",
+              "value": "Bonjour {prenom},\n\nNous avons une nouvelle importante à vous partager.\n\nÀ très bientôt,\nL'équipe",
+              "type": "string"
+            },
+            {
+              "id": "s7",
+              "name": "delai_secondes",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000003",
+      "name": "Charger les contacts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        300
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.crm_url.replace(/\\/+$/, '') + '/api/contacts?key=' + $json.crm_key }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000004",
+      "name": "Filtrer les contacts valides",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Garde : le dossier choisi (vide = tous) + les coordonnées nécessaires au canal.\nconst s = $('Réglages').first().json;\nconst out = [];\nfor (const item of $input.all()) {\n  const c = item.json;\n  if (String(s.dossier_id || '') && String(c.folder_id || '') !== String(s.dossier_id)) continue;\n  if (s.canal === 'whatsapp' && !(String(c.whatsapp || '').trim() || String(c.phone || '').trim())) continue;\n  if (s.canal === 'email' && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(String(c.email || '').trim())) continue;\n  out.push({ json: c });\n}\nreturn out;\n"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000005",
+      "name": "Un contact à la fois",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        520,
+        300
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000006",
+      "name": "Envoyer au contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        760,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ (() => { const s = $('Réglages').first().json; return s.crm_url.replace(/\\/+$/, '') + (s.canal === 'whatsapp' ? '/api/waha/bulk' : '/api/emails/bulk') + '?key=' + s.crm_key; })() }}",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ (() => { const s = $('Réglages').first().json; return s.canal === 'whatsapp' ? JSON.stringify({ ids: [$json.id], text: s.message }) : JSON.stringify({ ids: [$json.id], subject: s.sujet_email, body: s.message }); })() }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000007",
+      "name": "Pause anti-blocage",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        980,
+        180
+      ],
+      "webhookId": "b2000000-0000-4000-8000-000000000009",
+      "parameters": {
+        "amount": "={{ $('Réglages').first().json.delai_secondes }}"
+      }
+    },
+    {
+      "id": "a1000000-0000-4000-8000-000000000008",
+      "name": "Résumé",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        760,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Sortie de boucle : compte les envois réussis et les échecs/ignorés.\nlet ok = 0, ko = 0;\ntry {\n  for (const i of $('Envoyer au contact').all()) {\n    const j = i.json || {};\n    ok += j.sent || 0;\n    ko += (j.failed || 0) + (j.skipped || 0);\n  }\n} catch {}\nreturn [{ json: { canal: $('Réglages').first().json.canal, envoyes: ok, echecs_ou_ignores: ko,\n  bilan: ok + ' message(s) envoyé(s), ' + ko + ' échec(s)/ignoré(s)' } }];\n"
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000001",
+      "name": "Note réglages",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -200,
+        20
+      ],
+      "parameters": {
+        "content": "## Réglages (double-cliquez)\n\n1. **crm_url** : l'adresse de votre CRM (ex. https://crm.mondomaine.com)\n2. **crm_key** : la clé API (Paramètres → Connexion n8n / agents)\n3. **canal** : `whatsapp` ou `email`\n4. **dossier_id** : vide = tous les contacts, sinon l'id du dossier (vue Contacts → ouvrir le dossier → l'id est dans l'URL `#contacts/f/12`)\n5. **message** : variables **{prenom}**, **{nom}**, **{email}** remplacées pour chaque contact par le CRM\n6. **delai_secondes** : pause entre chaque message — WhatsApp : 10 s recommandé (numéro récent : 20–30 s) · email : 2 s\n\n⚠️ Testez d'abord avec 2–3 contacts !",
+        "height": 340,
+        "width": 420,
+        "color": 4
+      }
+    },
+    {
+      "id": "c3000000-0000-4000-8000-000000000002",
+      "name": "Note planification",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        940,
+        620
+      ],
+      "parameters": {
+        "content": "## Envoyer tout seul à heure fixe\n\nRemplacez le premier node **Exécuter** par un trigger **Schedule** (n8n : ajouter un node → Schedule Trigger, ex. chaque jour à 9 h).\n\nChaque message part **un par un** avec la pause choisie — votre numéro WhatsApp et votre boîte email ne sont jamais saturés. Le journal d'exécution n8n garde la preuve de chaque envoi ; en cas d'erreur, seul le contact concerné est marqué échec (visibles dans le Journal des erreurs du CRM).",
+        "height": 220,
+        "width": 420,
+        "color": 5
+      }
+    }
+  ],
+  "connections": {
+    "Exécuter": {
+      "main": [
+        [
+          {
+            "node": "Réglages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Réglages": {
+      "main": [
+        [
+          {
+            "node": "Charger les contacts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Charger les contacts": {
+      "main": [
+        [
+          {
+            "node": "Filtrer les contacts valides",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filtrer les contacts valides": {
+      "main": [
+        [
+          {
+            "node": "Un contact à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Un contact à la fois": {
+      "main": [
+        [
+          {
+            "node": "Résumé",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Envoyer au contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Envoyer au contact": {
+      "main": [
+        [
+          {
+            "node": "Pause anti-blocage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pause anti-blocage": {
+      "main": [
+        [
+          {
+            "node": "Un contact à la fois",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}

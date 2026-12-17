@@ -1,0 +1,99 @@
+{
+  "name": "CRM — Autobackup quotidien (10 jours)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 24
+            }
+          ]
+        }
+      },
+      "id": "f1a2b3c4-crm5-4a3b-8c1d-000000000001",
+      "name": "Toutes les 24 h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [-460, 0]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://VOTRE-CRM.example.com/api/hooks/backup/RECOPIEZ_LE_TOKEN_DEPUIS_PARAMETRES?download=1",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "id": "f1a2b3c4-crm5-4a3b-8c1d-000000000002",
+      "name": "Sauvegarde + fichier",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-220, 0]
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "name": "=CRM-Backup-{{ $now.format('yyyy-LL-dd_HHmm') }}.sql",
+        "driveId": {
+          "__rl": true,
+          "value": "My Drive",
+          "mode": "list",
+          "cachedResultName": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "root",
+          "mode": "list",
+          "cachedResultName": "Racine (My Drive)"
+        },
+        "options": {}
+      },
+      "id": "f1a2b3c4-crm5-4a3b-8c1d-000000000003",
+      "name": "Envoyer sur Google Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [40, 0],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "A_CONNECTER",
+          "name": "Compte Google Drive (à connecter)"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Toutes les 24 h": {
+      "main": [
+        [
+          {
+            "node": "Sauvegarde + fichier",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Sauvegarde + fichier": {
+      "main": [
+        [
+          {
+            "node": "Envoyer sur Google Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
