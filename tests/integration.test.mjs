@@ -543,7 +543,10 @@ test('Push v5.28 : clé publique, abonnement, test (mock 201), latest avec url, 
   assert.equal(k.status, 200);
   assert.match(k.json.key || '', /^[A-Za-z0-9_-]{40,}$/, 'clé publique VAPID base64url');
   const ep0 = 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=201';
-  const sub0 = await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: { p256dh: 'BPayloadExampleAAAAAAAAAAAAAAAAAAAAAA', auth: 'AuthExample' } }, h);
+  const uaK = crypto.createECDH('prime256v1'); // v5.30.1 : le serveur chiffre le payload — clés réelles obligatoires
+  uaK.generateKeys();
+  const keys0 = { p256dh: uaK.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') };
+  const sub0 = await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: keys0 }, h);
   assert.equal(sub0.status, 200);
   const t0 = await req('/api/push/test', 'POST', null, h);
   assert.equal(t0.status, 200);
@@ -563,13 +566,13 @@ test('Push v5.28 : clé publique, abonnement, test (mock 201), latest avec url, 
   await req('/api/push/unsubscribe', 'POST', { endpoint: ep0 }, h); // on repart de zéro pour le test 410
   // 410 du service de push → abonnement expiré supprimé automatiquement
   const ep2 = 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=410';
-  await req('/api/push/subscribe', 'POST', { endpoint: ep2, keys: { p256dh: 'x', auth: 'y' } }, h);
+  await req('/api/push/subscribe', 'POST', { endpoint: ep2, keys: keys0 }, h); // v5.30.1 : clés réelles (le 410 reste atteint)
   const t2 = await req('/api/push/test', 'POST', null, h);
   assert.equal(t2.json.subs, 0, '410 → aucun succès');
   const t3 = await req('/api/push/test', 'POST', null, h);
   assert.equal(t3.json.subs, 0, 'abonnement 410 nettoyé (plus rien à envoyer)');
   // désabonnement explicite
-  await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: { p256dh: 'a', auth: 'b' } }, h);
+  await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: keys0 }, h);
   const un0 = await req('/api/push/unsubscribe', 'POST', { endpoint: ep0 }, h);
   assert.equal(un0.status, 200);
   const t4 = await req('/api/push/test', 'POST', null, h);
@@ -600,7 +603,7 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   };
   // initialize : listChanged + version incrémentée
   const init = await mcp('initialize', {});
-  assert.ok(['5.29.0', '5.30.0'].includes(init.serverInfo.version), 'version MCP incrémentée');
+  assert.ok(['5.29.0', '5.30.0', '5.30.1'].includes(init.serverInfo.version), 'version MCP incrémentée');
   assert.equal(init.capabilities.tools.listChanged, true);
   // tools/list : les 24 anciens + 19 nouveaux
   const tools = await mcp('tools/list', {});
@@ -683,7 +686,7 @@ test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisat
     return (await r.json()).result;
   };
   const init = await mcp('initialize', {});
-  assert.equal(init.serverInfo.version, '5.30.0');
+  assert.equal(init.serverInfo.version, '5.30.1');
   const names = (await mcp('tools/list', {})).tools.map(t => t.name);
   const NEW = ['delete_contact', 'delete_task', 'delete_contract', 'delete_payment', 'delete_invoice', 'delete_folder', 'delete_template', 'delete_segment', 'delete_appointment', 'delete_doc', 'list_appointments', 'update_appointment', 'update_alert', 'list_docs', 'list_wa_rules', 'create_wa_rule', 'update_wa_rule', 'delete_wa_rule', 'list_wa_queue', 'run_wa_queue', 'set_wa_paused', 'list_users', 'create_user', 'update_user', 'delete_user', 'get_settings', 'update_settings', 'get_contact_history', 'search_all'];
   for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil v5.30 : ' + n);
@@ -747,4 +750,71 @@ test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisat
   assert.equal(dc.ok, 1);
   const gh = await call('get_contact', { id: cid });
   assert.ok(gh.error.includes('introuvable'), 'contact supprimé');
+});
+
+test('Push v5.30.1 : payload chiffré aes128gcm (RFC 8291/8188) déchiffré comme un navigateur, diagnostics sent/total/errors, abonnements périmés purgés', async () => {
+  // service push factice : /ok/ → 201 et déchiffre le payload avec les clés « navigateur » ;
+  // /ko/ → 403 (refus Apple/Google) ; /gone/ → 410 (abonnement périmé)
+  const got = { hits: [], payload: null };
+  const ua = crypto.createECDH('prime256v1');
+  ua.generateKeys();
+  const uaPubB = ua.getPublicKey().toString('base64url');
+  const authB = crypto.randomBytes(16).toString('base64url');
+  const hk = (s0, ikm, info, len) => {
+    const prk = crypto.createHmac('sha256', s0).update(ikm).digest();
+    const o = [];
+    let t = Buffer.alloc(0), i = 1;
+    while (Buffer.concat(o).length < len) {
+      t = crypto.createHmac('sha256', prk).update(Buffer.concat([t, info, Buffer.from([i++])])).digest();
+      o.push(t);
+    }
+    return Buffer.concat(o).slice(0, len);
+  };
+  const fake = http.createServer((req, res) => {
+    const chunks = [];
+    req.on('data', (c) => chunks.push(c));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks);
+      got.hits.push({ url: req.url, ce: req.headers['content-encoding'], auth: (req.headers.authorization || '').slice(0, 10) });
+      if (req.url.includes('/gone/')) { res.writeHead(410); return res.end(); }
+      if (req.url.includes('/ko/')) { res.writeHead(403); return res.end('UnauthorizedRegistration'); }
+      const idlen = body[20];
+      const salt = body.slice(0, 16), asPub = body.slice(21, 21 + idlen), ct = body.slice(21 + idlen);
+      const ikm = hk(Buffer.from(authB, 'base64url'), ua.computeSecret(asPub), Buffer.concat([Buffer.from('WebPush: info\0'), Buffer.from(uaPubB, 'base64url'), asPub]), 32);
+      const cek = hk(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+      const nonce = hk(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+      const dc = crypto.createDecipheriv('aes-128-gcm', cek, nonce);
+      dc.setAuthTag(ct.slice(ct.length - 16));
+      const pt = Buffer.concat([dc.update(ct.slice(0, ct.length - 16)), dc.final()]);
+      got.payload = JSON.parse(pt.slice(0, pt.length - 1).toString('utf8'));
+      res.writeHead(201);
+      res.end();
+    });
+  });
+  await new Promise((r0) => fake.listen(0, '127.0.0.1', r0));
+  const FP = 'http://127.0.0.1:' + fake.address().port + '/push/';
+  const api2 = async (p, m, b) => { const r = await fetch(BASE + '/api/' + p, { method: m || 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.API_KEY }, body: b ? JSON.stringify(b) : undefined }); return r.json(); };
+  // purge défensive des abonnements laissés par les tests précédents (état partagé de la suite)
+  for (const ep of ['http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=201', 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=410', 'https://push.example.com/send/abc123']) await api2('push/unsubscribe', 'POST', { endpoint: ep });
+  // aucun appareil → total 0
+  const t0 = await api2('push/test', 'POST');
+  assert.equal(t0.total, 0, 'aucun appareil abonné au départ');
+  // trois appareils : un accepte (201), un refuse (403), un périmé (410)
+  await api2('push/subscribe', 'POST', { endpoint: FP + 'ok/1', keys: { p256dh: uaPubB, auth: authB } });
+  await api2('push/subscribe', 'POST', { endpoint: FP + 'ko/1', keys: { p256dh: uaPubB, auth: authB } });
+  await api2('push/subscribe', 'POST', { endpoint: FP + 'gone/1', keys: { p256dh: uaPubB, auth: authB } });
+  const t1 = await api2('push/test', 'POST');
+  assert.equal(t1.total, 3, '3 appareils abonnés');
+  assert.equal(t1.sent, 1, '1 envoi accepté');
+  assert.ok(Array.isArray(t1.errors) && t1.errors.length >= 2, 'erreurs détaillées présentes');
+  assert.ok(t1.errors.some((e) => e.includes('403')), 'le refus 403 est signalé');
+  // le payload chiffré a été déchiffré exactement comme le navigateur le fera
+  assert.equal(got.payload.title, 'Notification de test');
+  assert.ok(got.payload.url === '/#alerts', 'url de destination présente dans le payload');
+  assert.ok(got.hits.every((h) => h.ce === 'aes128gcm' && h.auth.startsWith('vapid t=')), 'Content-Encoding aes128gcm + signature VAPID sur chaque envoi');
+  // l'abonnement 410 a été purgé automatiquement
+  const t2 = await api2('push/test', 'POST');
+  assert.equal(t2.total, 2, 'abonnement périmé supprimé automatiquement');
+  fake.close();
+  await api2('push/unsubscribe', 'POST', { endpoint: FP + 'ok/1' });
 });
