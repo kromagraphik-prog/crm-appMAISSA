@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.24.1';
+const VERSION = '5.25.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -68,8 +68,8 @@ const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || (q
 // ---------- v5.4 : rôles & accès par rubrique ----------
 // L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
 // (page Utilisateurs) — par défaut : Accueil, Contacts, Tâches, Alertes, Contrats, Paiements.
-const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'set'];
-const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', set: 'Paramètres' };
+const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'tpl', 'set'];
+const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', tpl: 'Modèles', set: 'Paramètres' };
 const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
 const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return [...new Set((a || []).filter(x => SECTIONS.includes(x)))]; } catch { return []; } };
 const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
@@ -648,6 +648,7 @@ const notify = async a => {
   if (a.dedupe) { const ex = await one('SELECT id FROM alerts WHERE dedupe=? AND status != ?', a.dedupe, 'resolved'); if (ex) return null; }
   const d = await insert('alerts', { contact_id: a.contact_id || null, source: a.source || 'system', type: a.type || 'info', severity: a.severity || 'info', title: a.title, message: a.message || '', meta: JSON.stringify(a.meta || {}), dedupe: a.dedupe || null, status: 'unread' });
   emit('alert.created', d);
+  sendPush(d.title, (d.message || '').slice(0, 200), null).catch(() => {}); // v5.25 : notification push sur téléphone
   return d;
 };
 // Détection automatique : tâches à échéance, contrats qui expirent, retards de paiement
@@ -663,8 +664,132 @@ const scanAlerts = async () => {
     await notify({ contact_id: p.contact_id, source: 'system', type: 'payment', severity: 'critical', title: 'Retard de paiement : ' + p.label, message: 'Échéance dépassée depuis le ' + p.due, meta: { payment_id: p.id }, dedupe: 'payment:' + p.id + ':' + p.due });
 };
 let lastScan = 0;
-const maybeScan = async () => { if (Date.now() - lastScan < 60000) return; lastScan = Date.now(); try { await scanAlerts(); } catch (e) { console.error('scanAlerts : ' + e.message); } };
+const maybeScan = async () => { if (Date.now() - lastScan < 60000) return; lastScan = Date.now(); try { await scanAlerts(); } catch (e) { console.error('scanAlerts : ' + e.message); } try { await runReminders(); } catch (e) { console.error('runReminders : ' + e.message); } };
 const unreadCount = async () => (await one('SELECT COUNT(*) n FROM alerts WHERE status=\'unread\'')).n;
+
+// ===== v5.25 : modèles de messages (variables), push VAPID, rappels automatiques 30/15/7 j, signature devis =====
+const moneyFmt = n => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(Number(n) || 0) + ' DA';
+const tplRender = (body, v) => String(body || '').replace(/\{(\w+)\}/g, (m0, k0) => (v[k0] !== undefined && v[k0] !== null && String(v[k0]) !== '' ? String(v[k0]) : m0));
+// modèles et segment d'exemple créés une seule fois au premier démarrage
+const tplSeed = async () => {
+  if ((await one('SELECT COUNT(*) n FROM templates')).n) return;
+  for (const t of [
+    { name: 'Relance de paiement', kind: 'relance', channel: 'both', subject: 'Rappel : votre règlement du {echeance}', body: 'Bonjour {prenom},\n\nNous vous rappelons que le règlement de {montant} ({objet}) était prévu le {echeance}.\nMerci de nous confirmer le paiement, ou contactez-nous en cas de difficulté.\n\nCordialement,\n{entreprise}' },
+    { name: 'Message de bienvenue', kind: 'bienvenue', channel: 'both', subject: 'Bienvenue chez {entreprise} !', body: 'Bonjour {prenom},\n\nBienvenue chez {entreprise} ! Nous sommes ravis de vous accompagner.\nNotre équipe reste disponible pour toute question sur vos contrats et vos échéances.\n\nCordialement,\n{entreprise}' },
+    { name: 'Rappel de renouvellement', kind: 'renouvellement', channel: 'both', subject: 'Votre contrat « {contrat} » arrive à échéance le {echeance}', body: 'Bonjour {prenom},\n\nVotre contrat « {contrat} » arrive à échéance le {echeance}.\nPour rester couvert sans interruption, répondez à ce message : nous préparons le renouvellement.\n\nCordialement,\n{entreprise}' },
+  ]) await insert('templates', { ...t, created: tsStr(new Date()) });
+};
+const segSeed = async () => {
+  if ((await one('SELECT COUNT(*) n FROM segments')).n) return;
+  await insert('segments', { name: 'Clients auto expirant ce mois-ci', filt: JSON.stringify({ exp: 30 }), creator: 'système', created: tsStr(new Date()) });
+};
+// Notifications push (Web Push VAPID, sans dépendance) : message vide — le service worker
+// va chercher le dernier titre/texte dans /api/push/latest puis affiche la notification.
+const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64uS = str => b64u(Buffer.from(String(str)));
+const vapidOf = async () => {
+  let pub = await getSetting('push_pub'), priv = await getSetting('push_priv');
+  if (!pub || !priv) {
+    const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+    priv = JSON.stringify(await crypto.subtle.exportKey('jwk', kp.privateKey));
+    pub = b64u(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+    await run("INSERT INTO settings(key,value) VALUES('push_pub',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", pub);
+    await run("INSERT INTO settings(key,value) VALUES('push_priv',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", priv);
+  }
+  return { pub, priv };
+};
+const sendPush = async (title, body, toUser) => {
+  const subs = (await all('SELECT * FROM push_subs')).filter(s0 => !toUser || s0.user === toUser);
+  if (!subs.length) return 0;
+  await run('INSERT INTO push_queue(user,title,body,created) VALUES(?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), tsStr(new Date()));
+  const mx = await one('SELECT MAX(id) m FROM push_queue');
+  if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
+  const { pub, priv } = await vapidOf();
+  let kp = null;
+  try { kp = crypto.createPrivateKey({ key: priv, format: 'jwk' }); } catch { return 0; }
+  let ok = 0;
+  await Promise.all(subs.map(async s0 => {
+    try {
+      const aud = new URL(s0.endpoint).origin;
+      const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'mailto:crm@local' }));
+      const sig = crypto.sign('sha256', Buffer.from(h + '.' + pl), { key: kp, dsaEncoding: 'ieee-p1363' }).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120' } });
+      if (r0.status === 404 || r0.status === 410) await run('DELETE FROM push_subs WHERE id=?', s0.id);
+      else if (r0.status >= 200 && r0.status < 300) ok++;
+    } catch {}
+  }));
+  return ok;
+};
+// Rappels automatiques : à J-30, J-15 et J-7 de l'échéance (contrat actif ou paiement non réglé),
+// envoi email (boîte connectée) et/ou WhatsApp (WAHA) au client — sans action manuelle.
+// Anti-doublon : un envoi par (objet, jour, canal) grâce à la table reminders ; lancement toutes les heures.
+const REM_SG_C = 'Bonjour {prenom},\n\nVotre contrat « {contrat} » arrive à échéance le {echeance}.\nPour rester couvert sans interruption, contactez-nous pour le renouveler.\n\nCordialement,\n{entreprise}';
+const REM_SG_P = 'Bonjour {prenom},\n\nNous vous rappelons le règlement de {montant} ({objet}) prévu le {echeance}.\nMerci de nous confirmer le paiement, ou répondez à ce message en cas de difficulté.\n\nCordialement,\n{entreprise}';
+let lastRem = 0;
+const runReminders = async force => {
+  if ((await getSetting('remind_on')) === '0') return { skip: 'Rappels désactivés' };
+  if (!force && Date.now() - lastRem < 1800000) return { skip: 'vérifié il y a moins de 30 minutes' };
+  lastRem = Date.now();
+  const T = todayStr();
+  const days = String(await getSetting('remind_days') || '30,15,7').split(',').map(x => parseInt(x, 10) || 0).filter(n0 => n0 > 0 && n0 <= 90);
+  const chans = String(await getSetting('remind_channels') || 'email,whatsapp').split(',').map(x => x.trim()).filter(x0 => ['email', 'whatsapp'].includes(x0));
+  const [mc, sc] = await Promise.all([mailCfg(), smtpCfg()]);
+  const mailOk = !!(mc.host && mc.user && sc.host && sc.user);
+  const waOk = !!WAHA_URL || (WA_CHANNEL === 'cloud' && WA_CLOUD_TOKEN && WA_CLOUD_PHONE_ID);
+  const comp = (await getSetting('company')) || env.COMPANY || 'Notre équipe';
+  const sent = [];
+  for (const d0 of days) {
+    const due0 = addDays(d0);
+    for (const c of await all("SELECT c.*, ct.name AS ct_name, ct.prenom, ct.email, ct.whatsapp, ct.phone FROM contracts c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.status='actif' AND c.expiry=?", due0)) {
+      const v = { prenom: String(c.prenom || String(c.ct_name || '').split(' ')[0] || 'client').trim(), nom: c.ct_name || '', echeance: c.expiry, montant: c.premium ? moneyFmt(c.premium) : '', contrat: c.name || '', objet: c.name || '', entreprise: comp };
+      for (const ch of chans) {
+        if (await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'contract', c.id, d0, ch)) continue;
+        let st = 'erreur', er = '', who = '';
+        if (ch === 'email' && c.email && mailOk) {
+          const r3 = await mailSend({ to: c.email, subject: 'Rappel : renouvellement de votre contrat « ' + (c.name || '') + ' »', body: tplRender(String(await getSetting('remind_msg_contract') || REM_SG_C), v), sig: '1' });
+          who = c.email; st = r3.error ? 'erreur' : 'envoyé'; er = r3.error || '';
+        } else if (ch === 'whatsapp' && waOk && wahaChatId(c.whatsapp || c.phone || '')) {
+          who = wahaChatId(c.whatsapp || c.phone);
+          const r3 = await waSendText(who, tplRender(String(await getSetting('remind_msg_contract') || REM_SG_C), v), 'Rappels automatiques');
+          st = r3 && r3.ok ? 'envoyé' : 'erreur'; er = (r3 && r3.error) || '';
+        } else continue;
+        await run('INSERT INTO reminders(kind,ref_id,contact_id,days,channel,sent,status,error,who) VALUES(?,?,?,?,?,?,?,?,?)', 'contract', c.id, c.contact_id, d0, ch, tsStr(new Date()), st, String(er).slice(0, 300), String(who).slice(0, 190));
+        if (st === 'envoyé') sent.push('contrat « ' + (c.name || c.id) + ' » → ' + who);
+      }
+    }
+    for (const pp of await all("SELECT pp.*, ct.name AS ct_name, ct.prenom, ct.email, ct.whatsapp, ct.phone FROM payments pp LEFT JOIN contacts ct ON ct.id=pp.contact_id WHERE pp.status NOT IN ('payé','annulé') AND pp.due=?", due0)) {
+      const v = { prenom: String(pp.prenom || String(pp.ct_name || '').split(' ')[0] || 'client').trim(), nom: pp.ct_name || '', echeance: pp.due, montant: moneyFmt(pp.amount), contrat: pp.label || '', objet: pp.label || '', entreprise: comp };
+      for (const ch of chans) {
+        if (await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'payment', pp.id, d0, ch)) continue;
+        let st = 'erreur', er = '', who = '';
+        if (ch === 'email' && pp.email && mailOk) {
+          const r3 = await mailSend({ to: pp.email, subject: 'Rappel : règlement de ' + moneyFmt(pp.amount) + ' prévu le ' + pp.due, body: tplRender(String(await getSetting('remind_msg_payment') || REM_SG_P), v), sig: '1' });
+          who = pp.email; st = r3.error ? 'erreur' : 'envoyé'; er = r3.error || '';
+        } else if (ch === 'whatsapp' && waOk && wahaChatId(pp.whatsapp || pp.phone || '')) {
+          who = wahaChatId(pp.whatsapp || pp.phone);
+          const r3 = await waSendText(who, tplRender(String(await getSetting('remind_msg_payment') || REM_SG_P), v), 'Rappels automatiques');
+          st = r3 && r3.ok ? 'envoyé' : 'erreur'; er = (r3 && r3.error) || '';
+        } else continue;
+        await run('INSERT INTO reminders(kind,ref_id,contact_id,days,channel,sent,status,error,who) VALUES(?,?,?,?,?,?,?,?,?)', 'payment', pp.id, pp.contact_id, d0, ch, tsStr(new Date()), st, String(er).slice(0, 300), String(who).slice(0, 190));
+        if (st === 'envoyé') sent.push('paiement « ' + (pp.label || pp.id) + ' » → ' + who);
+      }
+    }
+  }
+  if (sent.length) await notify({ source: 'system', type: 'reminder', severity: 'info', title: 'Rappels automatiques envoyés (' + sent.length + ')', message: sent.slice(0, 6).join(' · '), dedupe: 'reminders:' + T });
+  return { ok: 1, envoyes: sent.length, detail: sent };
+};
+// Page publique de signature d'un devis : le client ouvre le lien, entre son nom, accepte ou refuse.
+const SIGN_PAGE = (row, comp) => {
+  let items = [];
+  try { items = JSON.parse(row.items || '[]'); } catch {}
+  const esc = x => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const done = row.sign_status ? (row.sign_status === 'accepté'
+    ? '<div class="ban ok"><b>Devis accepté' + (row.sign_name ? ' par ' + esc(row.sign_name) : '') + '</b><span>le ' + esc(row.sign_at || '') + ' — merci ! L\'équipe a été prévenue.</span></div>'
+    : '<div class="ban no"><b>Devis refusé</b><span>le ' + esc(row.sign_at || '') + ' — l\'équipe a été prévenue et vous recontactera.</span></div>') : '';
+  const btns = done ? '' : '<div class="act0"><input id="nm" placeholder="Votre nom et prénom" maxlength="80"><div class="btns"><button id="ok" class="b ok">✓ Accepter le devis</button><button id="no" class="b no">✕ Refuser</button></div><div id="msg"></div></div>';
+  const rows2 = (items || []).map(it => '<tr><td>' + esc(it.desc || it.d || '') + '</td><td class="n">' + esc(it.qty || 1) + '</td><td class="n">' + esc(new Intl.NumberFormat('fr-FR').format(Number(it.price || it.p || 0))) + '</td></tr>').join('');
+  return '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Signature du devis ' + esc(row.number || '#' + row.id) + '</title><style>body{font-family:system-ui,Segoe UI,Arial,sans-serif;background:#f1f5f9;margin:0;padding:24px 14px;color:#0f172a}.c{max-width:640px;margin:0 auto;background:#fff;border-radius:16px;padding:28px;box-shadow:0 10px 30px rgba(15,23,42,.12)}h1{font-size:20px;margin:0 0 4px}.m{color:#64748b;font-size:13.5px;margin-bottom:18px}table{width:100%;border-collapse:collapse;margin:14px 0;font-size:14px}th,td{text-align:left;padding:8px 6px;border-bottom:1px solid #e2e8f0}.n{text-align:right}.t{font-weight:700;font-size:16px;text-align:right;margin:10px 0 18px}.ban{border-radius:12px;padding:14px 16px;font-size:14.5px}.ban.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}.ban.no{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}.ban span{display:block;color:#475569;font-size:13px;margin-top:3px}#nm{width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:15px;margin-bottom:12px}.btns{display:flex;gap:10px}.b{flex:1;padding:13px;border:0;border-radius:10px;font-size:15px;font-weight:600;cursor:pointer}.b.ok{background:#059669;color:#fff}.b.no{background:#fff;color:#b91c1c;border:1px solid #fca5a5}.b:disabled{opacity:.55;cursor:default}#msg{margin-top:12px;font-size:13.5px;color:#64748b;min-height:18px}</style></head><body><div class="c"><h1>' + esc(row.type === 'facture' ? 'Facture' : 'Devis') + ' ' + esc(row.number || '#' + row.id) + '</h1><div class="m">' + esc(comp || 'Notre entreprise') + (row.contact_name ? ' · Pour : ' + esc(row.contact_name) : '') + '</div>' + (rows2 ? '<table><thead><tr><th>Désignation</th><th class="n">Qté</th><th class="n">Prix</th></tr></thead><tbody>' + rows2 + '</tbody></table>' : '') + '<div class="t">Total TTC : ' + esc(new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(Number(row.total) || 0)) + ' DA</div>' + done + btns + '<p class="m" style="margin-top:18px">En acceptant, vous validez ce ' + esc(row.type === 'facture' ? 'document' : 'devis') + ' électroniquement. L\'équipe est notifiée immédiatement.</p></div><script>var T=' + JSON.stringify(String(row.sign_token || '')) + ';function send0(d){var b0=document.getElementById(d==="accept"?"ok":"no"),m0=document.getElementById("msg");b0.disabled=true;fetch("/api/sign/"+T,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({decision:d,name:document.getElementById("nm").value.trim()})}).then(function(r){return r.json()}).then(function(j){if(j.error){m0.textContent=j.error;b0.disabled=false;return}location.reload()}).catch(function(e){m0.textContent="Connexion impossible — réessayez.";b0.disabled=false})}document.getElementById("ok")&&(document.getElementById("ok").onclick=function(){return send0("accept")}),document.getElementById("no")&&(document.getElementById("no").onclick=function(){return send0("refuse")});</script></body></html>';
+};
 
 // ---------- v4.8 : rubrique Email — lecture de la boîte (client POP3 natif tls/net, sans dépendance) + alerte à l'arrivée ----------
 // Réglages stockés dans la table settings : mail_host, mail_port, mail_user, mail_pass, mail_tls (1/0), mail_active (1/0).
@@ -1213,6 +1338,18 @@ const spec = base => {
   paths['/api/docs'] = { get: op('listDocs', 'Lister les documents stockés dans le CRM (nom, type, taille, date) — filtre q'), post: op('uploadDocs', 'Téléverser des documents (multipart/form-data, un ou plusieurs champs fichier)') };
   paths['/api/docs/{id}'] = { put: op('renameDoc', 'Renommer un document', { parameters: idp, requestBody: body({ name: S }) }), delete: op('deleteDoc', 'Supprimer un document', { parameters: idp }) };
   paths['/api/docs/{id}/file'] = { get: op('downloadDoc', "Télécharger le fichier d'un document", { parameters: idp }) };
+  paths['/api/templates'] = { get: op('listTemplates', 'Lister les modèles de messages (relance, bienvenue, renouvellement…) avec variables {prenom} {nom} {echeance} {montant} {contrat} {entreprise}'), post: op('createTemplate', 'Créer un modèle de message', { requestBody: body({ name: S, kind: S, channel: S, subject: S, body: S }) }) };
+  paths['/api/templates/{id}'] = { put: op('updateTemplate', 'Modifier un modèle de message', { parameters: idp, requestBody: body({ name: S, kind: S, channel: S, subject: S, body: S }) }), delete: op('deleteTemplate', 'Supprimer un modèle de message', { parameters: idp }) };
+  paths['/api/segments'] = { get: op('listSegments', 'Lister les segments sauvegardés de contacts'), post: op('createSegment', 'Enregistrer un segment (filtre sauvegardé, ex. clients auto expirant ce mois-ci)', { requestBody: body({ name: S, filt: { type: 'object' } }) }) };
+  paths['/api/segments/{id}'] = { delete: op('deleteSegment', 'Supprimer un segment', { parameters: idp }) };
+  paths['/api/search'] = { get: op('globalSearch', 'Recherche globale : contacts, contrats, devis/factures, paiements (q = texte, 2 caractères minimum)') };
+  paths['/api/reminders'] = { get: op('listReminders', 'État des rappels automatiques : activation, jours (30/15/7), canaux (email/WhatsApp), historique des envois') };
+  paths['/api/reminders/config'] = { post: op('configReminders', "Configurer les rappels automatiques d'échéances (on, days, channels, msg_contract, msg_payment)", { requestBody: body({ on: { type: 'boolean' }, days: { type: 'array', items: { type: 'integer' } }, channels: { type: 'array', items: S }, msg_contract: S, msg_payment: S }) }) };
+  paths['/api/reminders/run'] = { post: op('runRemindersNow', 'Déclencher immédiatement la vérification des rappels (J-30, J-15, J-7 avant contrat ou paiement)') };
+  paths['/api/invoices/{id}/sign-link'] = { post: op('invoiceSignLink', "Obtenir le lien public de signature électronique d'un devis — le client ouvre le lien, accepte, et le statut passe à « accepté »", { parameters: idp }) };
+  paths['/api/push/key'] = { get: op('pushPublicKey', "Clé publique VAPID pour l'abonnement aux notifications push du navigateur (public)") };
+  paths['/api/push/subscribe'] = { post: op('pushSubscribe', "Enregistrer l'abonnement push de cet appareil", { requestBody: body({ endpoint: S, keys: { type: 'object' } }) }) };
+  paths['/api/push/test'] = { post: op('pushTest', 'Envoyer une notification de test aux appareils connectés') };
   paths['/api/waha/status'] = { get: op('wahaStatus', "État de la connexion WhatsApp (WAHA) : configuré, session, statut de la session") };
   paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
   paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us) — les messages manquants sont récupérés directement depuis WAHA") };
@@ -1481,6 +1618,14 @@ http.createServer(async (req, res) => {
     if (p === '/manifest.webmanifest') { try { const f0 = fs.readFileSync(appFile('manifest.webmanifest')); res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'public,max-age=3600' }); return res.end(f0); } catch { return send(404, {}); } }
     if (p === '/sw.js') { try { const f0 = fs.readFileSync(appFile('sw.js')); res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' }); return res.end(f0); } catch { return send(404, {}); } }
     if (p === '/offline.html') { try { const f0 = fs.readFileSync(appFile('offline.html')); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(f0); } catch { return send(404, {}); } }
+    // ----- v5.25 : signature électronique publique d'un devis — /sign/<token> -----
+    const sg0 = p.match(/^\/sign\/([a-f0-9]{32})$/);
+    if (sg0) {
+      const row = await one('SELECT i.*, c.name contact_name FROM invoices i LEFT JOIN contacts c ON c.id=i.contact_id WHERE i.sign_token=?', sg0[1]).catch(() => null);
+      if (!row) { res.writeHead(404, { 'content-type': 'text/html; charset=utf-8' }); return res.end('<!doctype html><html lang="fr"><meta charset="utf-8"><title>Lien invalide</title><body style="font-family:system-ui;padding:40px;color:#334155">Ce lien de signature est invalide ou a été retiré. Demandez un nouveau lien à votre contact.</body></html>'); }
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      return res.end(SIGN_PAGE(row, (await getSetting('company')) || env.COMPANY || ''));
+    }
     const ic0 = p.match(/^\/icons\/([a-z0-9-]+\.png)$/);
     if (ic0) { try { const f0 = fs.readFileSync(appFile('icons/' + ic0[1])); res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public,max-age=604800,immutable' }); return res.end(f0); } catch { return send(404, {}); } }
     const fm = p.match(/^\/fonts\/(poppins-latin-(?:400|500|600|700)-normal\.woff2)$/);
@@ -1679,6 +1824,34 @@ http.createServer(async (req, res) => {
       return send(200, { ok: 1, stored: st });
     }
     // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
+    // ----- v5.25 : signature publique (POST /api/sign/<token>) + clé push publique (parsing local : avant les déclarations r/id/b) -----
+    const sgP = p.match(/^\/api\/sign\/([a-f0-9]{32})$/);
+    if (sgP && req.method === 'POST') {
+      const b0 = await readJson(req);
+      const row = await one('SELECT i.*, c.name contact_name FROM invoices i LEFT JOIN contacts c ON c.id=i.contact_id WHERE i.sign_token=?', sgP[1]).catch(() => null);
+      if (!row) return send(404, { error: 'Lien de signature invalide.' });
+      if (row.sign_status) return send(200, { ok: 1, status: row.sign_status, already: 1 });
+      const dec = b0 && b0.decision === 'accept' ? 'accept' : 'refuse';
+      const nm = String((b0 && b0.name) || '').trim().slice(0, 80);
+      if (dec === 'accept') {
+        await run("UPDATE invoices SET status='accepté', sign_status='accepté', sign_name=?, sign_at=? WHERE id=?", nm || row.contact_name || 'Client', tsStr(new Date()), row.id);
+        await audit(row.contact_id, 'invoices', row.id, 'signature', 'Devis ' + (row.number || '#' + row.id) + ' accepté' + (nm ? ' par ' + nm : '') + ' (signature en ligne)');
+        await notify({ contact_id: row.contact_id, source: 'system', type: 'devis', severity: 'info', title: 'Devis signé : ' + (row.number || '#' + row.id), message: (row.contact_name || 'Le client') + (nm ? ' (' + nm + ')' : '') + ' a accepté le devis — total ' + moneyFmt(row.total) + '.', meta: { invoice_id: row.id }, dedupe: 'sign:' + row.id });
+        return send(200, { ok: 1, status: 'accepté' });
+      }
+      await run("UPDATE invoices SET sign_status='refusé', sign_name=?, sign_at=? WHERE id=?", nm || row.contact_name || '', tsStr(new Date()), row.id);
+      await notify({ contact_id: row.contact_id, source: 'system', type: 'devis', severity: 'warning', title: 'Devis refusé : ' + (row.number || '#' + row.id), message: (row.contact_name || 'Le client') + ' a refusé le devis — recontactez-le pour ajuster la proposition.', meta: { invoice_id: row.id }, dedupe: 'signref:' + row.id });
+      return send(200, { ok: 1, status: 'refusé' });
+    }
+    if (p === '/api/push/key' && req.method === 'GET') return send(200, { key: (await vapidOf()).pub });
+    if (p === '/api/push/latest' && req.method === 'GET') {
+      // appelé par le service worker (cookie de session) : dernier titre/texte à afficher
+      const au0 = await authOf(req, q);
+      if (!au0) return send(200, {});
+      const row = (await all('SELECT title,body FROM push_queue WHERE user=? ORDER BY id DESC LIMIT 1', au0.user || ''))[0] || (await all('SELECT title,body FROM push_queue ORDER BY id DESC LIMIT 1'))[0] || {};
+      return send(200, { title: row.title || '', body: row.body || '' });
+    }
+
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
     // v5.24 : CSRF — pour les requêtes non sûres authentifiées par COOKIE uniquement (pas de Bearer/
     // ?key=), l'origine (Origin, sinon Referer) doit correspondre à l'hôte servi ou à PUBLIC_URL.
@@ -1695,11 +1868,13 @@ http.createServer(async (req, res) => {
       const mp = multipartParts(Buffer.concat(chunks), req.headers['content-type'] || '');
       const files = mp.filter(x => x.filename && x.data.length);
       if (!files.length) return send(400, { error: 'Aucun fichier reçu — choisissez un ou plusieurs fichiers.' });
+      const fld0 = mp.find(y => y.name === 'contact_id' && !y.filename); // v5.25 : attache le document à une fiche client
+      const cid0 = fld0 ? parseInt(String(fld0.data).trim(), 10) || null : null;
       const out = [];
       for (const f of files.slice(0, 20)) {
         const nm = String(f.filename).replace(/[\/\r\n\0"]/g, '_').slice(0, 200) || 'document';
         const mime = String(f.type || 'application/octet-stream').slice(0, 120);
-        const ins = await run('INSERT INTO docs(name,mime,size,uploaded_by,created) VALUES(?,?,?,?,?)', nm, mime, f.data.length, (au.dname || au.user || '').slice(0, 120), tsStr(new Date()));
+        const ins = await run('INSERT INTO docs(name,mime,size,uploaded_by,created,contact_id) VALUES(?,?,?,?,?,?)', nm, mime, f.data.length, (au.dname || au.user || '').slice(0, 120), tsStr(new Date()), cid0);
         const nid = Number(ins.lastInsertRowid);
         try { fs.writeFileSync(DOCS_DIR + '/' + nid, f.data); } catch (e2) { try { await run('DELETE FROM docs WHERE id=?', nid); } catch {} return send(500, { error: 'Stockage impossible : ' + e2.message }); }
         out.push({ id: nid, name: nm, mime, size: f.data.length });
@@ -1772,7 +1947,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null };
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -1781,6 +1956,108 @@ http.createServer(async (req, res) => {
     }
     // Qui est connecté (l'interface adapte le menu et les pages à partir de ces informations)
     if (r === 'auth' && id === 'me' && req.method === 'GET') return send(200, { user: a.user, dname: a.dname || null, uid: a.uid, role: a.role, perms: a.perms, admin: isAdmin(a) });
+
+    // ===== v5.25 : modèles de messages =====
+    if (r === 'templates') {
+      if (req.method === 'GET' && !id) return send(200, await all('SELECT * FROM templates ORDER BY kind,id'));
+      if (req.method === 'POST' && !id) {
+        const nm = String(b.name || '').trim().slice(0, 80);
+        if (!nm || !String(b.body || '').trim()) return send(400, { error: 'Le nom et le texte du modèle sont requis.' });
+        const ins = await insert('templates', { name: nm, kind: ['relance', 'bienvenue', 'renouvellement', 'autre'].includes(b.kind) ? b.kind : 'autre', channel: ['email', 'whatsapp', 'both'].includes(b.channel) ? b.channel : 'both', subject: String(b.subject || '').slice(0, 200), body: String(b.body || '').slice(0, 4000) });
+        await audit(null, 'templates', ins.id, 'création', nm);
+        return send(200, ins);
+      }
+      if (req.method === 'PUT' && id) {
+        const row = await one('SELECT * FROM templates WHERE id=?', id);
+        if (!row) return send(404, { error: 'Modèle introuvable.' });
+        await run('UPDATE templates SET name=?, kind=?, channel=?, subject=?, body=? WHERE id=?', String(b.name || row.name).trim().slice(0, 80) || row.name, b.kind !== undefined ? (['relance', 'bienvenue', 'renouvellement', 'autre'].includes(b.kind) ? b.kind : row.kind) : row.kind, b.channel !== undefined ? (['email', 'whatsapp', 'both'].includes(b.channel) ? b.channel : row.channel) : row.channel, b.subject !== undefined ? String(b.subject).slice(0, 200) : row.subject, b.body !== undefined ? String(b.body).slice(0, 4000) : row.body, id);
+        return send(200, { ok: 1 });
+      }
+      if (req.method === 'DELETE' && id) { await run('DELETE FROM templates WHERE id=?', id); return send(200, { ok: 1 }); }
+      return send(405, {});
+    }
+    // ===== v5.25 : segments sauvegardés =====
+    if (r === 'segments') {
+      if (req.method === 'GET' && !id) return send(200, await all('SELECT * FROM segments ORDER BY id'));
+      if (req.method === 'POST' && !id) {
+        const nm = String(b.name || '').trim().slice(0, 80);
+        if (!nm) return send(400, { error: 'Nom du segment requis.' });
+        if (await one('SELECT id FROM segments WHERE lower(name)=lower(?)', nm)) return send(400, { error: 'Un segment porte déjà ce nom.' });
+        const ins = await insert('segments', { name: nm, filt: JSON.stringify(b.filt && typeof b.filt === 'object' ? b.filt : {}), creator: a.user || '', created: tsStr(new Date()) });
+        await audit(null, 'segments', ins.id, 'création', nm);
+        return send(200, ins);
+      }
+      if (req.method === 'DELETE' && id) { await run('DELETE FROM segments WHERE id=?', id); return send(200, { ok: 1 }); }
+      return send(405, {});
+    }
+    // ===== v5.25 : détection de doublons à la création (même email ou téléphone) =====
+    if (r === 'contacts' && id === 'dup' && req.method === 'GET') {
+      const em = (q.get('email') || '').trim().toLowerCase();
+      const ph = (q.get('phone') || '').trim().replace(/\D/g, '');
+      const suf = ph.slice(-9);
+      const out = [];
+      if (em) out.push(...(await all('SELECT id,name,company,email,phone FROM contacts WHERE lower(email)=? ORDER BY id DESC LIMIT 3', em)));
+      if (suf.length >= 9) out.push(...(await all('SELECT id,name,company,email,phone FROM contacts WHERE phone LIKE ? ORDER BY id DESC LIMIT 3', '%' + suf)));
+      const seen = new Set();
+      return send(200, { dupes: out.filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true))) });
+    }
+    // ===== v5.25 : recherche globale (contacts, contrats, devis/factures, paiements) =====
+    if (r === 'search' && req.method === 'GET') {
+      const s9 = (q.get('q') || '').trim().slice(0, 80);
+      if (s9.length < 2) return send(200, {});
+      const lk = '%' + s9.toLowerCase() + '%', lk0 = '%' + s9 + '%';
+      const out = {};
+      if (can(a, 'contacts')) {
+        out.contacts = await all("SELECT id,name,company,email,phone FROM contacts WHERE lower(name) LIKE ? OR lower(COALESCE(email,'')) LIKE ? OR COALESCE(phone,'') LIKE ? OR COALESCE(whatsapp,'') LIKE ? ORDER BY id DESC LIMIT 6", lk, lk, lk0, lk0);
+        out.invoices = await all("SELECT t.id, t.type, t.number, t.status, t.total, t.contact_id, c.name contact_name FROM invoices t LEFT JOIN contacts c ON c.id=t.contact_id WHERE lower(COALESCE(t.number,'')) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? ORDER BY t.id DESC LIMIT 6", lk, lk);
+      }
+      if (can(a, 'contracts')) out.contracts = await all("SELECT t.id, t.name, t.reference, t.expiry, t.contact_id, c.name contact_name FROM contracts t LEFT JOIN contacts c ON c.id=t.contact_id WHERE lower(t.name) LIKE ? OR lower(COALESCE(t.reference,'')) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? ORDER BY t.id DESC LIMIT 6", lk, lk, lk);
+      if (can(a, 'payments')) out.payments = await all("SELECT t.id, t.label, t.amount, t.due, t.status, t.contact_id, c.name contact_name FROM payments t LEFT JOIN contacts c ON c.id=t.contact_id WHERE lower(t.label) LIKE ? OR lower(COALESCE(c.name,'')) LIKE ? ORDER BY t.id DESC LIMIT 6", lk, lk);
+      return send(200, out);
+    }
+    // ===== v5.25 : rappels automatiques (configuration + déclenchement manuel + historique) =====
+    if (r === 'reminders') {
+      const setAdmin = isAdmin(a) || can(a, 'set');
+      if (req.method === 'GET') {
+        const S = Object.fromEntries((await all("SELECT key,value FROM settings WHERE key IN ('remind_on','remind_days','remind_channels','remind_msg_contract','remind_msg_payment')")).map(x => [x.key, x.value]));
+        const [mc, sc] = await Promise.all([mailCfg(), smtpCfg()]);
+        return send(200, { on: S.remind_on !== '0', days: String(S.remind_days || '30,15,7').split(',').map(x => parseInt(x, 10) || 0).filter(n0 => n0 > 0 && n0 <= 90), channels: String(S.remind_channels || 'email,whatsapp').split(',').map(x => x.trim()).filter(x0 => ['email', 'whatsapp'].includes(x0)), mail_ok: !!(mc.host && mc.user && sc.host && sc.user), wa_ok: !!(WAHA_URL || (WA_CHANNEL === 'cloud' && WA_CLOUD_TOKEN && WA_CLOUD_PHONE_ID)), msg_contract: S.remind_msg_contract || '', msg_payment: S.remind_msg_payment || '', history: await all('SELECT r.*, c.name contact_name FROM reminders r LEFT JOIN contacts c ON c.id=r.contact_id ORDER BY r.id DESC LIMIT 100') });
+      }
+      if (req.method === 'POST' && (id === 'config' || id === 'run')) {
+        if (!setAdmin) return send(403, { error: "Accès refusé — la configuration des rappels est réservée à l'administrateur (ou à l'accès Paramètres)." });
+        if (id === 'run') return send(200, await runReminders(true));
+        const setK = async (k, v) => { if (v === undefined) return; await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)); };
+        if (b.on !== undefined) await setK('remind_on', b.on ? '1' : '0');
+        if (b.days !== undefined) await setK('remind_days', (Array.isArray(b.days) ? b.days.join(',') : String(b.days)).split(',').map(x => parseInt(x, 10) || 0).filter(n0 => n0 > 0 && n0 <= 90).join(','));
+        if (b.channels !== undefined) await setK('remind_channels', (Array.isArray(b.channels) ? b.channels : String(b.channels).split(',')).map(x => String(x).trim()).filter(x0 => ['email', 'whatsapp'].includes(x0)).join(','));
+        if (b.msg_contract !== undefined) await setK('remind_msg_contract', String(b.msg_contract).slice(0, 2000));
+        if (b.msg_payment !== undefined) await setK('remind_msg_payment', String(b.msg_payment).slice(0, 2000));
+        return send(200, { ok: 1 });
+      }
+      return send(405, {});
+    }
+    // ===== v5.25 : abonnement notifications push + test =====
+    if (r === 'push') {
+      if (req.method === 'POST' && id === 'subscribe') {
+        const ep = String((b && b.endpoint) || '').trim().slice(0, 500);
+        const k = (b && b.keys) || {};
+        if (!/^https?:\/\//.test(ep)) return send(400, { error: 'Abonnement push invalide.' });
+        await run('DELETE FROM push_subs WHERE endpoint=?', ep);
+        await run('INSERT INTO push_subs(endpoint,p256dh,auth,user,created) VALUES(?,?,?,?,?)', ep, String(k.p256dh || '').slice(0, 200), String(k.auth || '').slice(0, 200), a.user || '', tsStr(new Date()));
+        return send(200, { ok: 1 });
+      }
+      if (req.method === 'POST' && id === 'test') return send(200, { ok: 1, subs: await sendPush('Notification de test', 'Les notifications du CRM sont actives sur cet appareil.', a.user || null) });
+      return send(405, {});
+    }
+    // ===== v5.25 : lien public de signature d'un devis =====
+    if (r === 'invoices' && id && sub === 'sign-link' && req.method === 'POST') {
+      const row = await one('SELECT * FROM invoices WHERE id=?', id);
+      if (!row) return send(404, { error: 'Devis introuvable.' });
+      let tok = row.sign_token;
+      if (!tok) { tok = crypto.randomBytes(16).toString('hex'); await run('UPDATE invoices SET sign_token=? WHERE id=?', tok, id); }
+      const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
+      return send(200, { ok: 1, url: origin + '/sign/' + tok, token: tok, status: row.sign_status || '' });
+    }
 
     // ----- v5.4 : gestion des utilisateurs (admin uniquement) — créer, modifier, activer/désactiver, supprimer -----
     if (r === 'users') {
@@ -1843,8 +2120,9 @@ http.createServer(async (req, res) => {
     if (r === 'docs') {
       if (req.method === 'GET' && !id) {
         const s3 = (q.get('q') || '').trim().toLowerCase();
-        const rows = await all('SELECT id,name,mime,size,uploaded_by,created FROM docs ORDER BY id DESC LIMIT 2000');
-        const flt = rows.filter(x => !s3 || String(x.name || '').toLowerCase().includes(s3));
+        const cf0 = parseInt(q.get('contact_id'), 10) || null; // v5.25 : documents d'une fiche client
+        const rows = await all('SELECT id,name,mime,size,uploaded_by,created,contact_id FROM docs ORDER BY id DESC LIMIT 2000');
+        const flt = rows.filter(x => (!cf0 || x.contact_id === cf0) && (!s3 || String(x.name || '').toLowerCase().includes(s3)));
         return send(200, { docs: flt, counts: { all: rows.length, shown: flt.length, total: rows.reduce((t, x) => t + (x.size || 0), 0) } });
       }
       if (!id) return send(404, {});
@@ -1860,6 +2138,7 @@ http.createServer(async (req, res) => {
         const nn = String(b.name || '').trim().replace(/[\/\r\n\0"]/g, '_').slice(0, 200);
         if (!nn) return send(400, { error: 'Nom invalide' });
         await run('UPDATE docs SET name=? WHERE id=?', nn, id);
+        if (b.contact_id !== undefined) await run('UPDATE docs SET contact_id=? WHERE id=?', b.contact_id === null ? null : parseInt(b.contact_id, 10) || null, id); // v5.25
         return send(200, { ok: 1, name: nn });
       }
       if (req.method === 'DELETE') {
@@ -2247,7 +2526,8 @@ http.createServer(async (req, res) => {
           }
           if (!o.name && !o.email && !o.phone && !Object.keys(cd).length) { vide++; continue; }
           if (String(b.dup ?? 'skip') !== 'create') {
-            const du = (o.email && (await one('SELECT id FROM contacts WHERE lower(email)=lower(?)', o.email))) || (o.phone && (await one('SELECT id FROM contacts WHERE phone=?', o.phone)));
+            const ph9 = String(o.phone || '').replace(/\D/g, '').slice(-9);
+            const du = (o.email && (await one('SELECT id FROM contacts WHERE lower(email)=lower(?)', o.email))) || (o.phone && (await one('SELECT id FROM contacts WHERE phone=?', o.phone))) || (ph9.length >= 9 && (await one('SELECT id FROM contacts WHERE phone LIKE ?', '%' + ph9)));
             if (du) { dup++; continue; }
           }
           if (fid) o.folder_id = fid;
@@ -2698,6 +2978,7 @@ http.createServer(async (req, res) => {
         return send(200, await all(`SELECT * FROM ${r} ORDER BY id DESC`));
       }
       if (req.method === 'POST') {
+        if (r === 'contacts' && b.owner === undefined) b.owner = a.user || ''; // v5.25 : commercial responsable = créateur
         const d = await insert(r, b);
         const cid = d.contact_id || (r === 'contacts' ? d.id : null);
         await audit(cid, r, d.id, 'création', d.name || d.title || d.label || (d.type ? d.type + ' · ' : '') + (d.text || ''));
@@ -2778,12 +3059,22 @@ http.createServer(async (req, res) => {
     }
     if (r === 'stats' && req.method === 'GET') {
       await maybeScan();
-      const [tc, td, au, ce, pl] = await Promise.all([
-        one('SELECT COUNT(*) n FROM contacts'), one('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due IS NOT NULL AND due<=?', todayStr()),
+      const T9 = todayStr(), ym = T9.slice(0, 7), until30 = addDays(30), since180 = addDays(-180);
+      const [tc, td, au, ce, pl, ca, enc, ex30, renT, renR, own] = await Promise.all([
+        one('SELECT COUNT(*) n FROM contacts'), one('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due IS NOT NULL AND due<=?', T9),
         unreadCount(), one("SELECT COUNT(*) n FROM contracts WHERE status='actif' AND expiry IS NOT NULL AND expiry<=?", addDays(ALERT_DAYS)),
-        one("SELECT COUNT(*) n FROM payments WHERE status NOT IN ('payé','annulé') AND due IS NOT NULL AND due<?", todayStr())
+        one("SELECT COUNT(*) n FROM payments WHERE status NOT IN ('payé','annulé') AND due IS NOT NULL AND due<?", T9),
+        one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status='payé' AND paid_at LIKE ?", ym + '%'),
+        one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status NOT IN ('payé','annulé')"),
+        one("SELECT COUNT(*) n FROM contracts WHERE status='actif' AND expiry IS NOT NULL AND expiry<=?", until30),
+        one('SELECT COUNT(*) n FROM contracts WHERE expiry IS NOT NULL AND expiry<=? AND expiry>=?', T9, since180),
+        one('SELECT COUNT(*) n FROM contracts c1 WHERE c1.expiry IS NOT NULL AND c1.expiry<=? AND c1.expiry>=? AND EXISTS(SELECT 1 FROM contracts c2 WHERE c2.contact_id=c1.contact_id AND c2.id!=c1.id AND c2.start IS NOT NULL AND c2.start>=c1.expiry)', T9, since180),
+        all("SELECT COALESCE(c.owner,'') o, COUNT(DISTINCT c.id) nc, COALESCE(SUM(CASE WHEN p.status='payé' AND p.paid_at LIKE ? THEN p.amount ELSE 0 END),0) ca FROM contacts c LEFT JOIN payments p ON p.contact_id=c.id GROUP BY o ORDER BY ca DESC", ym + '%')
       ]);
-      return send(200, { contacts: tc.n, tasks_due: td.n, alerts_unread: au, contracts_expiring: ce.n, payments_late: pl.n });
+      const exl = await all("SELECT c.id, c.name, c.expiry, ct.name contact_name, ct.id contact_id FROM contracts c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.status='actif' AND c.expiry IS NOT NULL AND c.expiry<=? ORDER BY c.expiry LIMIT 6", until30);
+      return send(200, { contacts: tc.n, tasks_due: td.n, alerts_unread: au, contracts_expiring: ce.n, payments_late: pl.n,
+        ca_mois: ca.s || 0, a_encaisser: enc.s || 0, contrats_expirant_30j: ex30.n, taux_renouvellement: renT.n ? Math.round((renR.n / renT.n) * 100) : null, contrats_expirants: exl,
+        par_commercial: own.map(x => ({ owner: x.o || '(non assigné)', contacts: x.nc, ca_mois: x.ca || 0 })) });
     }
     if (r === 'branding' && req.method === 'POST') {
       const set = async (k, v) => { if (v === '') await run('DELETE FROM settings WHERE key=?', k); else await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, v); };
@@ -2876,7 +3167,7 @@ http.createServer(async (req, res) => {
     logSys('error', 'serveur', maskKey(String(e.message || e)).slice(0, 600), maskKey(String(e.stack || '')).slice(0, 3500), maskKey(req.method + ' ' + p), _auth ? String(_auth.dname || _auth.user || '') : '');
     if (!res.headersSent) send(500, { error: String(e.message || e) });
   }
-}).listen(PORT, async () => console.log('CRM v' + VERSION + ' on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin, mot de passe : ADMIN_PASS ou généré au 1er démarrage) + comptes utilisateurs & rôles | sécurité v5.24 : identifiants jamais par défaut, anti-bruteforce 5/15 min, CSP/XFO/HSTS, CSRF, sessions indépendantes du mot de passe', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => { try { await tplSeed(); await segSeed(); } catch {} setTimeout(() => { runReminders(true).catch(() => {}); }, 45000); setInterval(() => { runReminders().catch(() => {}); }, 3600000); console.log('CRM v' + VERSION + ' on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin, mot de passe : ADMIN_PASS ou généré au 1er démarrage) + comptes utilisateurs & rôles | sécurité v5.25 : identifiants jamais par défaut, anti-bruteforce 5/15 min, CSP/XFO/HSTS, CSRF, sessions indépendantes du mot de passe', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'); });
 
 // v5.17 : erreurs fatales du processus Node — journalisées au lieu d'interrompre brutalement le service
 process.on('uncaughtException', e => { console.error('uncaughtException : ' + (e.stack || e)); logSys('error', 'processus', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), 'uncaughtException', ''); });

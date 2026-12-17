@@ -1666,7 +1666,10 @@
       .am:hover .acopy {
         opacity: 1;
       }
-      .acopy:hover {
+      /* v5.25 : recherche globale + segments + puces actives */
+    .gs0{position:relative}.gs0 input{padding:7px 12px;border:1px solid var(--line);border-radius:10px;background:var(--crad,#fff);color:var(--tx,#0f172a);font-size:13px;width:clamp(150px,22vw,300px)}.gsres{display:none;position:absolute;right:0;top:calc(100% + 6px);width:min(430px,90vw);max-height:52vh;overflow:auto;background:var(--crad,#fff);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(15,23,42,.16);z-index:50;padding:6px}.gsr{display:flex;gap:9px;align-items:center;padding:8px 9px;border-radius:9px;cursor:pointer;font-size:13px}.gsr:hover{background:var(--ac2)}.gsr b{display:block;font-size:13px}.gsr small{display:block;color:var(--mu)}.gsr svg{flex-shrink:0;opacity:.7}
+    .chips button.on{border-color:var(--ac);color:var(--ac);background:var(--ac2)}
+    .acopy:hover {
         background: var(--sf2);
         color: var(--tx);
       }
@@ -4497,6 +4500,7 @@ td.ced input {
         card: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>',
         send: '<line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>',
         copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        mic: '<path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/>',
         out: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/>',
         x: '<path d="M18 6 6 18M6 6l12 12"/>',
         file: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/>',
@@ -4656,7 +4660,7 @@ td.ced input {
           $("#acct").hidden = false;
         } catch {}
       };
-      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", set: "Paramètres" };
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", tpl: "Modèles", set: "Paramètres" };
       const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       // v5.24 : échappement UNIQUE pour les valeurs de la base injectées dans une chaîne JavaScript
@@ -4774,7 +4778,7 @@ td.ced input {
         `<button class="d bell" title="Notifications" onclick="V.bellPop(event)">${ic("bell")}<span class="bncount nbadge" style="display:none"></span></button>`;
       const M = (t, act, body, sub) => {
         $("#m").innerHTML =
-          `<header class="top"><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</div><div class="act">${bellHTML()}${act || ""}</div></header><div class="pg">${body}</div>`;
+          `<header class="top"><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</div><div class="act"><div class="gs0"><input id="gsq" placeholder="Rechercher — client, contrat, facture…" autocomplete="off" oninput="V.gsearch(this.value)"><div class="gsres" id="gsres"></div></div>${bellHTML()}${act || ""}</div></header><div class="pg">${body}</div>`;
         try {
           countKpis();
         } catch {}
@@ -4924,6 +4928,7 @@ td.ced input {
           [
             ["n8n", "bolt", "Dashboard n8n"],
             ["mail", "mail", "Email"],
+            ["tpl", "copy", "Modèles"],
             ["hooks", "bot", "Consignes du chatbot"],
           ],
         ],
@@ -5083,6 +5088,7 @@ td.ced input {
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
           M(greet(), V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
+  <div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Tableau de bord — chiffres clés</h3><div class="sub">Chiffre d'affaires du mois, primes à encaisser, contrats qui expirent, taux de renouvellement, performance par commercial.</div></div></div><div class="kpis">${kpi("card", money(s.ca_mois || 0), "CA encaissé ce mois")}${kpi("alert", money(s.a_encaisser || 0), "Primes à encaisser", s.a_encaisser ? "wa" : "ok")}${kpi("shield", s.contrats_expirant_30j || 0, "Contrats expirant ≤ 30 j", s.contrats_expirant_30j ? "wa" : "ok")}${kpi("check", s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %", "Renouvellement (6 mois)")}</div>${(s.contrats_expirants || []).length ? `<div style="margin-top:8px">${s.contrats_expirants.map((x) => `<div class="row"><span><b>${e(x.name)}</b> ${cn(x.contact_id, x.contact_name)}</span><span class="bd wa">${e(x.expiry)}</span></div>`).join("")}</div>` : ""}${(s.par_commercial || []).length ? `<div style="margin-top:10px"><b style="font-size:13px">Performance par commercial</b><div class="tw"><table style="margin-top:6px"><thead><tr><th>Commercial</th><th class="num">Clients</th><th class="num">CA ce mois</th></tr></thead><tbody>${s.par_commercial.map((x) => `<tr><td>${e(x.owner)}</td><td class="num">${x.contacts}</td><td class="num">${money(x.ca_mois || 0)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}<div class="chips" style="margin-top:10px"><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester les rappels maintenant</button><a href="#tpl" style="text-decoration:none"><button class="s">${ic("copy")} Modèles de messages</button></a></div><div class="mut" style="margin-top:6px;font-size:12px">Rappels automatiques à J-30, J-15 et J-7 avant chaque échéance (contrat ou paiement) — email et/ou WhatsApp envoyés au client sans action manuelle.</div></div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
   ${can("n8n") ? `<div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>` : ""}
@@ -5645,6 +5651,7 @@ td.ced input {
               ? await apiList("contacts/columns?folder_id=" + encodeURIComponent(fid))
               : (await apiList("contacts/columns")).filter((c) => !c.folder_id);
           window._CSEL = new Set();
+          await this.segLoad(); // v5.25 : segments sauvegardés (chargés avant le rendu)
           this.cView();
         },
         async cSearch(q) {
@@ -5741,8 +5748,9 @@ td.ced input {
           const dsh = (v) => (v === "" || v === undefined || v === null ? '<span class="mut">—</span>' : e(v));
           const fol = fid && fid !== "none" ? fd.find((f) => String(f.id) === fid) : null;
           // Barre d'actions groupées : tout cocher, déplacer, supprimer la sélection, tout supprimer
+          const segbar = V.segBar(); // v5.25 : segments sauvegardés
           const selbar =
-            `<div class="card selbar"><label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><button class="s sdel" ${sel.size ? "" : "disabled"} onclick="V.cDelSel()" title="Supprimer les contacts cochés — une confirmation est demandée">${ic("trash")} Supprimer${sel.size ? " (" + sel.size + ")" : ""}</button>${rows.length ? `<button class="s sdel" onclick="V.cDelAll()" title="Supprimer tous les contacts affichés — une confirmation est demandée">${ic("trash")} Tout supprimer (${rows.length})</button>` : ""}</div>`;
+            `<div class="card selbar">${segbar}<label class="selall"><input type="checkbox" ${allOn ? "checked" : ""} onchange="V.cSelAll(this.checked)">Tout cocher</label><span class="bd ${sel.size ? "in" : ""}">${sel.size} sélectionné${sel.size > 1 ? "s" : ""}</span><span class="mut">Déplacer vers :</span><select id="selfd"><option value="">— Sans dossier —</option>${fd.map((f) => `<option value="${f.id}">${e(f.name)}</option>`).join("")}</select><button class="p" ${sel.size ? "" : "disabled"} onclick="V.cMove()">${ic("folder")} Déplacer${sel.size ? " (" + sel.size + ")" : ""}</button><button class="s sdel" ${sel.size ? "" : "disabled"} onclick="V.cDelSel()" title="Supprimer les contacts cochés — une confirmation est demandée">${ic("trash")} Supprimer${sel.size ? " (" + sel.size + ")" : ""}</button>${rows.length ? `<button class="s sdel" onclick="V.cDelAll()" title="Supprimer tous les contacts affichés — une confirmation est demandée">${ic("trash")} Tout supprimer (${rows.length})</button>` : ""}</div>`;
           const vis = this.cCols();
           const th = (k, l) => `<th class="sor" onclick="V.cSort('${k}')">${l}${S.k === k ? (S.d < 0 ? " ↓" : " ↑") : ""}</th>`;
           // Colonne personnalisée : renommer / supprimer au survol de l'en-tête (façon Google Sheets)
@@ -6314,7 +6322,12 @@ td.ced input {
             CF(fd),
             (b) => {
               const cd = V.ccCollect(null);
-              return api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null, custom_data: JSON.stringify(cd) });
+              // v5.25 : détection de doublon (même email ou téléphone) avant création
+              return V.dupAsk(null, b.email, b.phone).then((ok0) =>
+                ok0
+                  ? api("contacts", "POST", { ...b, statut: b.statut || "Nouveau", envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null, custom_data: JSON.stringify(cd) })
+                  : { error: "Création annulée — un contact avec le même email ou téléphone existe déjà (voir la liste pour le retrouver)." },
+              );
             },
             inF ? { folder_id: +inF[1] } : {},
           );
@@ -6390,12 +6403,14 @@ td.ced input {
           const H = await api("contacts/" + id + "/history");
           if (H.error) return M("Erreur", "", alertBox("Erreur", e(H.error), "er"));
           const c = H.contact;
+          window._CFICHE = c; // v5.25 : pour rafraîchir la carte documents après un ajout
           // v5.2 : les colonnes GLOBALES s'affichent aussi pour un contact sans dossier
           const ccols = c.folder_id
             ? await apiList("contacts/columns?folder_id=" + c.folder_id)
             : (await apiList("contacts/columns")).filter((x) => !x.folder_id);
           window.CHT = H;
           const ses = await api("chat/sessions").catch(() => []); // v5.4 : vide si le compte n'a pas accès à l'IA
+          const cd0 = await api("docs?contact_id=" + id).catch(() => ({ docs: [] })); // v5.25 : fichiers + notes vocales de la fiche
           const em = String(c.email || "").toLowerCase(),
             dg = (x) => String(x || "").replace(/\D/g, ""),
             t9 = (x) => dg(x).slice(-9);
@@ -6420,6 +6435,7 @@ td.ced input {
               ? [{ ic: "mail", lb: "Envoyer un email", fn: `V.mailCompose({to:'${e(String(c.email).trim().replace(/['"\\]/g, ""))}'})` }]
               : [],
             can("docs") ? [{ ic: "clip", lb: "Envoyer un fichier", fn: `V.cFile(${id})` }] : [],
+            [{ ic: "copy", lb: "Envoyer un message (modèle)", fn: `V.relance('contact',${id})` }],
           ), "p");
           M(
             e(c.name),
@@ -6437,8 +6453,9 @@ td.ced input {
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
+  ${V.cFilesCard(c, cd0.docs || [])}
   <div class="card"><h3>${T("Devis & Factures")}</h3><div class="sub">PDF professionnel avec votre logo, vos coordonnées, la TVA et les conditions de paiement — téléchargeable et envoyer par email.</div>
-  ${invs.length ? invs.map((x) => `<div class="row"><span><b>${e(x.number || "")}</b> <span class="bd ${x.status === "payé" ? "ok" : x.status === "envoyé" ? "in" : ""}">${e(x.status || "brouillon")}</span><br><small class="mut">${x.type === "facture" ? "Facture" : "Devis"} · ${fd(x.created)} · ${money(x.total)} · TVA ${e(String(x.tva))} %</small></span><span style="display:inline-flex;gap:6px;flex-wrap:wrap"><a href="/api/invoices/${x.id}/pdf" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")} ${T("Télécharger PDF")}</button></a><button class="s" onclick="V.invEmail(${x.id})">${ic("send")} ${T("Envoyer par email")}</button><button class="s d" onclick="V.invForm(${id},'${e(x.type)}',${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('invoices',${x.id})">${ic("trash")}</button></span></div>`).join("") : '<div class="mut">Aucun devis ni facture pour ce client — créez le premier ci-dessous.</div>'}
+  ${invs.length ? invs.map((x) => `<div class="row"><span><b>${e(x.number || "")}</b> <span class="bd ${x.status === "payé" ? "ok" : x.status === "envoyé" ? "in" : ""}">${e(x.status || "brouillon")}</span>${x.sign_status ? ` <span class="bd ${x.sign_status === "accepté" ? "ok" : "er"}">${x.sign_status === "accepté" ? "signé ✓" : "refusé"}${x.sign_name ? " · " + e(x.sign_name) : ""}</span>` : ""}<br><small class="mut">${x.type === "facture" ? "Facture" : "Devis"} · ${fd(x.created)} · ${money(x.total)} · TVA ${e(String(x.tva))} %</small></span><span style="display:inline-flex;gap:6px;flex-wrap:wrap"><a href="/api/invoices/${x.id}/pdf" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")} ${T("Télécharger PDF")}</button></a><button class="s" title="Lien de signature électronique — le client accepte en ligne" onclick="V.signLink(${x.id})">${ic("edit")} ${T("Signature")}</button><button class="s" onclick="V.invEmail(${x.id})">${ic("send")} ${T("Envoyer par email")}</button><button class="s d" onclick="V.invForm(${id},'${e(x.type)}',${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('invoices',${x.id})">${ic("trash")}</button></span></div>`).join("") : '<div class="mut">Aucun devis ni facture pour ce client — créez le premier ci-dessous.</div>'}
   <div class="chips" style="margin-top:10px"><button class="p" onclick="V.invForm(${id},'devis')">${ic("plus")} ${T("Nouveau devis")}</button><button class="p" onclick="V.invForm(${id},'facture')">${ic("plus")} ${T("Nouvelle facture")}</button></div></div>
   <div><div class="tabs" id="ctabs">${[
     ["hist", "Historique complet"],
@@ -6537,9 +6554,12 @@ td.ced input {
           form(
             "Modifier le contact",
             CF(fd),
-            (b) => {
+            async (b) => {
               // v5.2 : les valeurs des colonnes personnalisées sont enregistrées avec la fiche
               const cd = V.ccCollect(c && c.custom_data);
+              // v5.25 : détection de doublon (même email ou téléphone) avant enregistrement
+              const ok0 = await V.dupAsk(id, b.email, b.phone);
+              if (!ok0) return { error: "Modification annulée — un AUTRE contact utilise déjà le même email ou téléphone." };
               return api("contacts/" + id, "PUT", { ...b, envois: b.envois === "" || b.envois === undefined ? 0 : +b.envois || 0, folder_id: b.folder_id || null, custom_data: JSON.stringify(cd) });
             },
             c,
@@ -6618,7 +6638,7 @@ td.ced input {
               l
                 .map((x) => {
                   const [lb, cl2] = V.cst(x);
-                  return `<tr><td><b>${e(x.name)}</b><br><small class="mut">${e(x.reference || "")}</small></td><td>${cn(x.contact_id, x.contact_name)}</td><td>${e(x.type || "")}</td><td>${e(x.insurer || "")}</td><td class="num">${x.premium ? money(x.premium) : "—"}</td><td>${e(x.expiry || "—")}</td><td><span class="bd ${cl2}">${e(lb)}</span></td><td class="num"><button class="s d" onclick="V.editContract(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contracts',${x.id})">${ic("trash")}</button></td></tr>`;
+                  return `<tr><td><b>${e(x.name)}</b><br><small class="mut">${e(x.reference || "")}</small></td><td>${cn(x.contact_id, x.contact_name)}</td><td>${e(x.type || "")}</td><td>${e(x.insurer || "")}</td><td class="num">${x.premium ? money(x.premium) : "—"}</td><td>${e(x.expiry || "—")}</td><td><span class="bd ${cl2}">${e(lb)}</span></td><td class="num"><button class="s" title="Relancer le client (modèle de message)" onclick="V.relance('contract',${x.id})">${ic("send")}</button><button class="s d" onclick="V.editContract(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('contracts',${x.id})">${ic("trash")}</button></td></tr>`;
                 })
                 .join("") ||
               '<tr><td colspan=8 class="empty">Aucun contrat. Chaque contrat arrivant à expiration (dans les ' +
@@ -6684,7 +6704,7 @@ td.ced input {
                       .map(([v, lb]) => `<option value="${v}"${v == x.status ? " selected" : ""}>${lb}</option>`)
                       .join(
                         "",
-                      )}</select></td><td class="num"><button class="s d" onclick="V.editPayment(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('payments',${x.id})">${ic("trash")}</button></td></tr>`,
+                      )}</select></td><td class="num"><button class="s" title="Relancer le client (modèle de message)" onclick="V.relance('payment',${x.id})">${ic("send")}</button><button class="s d" onclick="V.editPayment(${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('payments',${x.id})">${ic("trash")}</button></td></tr>`,
                 )
                 .join("") || '<tr><td colspan=8 class="empty">Aucun paiement. Chaque échéance dépassée déclenche une alerte de retard automatique.</td></tr>'
             }</tbody></table></div></div>`,
@@ -8022,6 +8042,388 @@ td.ced input {
               .catch(() => { if (go) go.disabled = false; toast("Envoi impossible — vérifiez la connexion"); });
           });
         },
+        // ===== v5.25 : recherche globale =====
+        _gsT: 0,
+        async gsearch(v0) {
+          const w = $("#gsres");
+          if (!w) return;
+          if (!window._GSB) {
+            window._GSB = 1;
+            document.addEventListener("click", (e0) => {
+              if (!e0.target.closest(".gs0")) {
+                const w0 = document.getElementById("gsres");
+                if (w0) w0.style.display = "none";
+              }
+            });
+          }
+          clearTimeout(window._gsT);
+          const q0 = String(v0 || "").trim();
+          if (q0.length < 2) {
+            w.style.display = "none";
+            w.innerHTML = "";
+            return;
+          }
+          window._gsT = setTimeout(async () => {
+            const r = await api("search?q=" + encodeURIComponent(q0)).catch(() => ({}));
+            const row = (lb, ic0, x, go) => `<div class="gsr" onclick="document.getElementById('gsres').style.display='none';${go}">${ic(ic0)}<div style="min-width:0"><b>${e(V.gsLb(lb, x))}</b><small>${e(V.gsSub(lb, x))}</small></div><span class="bd" style="margin-left:auto;flex-shrink:0">${lb}</span></div>`;
+            const out = [];
+            (r.contacts || []).forEach((x) => out.push(row("Contact", "users", x, "location.hash='#contact/" + x.id + "'")));
+            (r.contracts || []).forEach((x) => out.push(row("Contrat", "shield", x, "location.hash='" + (x.contact_id ? "#contact/" + x.contact_id : "#contracts") + "'")));
+            (r.invoices || []).forEach((x) => out.push(row(x.type === "facture" ? "Facture" : "Devis", "file", x, "location.hash='" + (x.contact_id ? "#contact/" + x.contact_id : "#contacts") + "'")));
+            (r.payments || []).forEach((x) => out.push(row("Paiement", "card", x, "location.hash='" + (x.contact_id ? "#contact/" + x.contact_id : "#payments") + "'")));
+            w.innerHTML = out.join("") || '<div class="gsr" style="color:var(--mu);cursor:default">Aucun résultat.</div>';
+            w.style.display = "block";
+          }, 250);
+        },
+        gsLb(lb, x) {
+          return lb === "Contact" ? (x.name || "?") : lb === "Contrat" ? (x.name || "") : lb === "Paiement" ? (x.label || "") : (x.number || "#" + x.id);
+        },
+        gsSub(lb, x) {
+          return lb === "Contact"
+            ? [x.company, x.email, x.phone].filter(Boolean).join(" · ")
+            : lb === "Contrat"
+              ? [x.reference, x.expiry ? "échéance " + x.expiry : "", x.contact_name].filter(Boolean).join(" · ")
+              : lb === "Paiement"
+                ? [x.contact_name, x.due ? "échéance " + x.due : "", money(x.amount)].filter(Boolean).join(" · ")
+                : [x.contact_name, money(x.total), x.status].filter(Boolean).join(" · ");
+        },
+        // ===== v5.25 : page Modèles de messages =====
+        async tpl() {
+          const [l, rc] = await Promise.all([apiList("templates"), api("reminders").catch(() => null)]);
+          const KIND = { relance: "Relance", bienvenue: "Bienvenue", renouvellement: "Renouvellement", autre: "Autre" };
+          const remc = rc && !rc.error
+            ? `<div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Rappels automatiques d'échéances</h3><div class="sub">À J-30, J-15 et J-7 avant l'expiration d'un contrat ou d'un paiement : email et/ou WhatsApp au client, sans action manuelle.</div></div><label style="display:flex;align-items:center;gap:8px;font-size:13px"><input id="remon" type="checkbox" style="width:auto"${rc.on ? " checked" : ""}> Activés</label></div>
+  <div class="two" style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:1;min-width:220px"><label>Jours avant l'échéance</label><input id="remdays" value="${e(rc.days.join(","))}" placeholder="30,15,7"></div><div style="flex:1;min-width:220px"><label>Canaux</label><div style="display:flex;gap:14px;margin-top:8px"><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input id="remm" type="checkbox" style="width:auto"${rc.channels.includes("email") ? " checked" : ""}> Email${rc.mail_ok ? "" : " (boîte non connectée)"}</label><label style="display:flex;align-items:center;gap:6px;font-size:13px"><input id="remw" type="checkbox" style="width:auto"${rc.channels.includes("whatsapp") ? " checked" : ""}> WhatsApp${rc.wa_ok ? "" : " (non configuré)"}</label></div></div></div>
+  <div class="two" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:4px"><div style="flex:1;min-width:260px"><label>Message contrat (variables autorisées)</label><textarea id="remc" rows="3" style="width:100%;resize:vertical">${e(rc.msg_contract || "Bonjour {prenom}, votre contrat « {contrat} » arrive à échéance le {echeance}. Contactez-nous pour le renouveler. — {entreprise}")}</textarea></div><div style="flex:1;min-width:260px"><label>Message paiement</label><textarea id="remp" rows="3" style="width:100%;resize:vertical">${e(rc.msg_payment || "Bonjour {prenom}, le règlement de {montant} ({objet}) est prévu le {echeance}. Merci de nous confirmer. — {entreprise}")}</textarea></div></div>
+  <div class="chips" style="margin-top:10px"><button class="p" onclick="V.remSave()">${ic("check")} Enregistrer</button><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester maintenant</button></div>
+  ${rc.history && rc.history.length ? `<div style="margin-top:10px"><b style="font-size:13px">Derniers envois</b>${rc.history.slice(0, 8).map((x) => `<div class="row"><span><b>${e(x.contact_name || x.who || "?")}</b> <small class="mut">${x.kind === "contract" ? "contrat" : "paiement"} · J-${x.days} · ${x.channel}</small></span><span class="bd ${x.status === "envoyé" ? "ok" : "er"}">${e(x.status)}${x.error ? " — " + e(x.error).slice(0, 60) : ""}</span></div>`).join("")}</div>` : '<div class="mut" style="margin-top:8px;font-size:12.5px">Aucun rappel envoyé pour le moment — les envois partent automatiquement quand une échéance atteint J-30, J-15 ou J-7.</div>'}
+  </div>`
+            : "";
+          M(
+            T("Modèles de messages"),
+            '<button class="p" onclick="V.tplForm()">' + ic("plus") + " Nouveau modèle</button>",
+            remc +
+              (l.length
+                ? l
+                    .map(
+                      (x) =>
+                        `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:6px"><div style="min-width:0"><h3>${e(x.name)} <span class="bd">${e(KIND[x.kind] || x.kind)}</span>${x.channel !== "both" ? ` <span class="bd in">${x.channel === "email" ? "Email" : "WhatsApp"}</span>` : ""}</h3>${x.subject ? `<div class="mut" style="font-size:12.5px">Sujet : ${e(x.subject)}</div>` : ""}</div><div class="act"><button class="s" onclick="V.tplForm(${x.id})">${ic("edit")} Modifier</button><button class="g d s" onclick="V.tplDel(${x.id})">${ic("trash")}</button></div></div><pre style="white-space:pre-wrap;font-family:inherit;margin:0;font-size:13.5px">${e(x.body)}</pre></div>`,
+                    )
+                    .join("")
+                : alertBox("Aucun modèle", "Créez vos modèles de relance, bienvenue, renouvellement… avec les variables {prenom}, {echeance}, {montant}. Ils sont proposés au bouton « Relancer » sur les contrats et paiements.", "in")),
+            "Variables disponibles : {prenom} {nom} {echeance} {montant} {contrat} {entreprise} — remplacées automatiquement à l'envoi.",
+          );
+        },
+        async tplForm(id) {
+          const l = await apiList("templates");
+          const x = l.find((t) => String(t.id) === String(id)) || {};
+          form(
+            id ? "Modifier le modèle" : "Nouveau modèle",
+            [
+              ["name", "Nom du modèle"],
+              ["kind", "Type", "select", [["relance", "Relance"], ["bienvenue", "Bienvenue"], ["renouvellement", "Renouvellement"], ["autre", "Autre"]]],
+              ["channel", "Canal", "select", [["both", "Email + WhatsApp"], ["email", "Email seulement"], ["whatsapp", "WhatsApp seulement"]]],
+              ["subject", "Sujet (email) — variables autorisées"],
+              ["body", "Message — variables : {prenom} {nom} {echeance} {montant} {contrat} {entreprise}", "area"],
+            ],
+            (b2) => (id ? api("templates/" + id, "PUT", b2) : api("templates", "POST", b2)),
+            x,
+          );
+        },
+        tplDel(id) {
+          if (!confirm("Supprimer ce modèle ?")) return;
+          (async () => {
+            const r = await api("templates/" + id, "DELETE");
+            toast(r.error ? "Erreur : " + r.error : "Modèle supprimé");
+            route();
+          })();
+        },
+        async remSave() {
+          const g = (i0) => (($(i0) || {}).value || "");
+          const r = await api("reminders/config", "POST", {
+            on: !$("#remon") || $("#remon").checked,
+            days: g("#remdays").split(",").map((x) => parseInt(x.trim(), 10) || 0).filter((x) => x > 0),
+            channels: [$("#remm") && $("#remm").checked ? "email" : "", $("#remw") && $("#remw").checked ? "whatsapp" : ""].filter(Boolean),
+            msg_contract: g("#remc"),
+            msg_payment: g("#remp"),
+          });
+          toast(r.error ? "Erreur : " + r.error : "Configuration des rappels enregistrée");
+          route();
+        },
+        async remRun() {
+          const b0 = $("#remrun");
+          if (b0) b0.disabled = true;
+          const r = await api("reminders/run", "POST", {}).catch(() => ({ error: "serveur injoignable" }));
+          if (b0) b0.disabled = false;
+          if (r.error) return toast("Erreur : " + r.error);
+          if (r.skip) return toast(r.skip);
+          toast(r.envoyes ? r.envoyes + " rappel(s) envoyé(s)" : "Aucune échéance à J-30/15/7 aujourd'hui");
+        },
+        // ===== v5.25 : relance d'un client avec un modèle (contrat, paiement ou fiche) =====
+        async relance(kind, id) {
+          const l = await apiList("templates");
+          const tpl0 = l.filter((t) => (kind === "contact" ? true : ["relance", "renouvellement"].includes(t.kind)));
+          if (!tpl0.length) return toast("Créez d'abord un modèle dans « Modèles » (menu de gauche)");
+          let obj, c;
+          if (kind === "contact") {
+            obj = await api("contacts/" + id);
+            c = obj && obj.id ? obj : null;
+          } else {
+            obj = await api(kind === "contract" ? "contracts/" + id : "payments/" + id);
+            c = obj && obj.contact_id ? await api("contacts/" + obj.contact_id).catch(() => null) : null;
+          }
+          if (!c || !c.id) return toast("Ce " + (kind === "contract" ? "contrat" : kind === "payment" ? "paiement" : "client") + " n'est lié à aucun client connu");
+          const v = V.tplVars(c, obj, kind);
+          window._REL = { kind, id, obj, c, tpl0, sel: tpl0[0], chan: c.email && can("mail") ? "email" : "whatsapp" };
+          const sub2 = kind === "contract" ? "contrat « " + e(obj.name || "") + " » · échéance " + e(obj.expiry || "—") : kind === "payment" ? e(obj.label || "") + " · " + money(obj.amount) + " · échéance " + e(obj.due || "—") : e(c.company || c.email || c.phone || "");
+          dlg(`<div class="dhead"><div><h3>Envoyer un message au client</h3><div class="sub">${e(c.name || "Client")} — ${sub2}</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">
+  <label>Modèle</label><select id="reltpl" onchange="V.relTpl(this.value)">${tpl0.map((t) => `<option value="${t.id}"${String(t.id) === String(window._REL.sel.id) ? " selected" : ""}>${e(t.name)}</option>`).join("")}</select>
+  <label>Canal d'envoi</label><div class="chips"><button type="button" class="s${window._REL.chan === "email" ? " on" : ""}" id="relm" onclick="V.relChan('email')">${ic("mail")} Email${c.email ? "" : " (pas d'adresse)"}</button><button type="button" class="s${window._REL.chan === "whatsapp" ? " on" : ""}" id="relw" onclick="V.relChan('whatsapp')">${ic("wa")} WhatsApp${c.whatsapp || c.phone ? "" : " (pas de numéro)"}</button></div>
+  <label>Sujet (email)</label><input id="relsubj">
+  <label>Message (modifiable)</label><textarea id="relbody" rows="9" style="width:100%;resize:vertical;min-height:140px"></textarea>
+  </div><div class="fa"><button class="g" onclick="cl()">Annuler</button><button class="p" id="relgo" onclick="V.relGo()">${ic("send")} Envoyer</button></div></form>`, 1);
+          V.relTpl(String(window._REL.sel.id));
+        },
+        relTpl(id0) {
+          const R = window._REL;
+          if (!R) return;
+          const t = (R.tpl0 || []).find((x) => String(x.id) === String(id0));
+          if (!t) return;
+          R.sel = t;
+          const ta = $("#relbody");
+          const su = $("#relsubj");
+          if (ta) ta.value = V.tplRend(t.body || "", V.tplVars(R.c, R.obj, R.kind));
+          if (su) su.value = V.tplRend(t.subject || "", V.tplVars(R.c, R.obj, R.kind));
+        },
+        relChan(ch0) {
+          const R = window._REL;
+          if (!R) return;
+          R.chan = ch0;
+          const m0 = $("#relm"), w0 = $("#relw");
+          if (m0) m0.classList.toggle("on", ch0 === "email");
+          if (w0) w0.classList.toggle("on", ch0 === "whatsapp");
+        },
+        async relGo() {
+          const R = window._REL;
+          if (!R) return;
+          const body0 = ($("#relbody") || {}).value || "";
+          const sub0 = ($("#relsubj") || {}).value || "Message de " + (CFG.company || "votre contact");
+          const btn = $("#relgo");
+          if (btn) btn.disabled = true;
+          let r;
+          if (R.chan === "email") {
+            if (!R.c.email) {
+              if (btn) btn.disabled = false;
+              return toast("Ce client n'a pas d'adresse email — choisissez WhatsApp ou complétez sa fiche");
+            }
+            r = await api("emails/send", "POST", { to: R.c.email, subject: sub0, body: body0, sig: "1" });
+          } else {
+            const num = R.c.whatsapp || R.c.phone;
+            if (!num) {
+              if (btn) btn.disabled = false;
+              return toast("Ce client n'a pas de numéro — choisissez Email ou complétez sa fiche");
+            }
+            r = await api("waha/send", "POST", { chat: num, text: body0 });
+          }
+          if (btn) btn.disabled = false;
+          if (r && r.error) return toast("Erreur : " + r.error);
+          toast("Message envoyé à " + (R.c.name || "client"));
+          cl();
+          api("activities", "POST", { contact_id: R.c.id, type: R.chan === "email" ? "Email" : "WhatsApp", text: "Message envoyé avec le modèle « " + R.sel.name + " »" }).catch(() => {});
+        },
+        tplVars(c, obj, kind) {
+          return {
+            prenom: String(c.prenom || String(c.name || "").split(" ")[0] || "client").trim(),
+            nom: c.name || "",
+            echeance: kind === "contract" ? (obj.expiry || "") : kind === "payment" ? (obj.due || "") : "",
+            montant: kind === "contract" ? (obj.premium ? money(obj.premium) : "") : kind === "payment" ? money(obj.amount) : "",
+            contrat: kind === "contract" ? (obj.name || "") : kind === "payment" ? (obj.label || "") : "",
+            entreprise: CFG.company || "notre équipe",
+          };
+        },
+        tplRend(body, v) {
+          return String(body || "").replace(/\{(\w+)\}/g, (m0, k0) => (v[k0] !== undefined && v[k0] !== null && String(v[k0]) !== "" ? String(v[k0]) : m0));
+        },
+        // ===== v5.25 : doublons (même email ou téléphone) =====
+        async dupAsk(editId, email, phone) {
+          const em = String(email || "").trim(), ph = String(phone || "").trim();
+          if (!em && !ph) return 1;
+          const r = await api("contacts/dup?email=" + encodeURIComponent(em) + "&phone=" + encodeURIComponent(ph)).catch(() => ({ dupes: [] }));
+          const ds = (r.dupes || []).filter((x) => String(x.id) !== String(editId || "x"));
+          if (!ds.length) return 1;
+          const lbl = ds.map((x) => "« " + (x.name || x.email || x.phone || "#" + x.id) + " »").join(", ");
+          return confirm("Doublon possible : " + lbl + " utilise déjà le même email ou numéro.\n\nOK = enregistrer quand même · Annuler = revenir au formulaire");
+        },
+        // ===== v5.25 : segments sauvegardés =====
+        segBar() {
+          const segs = window._SEGS || [];
+          if (!segs.length) return "";
+          const cur = window._SEGON || 0;
+          return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;flex:1 1 100%;margin-bottom:8px"><span class="mut" style="font-size:12px">Segments :</span>${segs.map((x) => `<button class="s${String(cur) === String(x.id) ? " on" : ""}" onclick="V.segGo(${x.id})" title="Appliquer ce segment">${ic("users")} ${e(x.name)}</button>`).join("")}<button class="s" onclick="V.segSave()" title="Enregistrer la vue actuelle comme segment">${ic("plus")} Enregistrer la vue</button>${cur ? `<button class="g d s" onclick="V.segDel(${cur})" title="Supprimer le segment actif">${ic("trash")}</button>` : ""}</div>`;
+        },
+        async segLoad() {
+          try { window._SEGS = await apiList("segments"); } catch { window._SEGS = []; }
+        },
+        async segGo(id0) {
+          const x = (window._SEGS || []).find((s0) => String(s0.id) === String(id0));
+          if (!x) return;
+          window._SEGON = x.id;
+          let f0 = {};
+          try { f0 = JSON.parse(x.filt || "{}"); } catch {}
+          window._CQ = f0.q || "";
+          window._SEGEXP = f0.exp ? +f0.exp : 0;
+          window._CROWS = await apiList("contacts?q=" + encodeURIComponent(window._CQ));
+          if (window._SEGEXP) {
+            // segment type « clients auto expirant ce mois-ci » : filtre via les contrats actifs
+            const ctr = await apiList("contracts").catch(() => []);
+            const t0 = new Date().toISOString().slice(0, 10);
+            const lim = new Date(Date.now() + window._SEGEXP * 864e5).toISOString().slice(0, 10);
+            const ids = new Set(ctr.filter((y) => y.status === "actif" && y.expiry && y.expiry >= t0 && y.expiry <= lim).map((y) => String(y.contact_id)));
+            window._CROWS = (window._CROWS || []).filter((y) => ids.has(String(y.id)));
+          }
+          window._CVIEW = "table";
+          window._CF = "all";
+          location.hash = "#contacts/all";
+          this.cView();
+        },
+        async segSave() {
+          const nm = prompt("Nom du segment (ex. Clients auto expirant ce mois-ci) :", window._SEGEXP ? "Clients auto expirant ce mois-ci" : "Segment " + new Date().toLocaleDateString("fr-FR"));
+          if (!nm) return;
+          const filt = { q: window._CQ || "" };
+          if (window._SEGEXP) filt.exp = window._SEGEXP;
+          const r = await api("segments", "POST", { name: nm, filt });
+          if (r.error) return toast("Erreur : " + r.error);
+          toast("Segment enregistré");
+          window._SEGON = r.id;
+          await V.segLoad();
+          route();
+        },
+        async segDel(id0) {
+          if (!confirm("Supprimer ce segment ? La liste des contacts n'est pas touchée.")) return;
+          await api("segments/" + id0, "DELETE");
+          window._SEGON = 0;
+          await V.segLoad();
+          route();
+        },
+        // ===== v5.25 : notes vocales + fichiers sur la fiche client =====
+        cFilesCard(c, docs) {
+          const au0 = docs.filter((x) => String(x.mime || "").startsWith("audio/"));
+          const fl = docs.filter((x) => !String(x.mime || "").startsWith("audio/"));
+          const canRec = typeof MediaRecorder !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
+          return `<div class="card"><h3>Notes vocales & fichiers du client</h3><div class="sub">Enregistrez une note vocale ou joignez un fichier : ils restent attachés à cette fiche (stockés dans le dossier data du CRM).</div><div class="chips">${canRec ? `<button class="s" id="crecb" onclick="V.cRec(${c.id})">${ic("mic")} Note vocale</button>` : ""}<button class="s" onclick="document.getElementById('cff2').click()">${ic("clip")} Joindre un fichier</button><input id="cff2" type="file" hidden onchange="V.cFileUp2(this.files[0],${c.id})"><button class="s" onclick="V.cDocLink(${c.id})">${ic("folder")} Lier un document du CRM</button></div>
+  ${au0.length ? au0.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b><br><small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><audio controls preload="none" src="/api/docs/${x.id}/file" style="height:36px;max-width:240px"></audio></div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucune note vocale — cliquez sur « Note vocale » pour enregistrer depuis le micro.</div>'}
+  ${fl.length ? fl.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b> <small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><span style="display:inline-flex;gap:6px"><a href="/api/docs/${x.id}/file" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")}</button></a><button class="g d s" title="Détacher de la fiche (le document reste dans Documents)" onclick="V.cDocDetach(${x.id},'${jsq(x.name)}',${c.id})">${ic("x")}</button></span></div>`).join("") : (au0.length ? "" : '<div class="mut" style="font-size:12.5px">Aucun fichier joint — joignez-en un ou liez un document existant.</div>')}
+  </div>`;
+        },
+        async cRec(id) {
+          if (window._REC && window._REC.rec) {
+            window._REC.rec.stop();
+            return;
+          }
+          try {
+            const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+            const rec = new MediaRecorder(st);
+            const chunks = [];
+            rec.ondataavailable = (e0) => chunks.push(e0.data);
+            rec.onstop = async () => {
+              st.getTracks().forEach((t0) => t0.stop());
+              const b0 = new Blob(chunks, { type: rec.mimeType || "audio/webm" });
+              window._REC = null;
+              const btn = $("#crecb");
+              if (btn) btn.innerHTML = ic("mic") + " Note vocale";
+              const ext = String(rec.mimeType || "").includes("mp4") ? "m4a" : "webm";
+              const d0 = new Date();
+              const nm = "Note vocale — " + d0.getFullYear() + "-" + String(d0.getMonth() + 1).padStart(2, "0") + "-" + String(d0.getDate()).padStart(2, "0") + " " + String(d0.getHours()).padStart(2, "0") + "h" + String(d0.getMinutes()).padStart(2, "0") + "." + ext;
+              const fd = new FormData();
+              fd.append("file", b0, nm);
+              fd.append("contact_id", String(id));
+              const j = await fetch("/api/docs", { method: "POST", body: fd, credentials: "same-origin" }).then((x0) => x0.json().catch(() => ({})));
+              if (j.error) return toast("Erreur : " + j.error);
+              toast("Note vocale enregistrée sur la fiche");
+              V.cFilesRefresh(id);
+            };
+            rec.start();
+            window._REC = { rec };
+            const btn = $("#crecb");
+            if (btn) btn.innerHTML = ic("x") + " Arrêter l'enregistrement…";
+            toast("Enregistrement en cours — recliquez pour arrêter");
+          } catch (e0) {
+            toast("Micro indisponible : " + (e0.message || e0));
+          }
+        },
+        async cFileUp2(f0, id) {
+          if (!f0) return;
+          const fd = new FormData();
+          fd.append("file", f0);
+          fd.append("contact_id", String(id));
+          const j = await fetch("/api/docs", { method: "POST", body: fd, credentials: "same-origin" }).then((x0) => x0.json().catch(() => ({})));
+          if (j.error) return toast("Erreur : " + j.error);
+          toast("Fichier joint à la fiche");
+          V.cFilesRefresh(id);
+        },
+        async cFilesRefresh(id) {
+          // v5.25 : re-rend seulement la carte « Notes vocales & fichiers » après un ajout
+          const c = window._CFICHE;
+          const cd0 = await api("docs?contact_id=" + id).catch(() => ({ docs: [] }));
+          const card = Array.from(document.querySelectorAll(".card")).find((x) => x.querySelector("h3") && x.querySelector("h3").textContent.includes("Notes vocales"));
+          if (!c || String(c.id) !== String(id) || !card) return route();
+          const w = document.createElement("div");
+          w.innerHTML = V.cFilesCard(c, cd0.docs || []);
+          card.replaceWith(w.firstChild);
+        },
+        cDocLink(id) {
+          V.docPick(async (d0) => {
+            const r = await api("docs/" + d0.id, "PUT", { name: d0.name, contact_id: id });
+            if (r.error) return toast("Erreur : " + r.error);
+            toast("Document lié à la fiche");
+            V.cFilesRefresh(id);
+          });
+        },
+        async cDocDetach(did, name, id) {
+          const r = await api("docs/" + did, "PUT", { name, contact_id: null });
+          if (r.error) return toast("Erreur : " + r.error);
+          toast("Document détaché (il reste dans Documents)");
+          V.cFilesRefresh(id);
+        },
+        // ===== v5.25 : lien de signature d'un devis =====
+        async signLink(id) {
+          const r = await api("invoices/" + id + "/sign-link", "POST", {}).catch(() => null);
+          if (!r || r.error) return toast("Erreur : " + ((r && r.error) || "lien indisponible"));
+          dlg(`<div class="dhead"><div><h3>Lien de signature du devis</h3><div class="sub">Envoyez ce lien au client : il l'ouvre, entre son nom, accepte ou refuse — le statut du devis passe à « accepté » automatiquement et l'équipe est notifiée.</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody"><input id="sgurl" readonly value="${e(r.url)}" style="width:100%"><div class="chips" style="margin-top:10px"><button class="p" onclick="navigator.clipboard.writeText(document.getElementById('sgurl').value).then(() => toast('Lien copié'))">${ic("copy")} Copier le lien</button><button class="s" onclick="V.signMail('${e(r.url)}')">${ic("mail")} Envoyer par email</button></div><div class="mut" style="margin-top:10px;font-size:12.5px">Lien public sécurisé (token à 128 bits) — le client n'a aucun compte à créer.</div></div><div class="fa"><button class="s" onclick="cl()">Fermer</button></div></form>`, 1);
+        },
+        signMail(url) {
+          cl();
+          return V.mailCompose({ subject: "Votre devis à valider", body: "Bonjour,\n\nVous trouverez ici votre devis à valider :\n" + url + "\n\nOuvrez le lien, puis acceptez ou refusez — notre équipe est notifiée immédiatement.\n\nCordialement" });
+        },
+        // ===== v5.25 : notifications push =====
+        async pushOn() {
+          try {
+            if (!("serviceWorker" in navigator) || !("PushManager" in window)) return toast("Notifications non supportées par ce navigateur");
+            const p0 = await Notification.requestPermission();
+            if (p0 !== "granted") return toast("Autorisation refusée — activez les notifications dans les réglages du navigateur");
+            const reg = await navigator.serviceWorker.register("/sw.js");
+            const k = await api("push/key");
+            let sub;
+            try {
+              sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: V.urlB64(k.key) });
+            } catch (e0) {
+              return toast("Abonnement refusé par le navigateur : " + (e0.message || e0));
+            }
+            await api("push/subscribe", "POST", sub.toJSON ? sub.toJSON() : sub);
+            toast("Notifications activées sur cet appareil");
+            const b0 = $("#pushban");
+            if (b0) b0.remove();
+          } catch (e0) {
+            toast("Push indisponible : " + (e0.message || e0));
+          }
+        },
+        urlB64(k0) {
+          const p0 = (k0 + "=".repeat((4 - (k0.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/");
+          const raw = atob(p0);
+          const arr = new Uint8Array(raw.length);
+          for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
+          return arr.buffer;
+        },
         async mcFiles(inp) {
           const f2 = Array.from((inp && inp.files) || []);
           if (inp) inp.value = "";
@@ -8812,6 +9214,14 @@ td.ced input {
           const me = await api("auth/me");
           if (me && !me.error) ME = me;
         } catch {}
+        // v5.25 : notifications push — bannière d'activation discrète (une seule fois, mémorisée)
+        if ("serviceWorker" in navigator && "PushManager" in window && (location.protocol === "https:" || ["localhost", "127.0.0.1"].includes(location.hostname)) && typeof Notification !== "undefined" && Notification.permission === "default" && !localStorage.pushoff) {
+          const b9 = document.createElement("div");
+          b9.id = "pushban";
+          b9.style.cssText = "position:fixed;bottom:14px;right:14px;z-index:60;background:var(--crad,#fff);border:1px solid var(--line);border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(15,23,42,.18);display:flex;gap:10px;align-items:center;max-width:min(440px,92vw);font-size:13px;flex-wrap:wrap";
+          b9.innerHTML = '<span style="flex:1;min-width:180px">Recevoir les alertes du CRM sur cet appareil ?</span><button class="p" onclick="V.pushOn()">Activer</button><button class="s" onclick="localStorage.pushoff=1;document.getElementById(\'pushban\').remove()">Plus tard</button>';
+          document.body.appendChild(b9);
+        }
         // v5.5 : chip de compte dans la barre latérale — nom affiché + rôle
         acctUpd();
         const c = await api("config").catch(() => ({}));

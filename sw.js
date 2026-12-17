@@ -1,7 +1,7 @@
-// CRM v5.24 — service worker (PWA) : installe l'application sur téléphone, page hors-ligne.
+// CRM v5.25 — service worker (PWA) : installe l'application sur téléphone, page hors-ligne.
 // Stratégie : navigation → réseau puis cache puis page hors-ligne ; API GET → réseau puis cache
 // (données fraîches prioritaires) ; assets (icônes, polices) → cache d'abord. POST jamais intercepté.
-const CACHE = 'crm-v5.24';
+const CACHE = 'crm-v5.25';
 const PRECACHE = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-192.png', '/icons/maskable-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -54,4 +54,34 @@ self.addEventListener('fetch', (e) => {
         }),
     );
   }
+});
+
+// v5.25 : notifications push — message vide (sans chiffrement) : le service worker récupère le
+// dernier titre/texte dans /api/push/latest (avec le cookie de session) puis affiche la notification.
+self.addEventListener('push', (e) => {
+  e.waitUntil(
+    (async () => {
+      let t = 'Nouvelle notification du CRM';
+      let b = 'Ouvrez le CRM pour en savoir plus.';
+      try {
+        const r = await fetch('/api/push/latest', { credentials: 'include', cache: 'no-store' });
+        if (r.ok) {
+          const j = await r.json();
+          if (j && j.title) { t = j.title; b = j.body || ''; }
+        }
+      } catch {}
+      await self.registration.showNotification(t, { body: b, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'crm-alert', renotify: false });
+    })(),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  e.waitUntil(
+    (async () => {
+      const cl = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+      if (cl.length) return cl[0].focus();
+      return clients.openWindow('/');
+    })(),
+  );
 });

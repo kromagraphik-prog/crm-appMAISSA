@@ -6,6 +6,22 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## FONCTIONS NOUVELLES v5.25.0 (17 décembre 2026)
+
+1. **Rappels automatiques 30/15/7 jours** — moteur `runReminders()` : à chaque échéance (contrat actif `expiry` ou paiement non réglé `due`) atteignant exactement J-30, J-15 ou J-7, envoi email (boîte connectée SMTP) et/ou WhatsApp (WAHA/Cloud) au client avec message paramétrable (variables {prenom} {echeance} {montant} {contrat} {entreprise}). Planifié : au démarrage (45 s), toutes les heures, et à chaque visite (throttlé 30 min). Anti-spam : table `reminders` avec unicité (objet, jour, canal) ; une seule alerte interne récapitulative par jour. Configuration dans la rubrique **Modèles** (activation, jours, canaux, textes) + historique des envois.
+2. **Modèles de messages** — table `templates` + CRUD `/api/templates` ; 3 modèles créés au premier démarrage (Relance de paiement, Message de bienvenue, Rappel de renouvellement). Interface : nouvelle rubrique **Modèles** (nav) ; envoi réel via le bouton « Relancer » (contrats/paiements/fiche) : choix du modèle, du canal, aperçu rendu modifiable, envoi via `/api/emails/send` ou `/api/waha/send`, journalisé dans les activités du contact.
+3. **Tableau de bord chiffré** — `/api/stats` étendu (champs conservés) : `ca_mois` (paiements payés ce mois), `a_encaisser` (primes non réglées), `contrats_expirant_30j` + liste, `taux_renouvellement` (contrats expirés ≤ 6 mois ayant un successeur même client), `par_commercial` (colonne `contacts.owner` = créateur, CA joint). Affiché dans une carte dédiée de l'accueil.
+4. **Doublons** — import CSV : règle historique (email exact ou téléphone exact) + nouveau rapprochement par suffixe de 9 chiffres ; création/édition manuelle : `/api/contacts/dup` vérifie avant enregistrement, l'interface affiche la fiche en cause et demande confirmation (création possible en confirmant).
+5. **Signature électronique des devis** — colonnes `invoices.sign_token/sign_status/sign_name/sign_at` ; bouton « Signature » sur chaque ligne → lien public `/sign/<token>` (page autonome sans connexion, résumé du devis, nom + Accepter/Refuser) ; POST public `/api/sign/<token>` → statut « accepté », alerte + push à l'équipe, audit ; lien copiable et envoi par email prérempli.
+6. **Recherche globale** — `/api/search` (filtrée par les permissions de chaque rubrique) + barre unique dans l'en-tête de toutes les pages : résultats groupés Contact/Contrat/Devis-Facture/Paiement, navigation directe vers la fiche.
+7. **Segments sauvegardés** — table `segments` + CRUD ; barre « Segments » au-dessus du tableau des contacts : appliquer (recherche + filtre « expire sous N jours » côté navigateur), enregistrer la vue courante, supprimer ; segment d'exemple « Clients auto expirant ce mois-ci » créé au premier démarrage.
+8. **Notes vocales + fichiers sur la fiche** — colonne `docs.contact_id` ; carte « Notes vocales & fichiers » : enregistrement micro (MediaRecorder → `/api/docs` avec contact_id), fichiers joints, liaison d'un document existant, lecture `<audio>` intégrée, détachement sans suppression.
+9. **Notifications push** — Web Push VAPID implémenté sans dépendance (clés ECDSA P-256 générées au premier appel, JWT ES256 `ieee-p1363`, message vide + récupération du contenu par `/api/push/latest` depuis le service worker) ; tables `push_subs`/`push_queue` ; abonnement via bannière discrète (mémorisée), envoi automatique à chaque nouvelle alerte (notify), devis signé, rappels ; bouton « Tester » ; sw.js v5.25 (handlers push + notificationclick).
+
+Nouvelles tables : `templates`, `segments`, `reminders`, `push_subs`, `push_queue` ; nouvelles colonnes : `docs.contact_id`, `contacts.owner`, `invoices.sign_*`. OpenAPI étendue (LibreChat/n8n). Tests d'intégration étendus (modèles, segments, doublons, recherche, signature, rappels, push, stats).
+
+---
+
 ## CORRECTIFS v5.24.1 (16 décembre 2026)
 
 1. **« T is not a function » sur la page Paiements** — cause : la fonction de traduction globale `T()` (v5.24 multilingue) était **masquée** dans `V.payments()` par une variable locale `const T = today()` qui porte le même nom. Correction : variable locale renommée `tj` (déclaration + son usage `x.due < tj`). Vérifié : aucune autre fonction n'appelle `T()` tout en déclarant un `T` local (les autres `T` locaux — `tlRender`, `cst`, tableau de bord — n'appellent pas la traduction).
