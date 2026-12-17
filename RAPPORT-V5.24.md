@@ -6,6 +6,16 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## CORRECTIFS v5.24.1 (16 décembre 2026)
+
+1. **« T is not a function » sur la page Paiements** — cause : la fonction de traduction globale `T()` (v5.24 multilingue) était **masquée** dans `V.payments()` par une variable locale `const T = today()` qui porte le même nom. Correction : variable locale renommée `tj` (déclaration + son usage `x.due < tj`). Vérifié : aucune autre fonction n'appelle `T()` tout en déclarant un `T` local (les autres `T` locaux — `tlRender`, `cst`, tableau de bord — n'appellent pas la traduction).
+2. **Pièces jointes internes (documents stockés dans le data du CRM)** — le serveur savait déjà les joindre (`mailSend` accepte `attach: [ids]`, `/api/waha/file` accepte `doc_id` depuis longtemps) mais l'interface ne proposait que le téléversement de fichiers externes. Ajout : sélecteur **« Documents du CRM »** avec recherche, réutilisable — bouton dans le **composeur Email** (à côté de « Ajouter des fichiers », la pièce jointe part en pièce jointe SMTP) et bouton dans la **barre de saisie WhatsApp** (à côté du trombone, envoi via WAHA, le texte saisi sert de légende, l'historique se rafraîchit automatiquement).
+3. **Suppression d'un utilisateur** — la fonction existait côté serveur (avec gardes : impossible de supprimer son propre compte ni le dernier administrateur actif) mais le bouton était enfoui dans le menu « Actions ». Ajout : boutons directs **Modifier · Désactiver/Réactiver · Supprimer** visibles sur chaque carte utilisateur (confirmation demandée ; les fiches clients, tâches et historiques restent dans le CRM — seul le compte de connexion est supprimé).
+
+Testé : navigateur réel (Paiements s'affiche sans erreur, sélecteur de documents fonctionnel dans email et WhatsApp, boutons utilisateurs actifs) + `npm test` 29/29.
+
+---
+
 ## PHASE 1 — SÉCURITÉ (priorité maximale)
 
 ### 1.1 Mots de passe et clé API par défaut supprimés

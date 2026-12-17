@@ -1,6 +1,8 @@
 # CRM v5.24 — Modifications apportées
 
-Version 5.24.0, construite sur la v5.23. **Toutes les fonctions existantes sont conservées** — trois chantiers : **la sécurité** (priorité maximale), **la qualité du build et les tests**, et **les fonctions pour pouvoir vendre** (PDF devis/factures, PWA, multilingue, WhatsApp officiel en option, assistant de première installation, licences). Le code serveur est désormais découpé en modules (`src/`) et couvert par des tests automatiques (`npm test`).
+> **v5.24.1 — correctifs d'usage (16 décembre 2026)** : ① page **Paiements** réparée (une variable interne masquait la fonction de traduction — erreur « T is not a function ») ; ② **pièces jointes internes** : dans le composeur **Email** et dans la barre de saisie **WhatsApp**, un nouveau bouton « Documents du CRM » permet de joindre directement un fichier déjà stocké dans l'onglet Documents (dossier data), avec recherche — plus besoin de le retéléverser (WhatsApp : bouton à côté du trombone, le message saisi sert de légende) ; ③ page **Utilisateurs** : **Modifier / Désactiver / Supprimer** sont désormais des boutons directs visibles sur chaque carte (suppression refusée pour votre propre compte et pour le dernier administrateur actif ; les fiches clients et historiques restent conservés).
+
+Version 5.24.0 (corrigée en 5.24.1), construite sur la v5.23. **Toutes les fonctions existantes sont conservées** — trois chantiers : **la sécurité** (priorité maximale), **la qualité du build et les tests**, et **les fonctions pour pouvoir vendre** (PDF devis/factures, PWA, multilingue, WhatsApp officiel en option, assistant de première installation, licences). Le code serveur est désormais découpé en modules (`src/`) et couvert par des tests automatiques (`npm test`).
 
 ## 1. Sécurité — plus jamais d'identifiants par défaut
 

@@ -5393,7 +5393,7 @@ td.ced input {
   <label>Message</label><textarea id="mcb" rows="10" style="width:100%;resize:vertical;min-height:150px" placeholder="Écrivez votre message…">${e(pre.body || "")}</textarea>
   <label style="margin-top:6px">Pièces jointes <span class="mut" style="font-weight:400;font-size:11.5px">(fichiers stockés dans l'onglet Documents — max 20 Mo au total)</span></label>
   <div id="mcatts" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px"></div>
-  <button type="button" class="s" onclick="V.mcPick()">${ic("clip")} Ajouter des fichiers</button><input id="mcfiles" type="file" multiple hidden onchange="V.mcFiles(this)">
+  <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="s" onclick="V.mcPick()">${ic("clip")} Ajouter des fichiers</button><button type="button" class="s" onclick="V.mcPickDocs()">${ic("file")} Choisir dans les documents du CRM</button></div><input id="mcfiles" type="file" multiple hidden onchange="V.mcFiles(this)">
   <label style="display:flex;align-items:center;gap:9px;cursor:pointer;margin-top:8px"><input id="mcsg" type="checkbox" style="width:auto" checked> <span style="font-size:13.5px">Ajouter ma signature en fin de message</span></label>
   ${st.sigPreview ? `<div class="alert in" style="margin-top:8px">${ic("mail")}<div><b>Signature jointe</b><span style="font-size:12px;color:var(--mu);display:block">${e(st.sigPreview)}…</span><span style="font-size:11.5px;color:var(--mu)">Modifiable dans Réglages → Email → Signature.</span></div></div>` : ""}
   </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit" id="mcgo">${ic("send")} Envoyer l'email</button></div></form>`,
@@ -6668,7 +6668,7 @@ td.ced input {
         // ===== Paiements =====
         async payments() {
           const [l, c] = await Promise.all([apiList("payments"), apiList("contacts")]);
-          const T = today();
+          const tj = today(); // v5.24.1 : renommée — « T » masquait la fonction de traduction T() (bug « T is not a function »)
           M(
             T("Paiements"),
             '<button class="p" onclick="V.newPayment()">' + ic("plus") + " Nouveau paiement</button>",
@@ -6676,7 +6676,7 @@ td.ced input {
               l
                 .map(
                   (x) =>
-                    `<tr><td><b>${e(x.label)}</b></td><td>${cn(x.contact_id, x.contact_name)}</td><td class="num">${money(x.amount)}</td><td class="${!x.paid_at && x.due && x.due < T && x.status != "annulé" ? "late" : ""}">${e(x.due || "—")}</td><td>${e(x.paid_at || "—")}</td><td class="mut">${e(x.method || "")}</td><td><select onchange="V.paySt(${x.id},this.value)">${[
+                    `<tr><td><b>${e(x.label)}</b></td><td>${cn(x.contact_id, x.contact_name)}</td><td class="num">${money(x.amount)}</td><td class="${!x.paid_at && x.due && x.due < tj && x.status != "annulé" ? "late" : ""}">${e(x.due || "—")}</td><td>${e(x.paid_at || "—")}</td><td class="mut">${e(x.method || "")}</td><td><select onchange="V.paySt(${x.id},this.value)">${[
                       ["en attente", "En attente"],
                       ["payé", "Payé"],
                       ["annulé", "Annulé"],
@@ -7331,16 +7331,10 @@ td.ced input {
             : acc.length
               ? acc.map((p) => `<span class="bd">${e(SECT_LB[p] || p)}</span>`).join(" ")
               : '<span class="mut">Aucun accès</span>';
-          return `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:4px;flex-wrap:wrap"><div style="min-width:0"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${u.dname ? `<span class="av av-s">${e(u.dname.trim()[0].toUpperCase())}</span>` : ""}${e(u.username)} ${u.dname ? `<span class="mut" style="font-size:12.5px;font-weight:500">· ${e(u.dname)}</span>` : ""} ${adm ? '<span class="bd in">Administrateur</span>' : '<span class="bd">Utilisateur</span>'}${u.active ? "" : '<span class="bd er">Désactivé</span>'}${u.username === ME.user ? '<span class="mut" style="font-size:12px;font-weight:500">(vous)</span>' : ""}</h3><div class="chips" style="margin-top:6px">${chips}</div></div><div class="act" style="display:flex;gap:8px;align-items:center">${this.dd(
-            "ddu" + u.id,
-            "Actions",
-            "list",
-            [
-              { ic: "edit", lb: "Modifier", fn: `V.usrEdit(${u.id})`, cls: "p" },
-              u.username === ME.user ? null : { ic: u.active ? "x" : "check", lb: u.active ? "Désactiver" : "Réactiver", fn: `V.usrTog(${u.id},${u.active ? 0 : 1})` },
-              u.username === ME.user ? null : { ic: "trash", lb: "Supprimer", fn: `V.usrDel(${u.id})` },
-            ],
-          )}</div></div><p class="mut" style="margin:0;padding:0 20px 14px;font-size:12px">Créé ${ago(u.created)} · ${u.last_login ? "Dernière connexion : " + fd(u.last_login) : "Jamais connecté"}</p></div>`;
+          return `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:4px;flex-wrap:wrap"><div style="min-width:0"><h3 style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">${u.dname ? `<span class="av av-s">${e(u.dname.trim()[0].toUpperCase())}</span>` : ""}${e(u.username)} ${u.dname ? `<span class="mut" style="font-size:12.5px;font-weight:500">· ${e(u.dname)}</span>` : ""} ${adm ? '<span class="bd in">Administrateur</span>' : '<span class="bd">Utilisateur</span>'}${u.active ? "" : '<span class="bd er">Désactivé</span>'}${u.username === ME.user ? '<span class="mut" style="font-size:12px;font-weight:500">(vous)</span>' : ""}</h3><div class="chips" style="margin-top:6px">${chips}</div></div><div class="act" style="display:flex;gap:8px;align-items:center">${u.username === ME.user
+              ? `<button class="p" onclick="V.usrEdit(${u.id})">${ic("edit")} Modifier</button>`
+              : `<button class="p" onclick="V.usrEdit(${u.id})">${ic("edit")} Modifier</button><button class="s" onclick="V.usrTog(${u.id},${u.active ? 0 : 1})">${ic(u.active ? "x" : "check")} ${u.active ? "Désactiver" : "Réactiver"}</button><button class="s d" title="Supprimer définitivement ce compte — les fiches clients et historiques restent dans le CRM" onclick="V.usrDel(${u.id})">${ic("trash")} Supprimer</button>`
+            }</div></div><p class="mut" style="margin:0;padding:0 20px 14px;font-size:12px">Créé ${ago(u.created)} · ${u.last_login ? "Dernière connexion : " + fd(u.last_login) : "Jamais connecté"}</p></div>`;
         },
         async users() {
           M(
@@ -7697,7 +7691,7 @@ td.ced input {
           window._WAHKEY = hk;
           const draft = $("#wata") ? $("#wata").value : ""; // v5.20 : brouillon protégé pendant le rafraîchissement
           const nm = c ? c.name : chat.split("@")[0];
-          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><div class="wachip" id="wapend" style="display:none"></div><form class="wabar" id="waform"><button type="button" class="s wacp" title="Joindre un fichier (document, photo, PDF…)" onclick="V.waPick()">${ic("clip")}</button><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button><input id="waf" type="file" hidden onchange="V.waFile(this.files[0])"></form>`;
+          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><div class="wachip" id="wapend" style="display:none"></div><form class="wabar" id="waform"><button type="button" class="s wacp" title="Joindre un fichier (document, photo, PDF…)" onclick="V.waPick()">${ic("clip")}</button><button type="button" class="s wacp" title="Envoyer un document stocké dans le CRM (onglet Documents)" onclick="V.waPickDoc('${jsq(chat)}')">${ic("file")}</button><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button><input id="waf" type="file" hidden onchange="V.waFile(this.files[0])"></form>`;
           const box = $("#wams");
           box.scrollTop = box.scrollHeight;
           $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });
@@ -7956,6 +7950,78 @@ td.ced input {
           if (w) w.innerHTML = (V._MCAT || []).map((x, i) => `<span class="mcatt">${ic("clip")} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px" title="${e(x.name)}">${e(x.name)}</span> <small class="mut">${hs(x.size)}</small><button type="button" class="g d s" title="Retirer" onclick="V.mcRemove(${i})">${ic("x")}</button></span>`).join("");
         },
         mcRemove(i) { (V._MCAT || []).splice(i, 1); V.mcRend(); },
+        // ===== v5.24.1 : sélecteur de documents INTERNES du CRM (onglet Documents, dossier data) =====
+        async docPick(cb) {
+          const j = await api("docs", "GET", null, 1).catch(() => null);
+          const rows = ((j && j.docs) || []).slice();
+          if (!rows.length) {
+            toast("Aucun document dans le CRM — téléversez-en un depuis l'onglet Documents ou avec « Ajouter des fichiers »");
+            return;
+          }
+          window._DPICK = { rows, cb };
+          const list = (q0) => {
+            const f = rows.filter((x) => !q0 || String(x.name || "").toLowerCase().includes(String(q0).toLowerCase()));
+            return f.length
+              ? f.map((x) => `<div class="rrow"><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${e(x.name)}">${e(x.name)}</b><small class="mut">${hs(x.size)} · ${ago(x.created)}</small></div><button class="s" onclick="V.docPickGo(${x.id})">${ic("check")} Joindre</button></div>`).join("")
+              : '<div class="rrow mut">Aucun document ne correspond à cette recherche.</div>';
+          };
+          window._DPICK.render = list;
+          dlg(`<div class="dhead"><div><h3>Documents du CRM</h3><div class="sub">Fichiers déjà stockés dans l'onglet Documents — joints directement, sans les retéléverser.</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody"><input id="dpq" placeholder="Rechercher un document…" style="width:100%;margin-bottom:10px" oninput="V.docPickFilt()"><div class="bulkres" id="dplist">${list("")}</div></div><div class="fa"><button class="s" onclick="cl()">Fermer</button></div>`, 1);
+          const i0 = $("#dpq");
+          if (i0) i0.focus();
+        },
+        docPickFilt() {
+          const w = $("#dplist");
+          if (w && window._DPICK && window._DPICK.render) w.innerHTML = window._DPICK.render(($("#dpq") || {}).value || "");
+        },
+        docPickGo(id0) {
+          const d0 = ((window._DPICK || {}).rows || []).find((x) => String(x.id) === String(id0));
+          if (d0 && window._DPICK && window._DPICK.cb) {
+            const cb = window._DPICK.cb;
+            cl();
+            cb(d0);
+          }
+        },
+        mcPickDocs() {
+          // v5.24.1 : le sélecteur s'ouvre dans la même fenêtre de dialogue — on préserve donc le
+          // brouillon (destinataire, sujet, message) et on rouvre le composeur après le choix.
+          const g = (id0) => { const el = document.getElementById(id0); return el ? el.value : ""; };
+          const draft = { to: g("mct"), subject: g("mcs"), body: g("mcb") };
+          V.docPick((d0) => {
+            (V._MCAT = V._MCAT || []).push({ id: d0.id, name: d0.name, size: d0.size });
+            toast("Document joint : " + d0.name);
+            V.mailCompose(draft);
+          });
+        },
+        waPickDoc(chat) {
+          V.docPick((d0) => {
+            if (!confirm("Envoyer « " + d0.name + " » sur WhatsApp ?")) return;
+            const eb0 = $("#waerrbar");
+            if (eb0) eb0.style.display = "none";
+            const fd = new FormData();
+            fd.append("chat", chat);
+            fd.append("doc_id", String(d0.id));
+            const ta = $("#wata");
+            fd.append("caption", ta ? ta.value.trim().slice(0, 1000) : "");
+            const go = $("#waform button.p");
+            if (go) go.disabled = true;
+            fetch("/api/waha/file", { method: "POST", body: fd, credentials: "same-origin" })
+              .then((x) => x.json().catch(() => ({})))
+              .then((r) => {
+                if (go) go.disabled = false;
+                if (r && r.error) {
+                  const eb = $("#waerrbar");
+                  if (eb) { eb.style.display = "flex"; eb.innerHTML = ic("alert") + '<div><b>Le document n\'a pas été envoyé.</b><span style="display:block">' + e(r.error) + "</span></div>"; }
+                  return;
+                }
+                if (ta) { ta.value = ""; ta.style.height = "auto"; }
+                toast("Document envoyé : " + d0.name);
+                window._WAHKEY = null; // force le rafraîchissement de la conversation
+                V.waHist(chat);
+              })
+              .catch(() => { if (go) go.disabled = false; toast("Envoi impossible — vérifiez la connexion"); });
+          });
+        },
         async mcFiles(inp) {
           const f2 = Array.from((inp && inp.files) || []);
           if (inp) inp.value = "";
