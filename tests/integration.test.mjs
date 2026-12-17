@@ -34,6 +34,18 @@ const mock = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ id: 'true_' + Date.now() + '_' + sentToMock.length + '@c.us' }));
     }
+    if (req.url === '/v1/chat/completions') { // v5.27 : mock OpenRouter
+      let content;
+      if (body.includes('objet JSON')) { // email : le CRM demande {"subject","body"} — on vérifie que le contexte contact est bien passé
+        const m0 = /prénom : ([^;"]+)/.exec(body);
+        const prenom = m0 ? m0[1].trim() : '';
+        content = JSON.stringify({ subject: 'Objet IA ' + (prenom ? 'OK' : 'NOCONTACT'), body: 'Bonjour ' + prenom + ', corps généré par le mock OpenRouter.' });
+      } else { // WhatsApp : texte brut
+        content = "Message WhatsApp généré par le mock.";
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify({ choices: [{ message: { content } }] }));
+    }
     res.writeHead(404); res.end('{}');
   });
 });
@@ -484,4 +496,32 @@ test('v5.26 agenda : créneaux libres, RDV manuel, chatbot (hook slots/book) et 
   assert.ok((aps || []).some((x) => x.source === 'chatbot' && String(x.start).slice(0, 10) === ds), 'RDV chatbot visible dans l\'agenda');
   const als = await jf(await fetch(BASE + '/api/alerts', { headers: { authorization: 'Bearer ' + KEY } }));
   assert.ok((als || []).some((x) => String(x.title || '').includes('RDV pris par le chatbot')), 'alerte RDV chatbot créée');
+});
+
+test('Assistant IA (OpenRouter) : 401 sans auth, 400 sans clé, email généré AVEC le contexte contact (prénom transmis), message WhatsApp généré', async () => {
+  const u0 = await req('/api/ai/generate', 'POST', { kind: 'email' });
+  assert.equal(u0.status, 401, 'sans authentification → 401');
+  const k0 = await req('/api/ai/generate', 'POST', { kind: 'email' }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(k0.status, 400, 'sans clé OpenRouter → 400');
+  assert.match(k0.json.error || '', /OpenRouter/);
+  const st0 = await req('/api/settings', 'POST', { ai_or_key: 'sk-or-test', ai_or_model: 'mock/model', ai_or_url: 'http://127.0.0.1:' + MOCK_PORT + '/v1' }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(st0.status, 200);
+  const st1 = await req('/api/settings', 'GET', null, { headers: { cookie: adminCookie } });
+  assert.equal(st1.json.ai_or_key, undefined, 'la clé OpenRouter ne doit jamais être renvoyée');
+  assert.equal(st1.json.ai_or_key_set, '1', 'mais le fait qu\'elle soit configurée doit être visible');
+  const mk = await req('/api/contacts', 'POST', { name: 'Bensalem', prenom: 'Ali', email: 'ali@test.dz', phone: '0555 99 88 77' }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(mk.status, 200);
+  const g1 = await req('/api/ai/generate', 'POST', { kind: 'email', contact_id: mk.json.id, note: 'relance du devis' }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(g1.status, 200);
+  assert.equal(g1.json.ok, 1);
+  assert.equal(g1.json.subject, 'Objet IA OK', 'le prénom du contact doit être transmis au modèle');
+  assert.match(g1.json.body, /Bonjour Ali/);
+  assert.ok(g1.json.subject && g1.json.body, 'objet + corps remplis');
+  const g2 = await req('/api/ai/generate', 'POST', { kind: 'wa', contact_id: mk.json.id }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(g2.status, 200);
+  assert.match(g2.json.body, /Message WhatsApp généré/);
+  assert.equal(g2.json.subject, undefined, 'un message WhatsApp n\'a pas d\'objet');
+  const g3 = await req('/api/ai/generate', 'POST', { kind: 'email', note: 'sans contact' }, { headers: { cookie: adminCookie }, origin: BASE });
+  assert.equal(g3.status, 200);
+  assert.match(g3.json.subject, /NOCONTACT/, 'sans contact_id le prompt ne contient pas de prénom');
 });
