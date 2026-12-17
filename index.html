@@ -8558,7 +8558,10 @@ td.ced input {
           toast("Envoi d'une notification de test…");
           const r = await api("push/test", "POST").catch(() => null);
           if (!r || r.error) return toast("Test impossible : " + ((r && r.error) || "réessayez"));
-          toast(r.subs ? "Notification envoyée à " + r.subs + " appareil(s)" : "Aucun appareil abonné — cliquez d'abord sur « Activer les notifications »");
+          if (!r.total) return toast("Aucun appareil abonné — cliquez d'abord sur « Activer les notifications »");
+          if (r.sent === r.total) return toast("Notification envoyée à " + r.sent + " appareil(s) ✓");
+          const d0 = (r.errors && r.errors[0]) ? " (" + r.errors[0] + ")" : "";
+          return toast("Envoyée à " + r.sent + " sur " + r.total + " appareil(s)" + d0 + (r.sent === 0 ? " — le service push a refusé : vérifiez les clés VAPID côté serveur ou réactivez les notifications sur l'appareil" : ""));
         },
         async pushPrefsSave() {
           const b = {};

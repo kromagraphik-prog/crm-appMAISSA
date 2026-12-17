@@ -6,6 +6,16 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.30.1 (17 décembre 2026) — Notifications push : envoi corrigé, diagnostics clairs
+
+- **Cause du bug** : envoi d'un POST sans payload au service push — Apple (web.push.apple.com) refuse toute requête sans corps chiffré (Google/FCM aussi), donc 0 envoi réussi ; et l'interface du bouton « Tester » confondait « 0 envoyé » avec « aucun appareil abonné ».
+- **Correction serveur (`server.mjs`)** : `sendPush` chiffre désormais le payload JSON `{title, body, url}` selon **RFC 8291 + RFC 8188 (aes128gcm)** sans nouvelle dépendance — ECDH P-256 éphémère, HKDF-SHA256 (`WebPush: info` \0 || clé client || clé éphémère ; cek = `Content-Encoding: aes128gcm\0`, nonce = `Content-Encoding: nonce\0`), AES-128-GCM sans AAD, en-tête `salt(16) || rs(4096) || idlen(65) || clé publique éphémère`. **Constantes validées dans les deux sens contre deux références** (web-push node 4.0, http_ece python) : banc de vérification bidirectionnel exécuté avant mise en production du correctif.
+- **Service worker (`sw.js`)** : affiche `event.data.json()` directement (le navigateur déchiffre) ; fallback `/api/push/latest` conservé ; cache renommé `crm-v5.30.1` pour forcer la mise à jour des clients.
+- **Diagnostics honnêtes** : `sendPush` retourne `{ sent, total, errors }` ; `POST /api/push/test` expose les trois (l'interface n'affiche « Aucun appareil abonné » que si `total = 0`, sinon « Envoyée à N sur M » avec la raison du refus — ex. « HTTP 403 — UnauthorizedRegistration »). Les refus sont journalisés dans `sys_log` (source `push`). Le test ignore les préférences (kind `test`) ; les abonnements 404/410 restent purgés automatiquement.
+- **Tests** : 47 au total, 45 réussis, 0 échec (2 ignorés = PostgreSQL réel indisponible dans l'environnement, comme avant). Nouveau test de bout en bout : un service push factice déchiffre le payload reçu **exactement comme un navigateur** (title « Notification de test », url `/#alerts`), vérifie `Content-Encoding: aes128gcm` + `Authorization: vapid t=…` sur chaque envoi, la comptabilité `total=3, sent=1`, le signalement du 403 et la purge du 410. Le test push v5.28 utilise désormais de vraies clés ECDH (le chiffrement exige des clés valides).
+
+---
+
 ## VERSION v5.30.0 (17 décembre 2026) — Assistant IA : contrôle total du CRM via MCP
 
 - Le serveur MCP couvre désormais **toutes** les opérations du CRM : **72 outils** (53 précédents inchangés + **29 nouveaux**).

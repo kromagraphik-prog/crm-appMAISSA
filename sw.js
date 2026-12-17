@@ -1,7 +1,7 @@
 // CRM v5.25 — service worker (PWA) : installe l'application sur téléphone, page hors-ligne.
 // Stratégie : navigation → réseau puis cache puis page hors-ligne ; API GET → réseau puis cache
 // (données fraîches prioritaires) ; assets (icônes, polices) → cache d'abord. POST jamais intercepté.
-const CACHE = 'crm-v5.28'; // v5.28 : nouveau nom → les anciens caches sont supprimés à l'activation
+const CACHE = 'crm-v5.30.1'; // v5.28 : nouveau nom → les anciens caches sont supprimés à l'activation
 const PRECACHE = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-192.png', '/icons/maskable-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -59,6 +59,12 @@ self.addEventListener('message', (e) => {
 // v5.25 : notifications push — message vide (sans chiffrement) : le service worker récupère le
 // dernier titre/texte dans /api/push/latest (avec le cookie de session) puis affiche la notification.
 self.addEventListener('push', (e) => {
+  // v5.30.1 : le serveur envoie un payload chiffré {title, body, url} — le navigateur le déchiffre
+  // (event.data) et affiche immédiatement ; fallback /api/push/latest conservé pour compatibilité.
+  const show = (t, b, u) => self.registration.showNotification(t || 'Nouvelle notification du CRM', { body: b || 'Ouvrez le CRM pour en savoir plus.', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'crm-alert', renotify: false, data: { url: u || '/' } });
+  let d = null;
+  try { d = e.data && e.data.text() ? JSON.parse(e.data.text()) : null; } catch {}
+  if (d && d.title) return e.waitUntil(show(d.title, d.body, d.url));
   e.waitUntil(
     (async () => {
       let t = 'Nouvelle notification du CRM';
@@ -71,7 +77,7 @@ self.addEventListener('push', (e) => {
           if (j && j.title) { t = j.title; b = j.body || ''; u = j.url || '/'; }
         }
       } catch {}
-      await self.registration.showNotification(t, { body: b, icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', tag: 'crm-alert', renotify: false, data: { url: u } });
+      await show(t, b, u);
     })(),
   );
 });

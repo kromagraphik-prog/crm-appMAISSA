@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.30.0';
+const VERSION = '5.30.1';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -696,6 +696,34 @@ const segSeed = async () => {
 // va chercher le dernier titre/texte dans /api/push/latest puis affiche la notification.
 const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64uS = str => b64u(Buffer.from(String(str)));
+const b64uD = s => { let x = String(s).replace(/-/g, '+').replace(/_/g, '/'); while (x.length % 4) x += '='; return Buffer.from(x, 'base64'); };
+// ===== v5.30.1 : chiffrement du payload Web Push (RFC 8291 + RFC 8188 « aes128gcm »), sans dépendance =====
+// Les constantes de dérivation ont été validées contre deux implémentations de référence (web-push node,
+// http_ece python) dans les deux sens : leur chiffré se déchiffre avec ce code et réciproquement.
+const hkdf = (salt, ikm, info, len) => {
+  const prk = crypto.createHmac('sha256', salt).update(ikm).digest();
+  const chunks = [];
+  let t = Buffer.alloc(0), i = 1;
+  while (Buffer.concat(chunks).length < len) {
+    t = crypto.createHmac('sha256', prk).update(Buffer.concat([t, info, Buffer.from([i++])])).digest();
+    chunks.push(t);
+  }
+  return Buffer.concat(chunks).slice(0, len);
+};
+const pushEncrypt = (payload, p256dh, auth) => {
+  const as = crypto.createECDH('prime256v1');
+  as.generateKeys();
+  const asPub = as.getPublicKey();
+  const shared = as.computeSecret(b64uD(p256dh));
+  const ikm = hkdf(b64uD(auth), shared, Buffer.concat([Buffer.from('WebPush: info\0'), b64uD(p256dh), asPub]), 32);
+  const salt = crypto.randomBytes(16);
+  const cek = hkdf(salt, ikm, Buffer.from('Content-Encoding: aes128gcm\0'), 16);
+  const nonce = hkdf(salt, ikm, Buffer.from('Content-Encoding: nonce\0'), 12);
+  const h = Buffer.alloc(4); h.writeUInt32BE(4096); // rs = 4096 — payloads courts : un seul enregistrement
+  const header = Buffer.concat([salt, h, Buffer.from([asPub.length]), asPub]);
+  const c = crypto.createCipheriv('aes-128-gcm', cek, nonce); // RFC 8188 : aucun AAD
+  return Buffer.concat([header, c.update(Buffer.concat([payload, Buffer.from([2])])), c.final(), c.getAuthTag()]);
+};
 const VAPID_SUBJECT = () => env.VAPID_SUBJECT || 'mailto:crm@local';
 const vapidOf = async () => {
   // v5.28 : les clés peuvent venir des variables Coolify VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY
@@ -780,25 +808,40 @@ const sendPush = async (title, body, toUser, url, kind) => {
     want.push(s0);
   }
   const subs = want;
-  if (!subs.length) return 0;
+  if (!subs.length) return { sent: 0, total: 0, errors: [] };
   await run('INSERT INTO push_queue(uname,title,body,url,created) VALUES(?,?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), String(url || '').slice(0, 120), tsStr(new Date()));
   const mx = await one('SELECT MAX(id) m FROM push_queue');
   if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
   const { pub, priv } = await vapidOf();
   let kp = null;
-  try { kp = crypto.createPrivateKey({ key: typeof priv === 'string' ? JSON.parse(priv) : priv, format: 'jwk' }); } catch { return 0; } // v5.28 : JWK stockée en JSON string — correction du bug latent (push jamais envoyé)
-  let ok = 0;
+  try { kp = crypto.createPrivateKey({ key: typeof priv === 'string' ? JSON.parse(priv) : priv, format: 'jwk' }); } catch { return { sent: 0, total: subs.length, errors: ['Clés VAPID invalides — réinitialisez les réglages push_pub/push_priv ou vérifiez VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY.'] }; } // v5.28 : JWK stockée en JSON string
+  // v5.30.1 : payload chiffré {title, body, url} — Apple (web.push.apple.com) et Google (FCM) refusent
+  // un POST sans corps chiffré ; le service worker déchiffre event.data.json() directement.
+  const payload = Buffer.from(JSON.stringify({ title: String(title || '').slice(0, 120), body: String(body || '').slice(0, 220), url: String(url || '/').slice(0, 120) }), 'utf8');
+  let sent = 0;
+  const errors = [];
   await Promise.all(subs.map(async s0 => {
     try {
       const aud = new URL(s0.endpoint).origin;
       const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: VAPID_SUBJECT() }));
       const sig = crypto.sign('sha256', Buffer.from(h + '.' + pl), { key: kp, dsaEncoding: 'ieee-p1363' }).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120' } });
-      if (r0.status === 404 || r0.status === 410) await run('DELETE FROM push_subs WHERE id=?', s0.id);
-      else if (r0.status >= 200 && r0.status < 300) ok++;
-    } catch {}
+      const enc = pushEncrypt(payload, s0.p256dh, s0.auth);
+      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', 'Content-Length': String(enc.length) }, body: enc });
+      if (r0.status === 404 || r0.status === 410) { await run('DELETE FROM push_subs WHERE id=?', s0.id); errors.push('appareil périmé, abonnement supprimé (HTTP ' + r0.status + ')'); }
+      else if (r0.ok) sent++;
+      else {
+        const tx = (await r0.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 140);
+        const why = 'HTTP ' + r0.status + (tx ? ' — ' + tx : '');
+        errors.push(why);
+        try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'push', 'envoi refusé par le service push', s0.endpoint.slice(0, 60) + ' : ' + why]); } catch {}
+      }
+    } catch (e0) {
+      const why = String((e0 && e0.message) || e0).slice(0, 140);
+      errors.push(why);
+      try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'push', 'erreur réseau push', s0.endpoint.slice(0, 60) + ' : ' + why]); } catch {}
+    }
   }));
-  return ok;
+  return { sent, total: subs.length, errors: errors.slice(0, 5) };
 };
 // ===== v5.26 : agenda de rendez-vous — horaires d'ouverture, créneaux libres, prise de RDV (manuel + chatbot) =====
 const calCfgOf = async () => {
@@ -2950,7 +2993,12 @@ http.createServer(async (req, res) => {
         await setSetting(pushPrefKey(a.user), JSON.stringify(cur));
         return send(200, { ok: 1, prefs: cur });
       }
-      if (req.method === 'POST' && id === 'test') return send(200, { ok: 1, subs: await sendPush('Notification de test', 'Les notifications du CRM sont actives sur cet appareil.', a.user || null) });
+      if (req.method === 'POST' && id === 'test') {
+      // v5.30.1 : « total » = appareils réellement abonnés, « sent » = envois acceptés par le service push,
+      // « errors » = refus détaillés (statut + message) — le client n'affiche « aucun appareil » que si total = 0.
+      const rs0 = await sendPush('Notification de test', 'Les notifications du CRM sont actives sur cet appareil.', a.user || null, '/#alerts', 'test');
+      return send(200, { ok: 1, subs: rs0.sent, sent: rs0.sent, total: rs0.total, errors: rs0.errors });
+    }
       return send(405, {});
     }
     // ===== v5.25 : lien public de signature d'un devis =====
