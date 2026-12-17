@@ -63,6 +63,16 @@ CREATE TABLE IF NOT EXISTS segments(id ${ID}, name TEXT, filt TEXT DEFAULT '{}',
 CREATE TABLE IF NOT EXISTS reminders(id ${ID}, kind TEXT, ref_id INTEGER, contact_id INTEGER, days INTEGER, channel TEXT, sent ${TS}, status TEXT DEFAULT 'envoyé', error TEXT, who TEXT);
 CREATE TABLE IF NOT EXISTS push_subs(id ${ID}, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, user TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, user TEXT, title TEXT, body TEXT, created ${TS});
+-- v5.26 : dossiers de documents, agenda de rendez-vous, WhatsApp envoi-seul (règles + file d'attente)
+-- docs est créée ICI (avec toutes ses colonnes) : elle doit exister avant la boucle d'ALTER ci-dessous,
+-- sinon une base neuve perdait contact_id/folder_id (la table était créée après les ALTER).
+CREATE TABLE IF NOT EXISTS docs(id ${ID}, name TEXT, mime TEXT, size INTEGER DEFAULT 0, uploaded_by TEXT, created ${TS}, contact_id INTEGER, folder_id INTEGER);
+CREATE TABLE IF NOT EXISTS doc_folders(id ${ID}, name TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS appointments(id ${ID}, contact_id INTEGER, title TEXT, start TEXT, duration INTEGER DEFAULT 30, note TEXT, status TEXT DEFAULT 'prévu', source TEXT DEFAULT 'manuel', by TEXT, created ${TS});
+CREATE INDEX IF NOT EXISTS idx_appt ON appointments(start);
+CREATE TABLE IF NOT EXISTS wa_rules(id ${ID}, name TEXT, kind TEXT DEFAULT 'contract', days INTEGER DEFAULT 0, hour INTEGER DEFAULT 9, wdays TEXT DEFAULT '1,2,3,4,5', template TEXT, active INTEGER DEFAULT 1, created ${TS});
+CREATE TABLE IF NOT EXISTS wa_queue(id ${ID}, rule_id INTEGER, kind TEXT, ref_id INTEGER, contact_id INTEGER, chat TEXT, text TEXT, due TEXT, status TEXT DEFAULT 'en attente', error TEXT, created ${TS}, sent_at TEXT);
+CREATE INDEX IF NOT EXISTS idx_waq ON wa_queue(status, due);
 `;
 if (pool) {
   for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
@@ -74,7 +84,7 @@ if (pool) {
 try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
 try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
 // v5.25 : colonnes nouvelles — documents liés à une fiche client, commercial responsable, signature de devis
-for (const [t2, c2, ty2] of [['docs', 'contact_id', 'INTEGER'], ['contacts', 'owner', 'TEXT'], ['invoices', 'sign_token', 'TEXT'], ['invoices', "sign_status", "TEXT DEFAULT ''"], ['invoices', 'sign_name', 'TEXT'], ['invoices', 'sign_at', 'TEXT']]) {
+for (const [t2, c2, ty2] of [['docs', 'contact_id', 'INTEGER'], ['docs', 'folder_id', 'INTEGER'], ['contacts', 'owner', 'TEXT'], ['contacts', 'optout_wa', 'INTEGER DEFAULT 0'], ['invoices', 'sign_token', 'TEXT'], ['invoices', "sign_status", "TEXT DEFAULT ''"], ['invoices', 'sign_name', 'TEXT'], ['invoices', 'sign_at', 'TEXT']]) {
   try { await (pool ? pool.query('ALTER TABLE ' + t2 + ' ADD COLUMN ' + c2 + ' ' + ty2) : db.exec('ALTER TABLE ' + t2 + ' ADD COLUMN ' + c2 + ' ' + ty2)); } catch {}
 }
 // v5.5 : « nom affiché » de chaque compte — utilisé par l'accueil (« Bonjour Yacine Seninai ») et la barre latérale
@@ -141,7 +151,7 @@ const run = async (s, ...p) => {
   return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : null };
 };
 const F = {
-  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes', 'custom_data'],
+  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes', 'custom_data', 'optout_wa'],
   folders: ['name'],
   activities: ['contact_id', 'type', 'text'],
   tasks: ['contact_id', 'title', 'due', 'done'],
@@ -152,6 +162,15 @@ const F = {
   invoices: ['contact_id', 'type', 'number', 'items', 'tva', 'total', 'status'], // v5.24 : devis & factures
   templates: ['name', 'kind', 'channel', 'subject', 'body'], // v5.25 : modèles de messages
   segments: ['name', 'filt', 'creator'], // v5.25 : segments sauvegardés
+  doc_folders: ['name'], // v5.26 : dossiers de documents
+  appointments: ['contact_id', 'title', 'start', 'duration', 'note', 'status', 'source', 'by'], // v5.26 : agenda RDV
+  wa_rules: ['name', 'kind', 'days', 'hour', 'wdays', 'template', 'active'], // v5.26 : messages WhatsApp automatiques
+  doc_folders: ['name'], // v5.26 : dossiers de documents
+  appointments: ['contact_id', 'title', 'start', 'duration', 'note', 'status', 'source', 'by'], // v5.26 : agenda RDV
+  wa_rules: ['name', 'kind', 'days', 'hour', 'wdays', 'template', 'active'], // v5.26 : messages WhatsApp automatiques
+  doc_folders: ['name'], // v5.26 : dossiers de documents
+  appointments: ['contact_id', 'title', 'start', 'duration', 'note', 'status', 'source', 'by'], // v5.26 : agenda RDV
+  wa_rules: ['name', 'kind', 'days', 'hour', 'wdays', 'template', 'active'], // v5.26 : messages WhatsApp automatiques
 };
 const FA = { ...F, alerts: ['contact_id', 'source', 'type', 'severity', 'title', 'message', 'meta', 'dedupe', 'status'] };
 const HAS = ['activities', 'tasks', 'contracts', 'payments', 'invoices']; // v5.24 : listes filtrées par contact
