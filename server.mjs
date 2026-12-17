@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.27.0';
+const VERSION = '5.28.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -657,7 +657,7 @@ const notify = async a => {
   if (a.dedupe) { const ex = await one('SELECT id FROM alerts WHERE dedupe=? AND status != ?', a.dedupe, 'resolved'); if (ex) return null; }
   const d = await insert('alerts', { contact_id: a.contact_id || null, source: a.source || 'system', type: a.type || 'info', severity: a.severity || 'info', title: a.title, message: a.message || '', meta: JSON.stringify(a.meta || {}), dedupe: a.dedupe || null, status: 'unread' });
   emit('alert.created', d);
-  sendPush(d.title, (d.message || '').slice(0, 200), null).catch(() => {}); // v5.25 : notification push sur téléphone
+  sendPush(d.title, (d.message || '').slice(0, 200), null, '/#alerts', 'alertes').catch(() => {}); // v5.25/28 : push « nouvelle alerte » (si l'utilisateur l'a choisie)
   return d;
 };
 // Détection automatique : tâches à échéance, contrats qui expirent, retards de paiement
@@ -696,8 +696,11 @@ const segSeed = async () => {
 // va chercher le dernier titre/texte dans /api/push/latest puis affiche la notification.
 const b64u = b => Buffer.from(b).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64uS = str => b64u(Buffer.from(String(str)));
+const VAPID_SUBJECT = () => env.VAPID_SUBJECT || 'mailto:crm@local';
 const vapidOf = async () => {
-  let pub = await getSetting('push_pub'), priv = await getSetting('push_priv');
+  // v5.28 : les clés peuvent venir des variables Coolify VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY
+  // (prioritaires) ; sinon générées une fois et stockées. VAPID_SUBJECT personnalise l'expéditeur.
+  let pub = env.VAPID_PUBLIC_KEY || (await getSetting('push_pub')), priv = env.VAPID_PRIVATE_KEY || (await getSetting('push_priv'));
   if (!pub || !priv) {
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     priv = JSON.stringify(await crypto.subtle.exportKey('jwk', kp.privateKey));
@@ -708,6 +711,13 @@ const vapidOf = async () => {
   return { pub, priv };
 };
 // ===== v5.27 : Assistant IA (OpenRouter) — génération du texte des emails et messages WhatsApp =====
+// v5.28 : préférences de notifications d'un utilisateur (toutes activées par défaut)
+const pushPrefKey = u => 'push_pref_' + String(u || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+const wantPush = async (user, kind) => {
+  if (!['echeances', 'taches', 'alertes', 'envois'].includes(kind)) return true;
+  let p0 = null; try { p0 = JSON.parse((await getSetting(pushPrefKey(user))) || '{}'); } catch {}
+  return !p0 || p0[kind] !== 0;
+};
 const aiCfgOf = async () => ({
   key: (await getSetting('ai_or_key')) || env.OPENROUTER_KEY || '',
   model: (await getSetting('ai_or_model')) || env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
@@ -762,20 +772,26 @@ const aiGenText = async (cfg, kind, ct, note, to) => {
   const l0 = txt.split('\n').filter((x) => x.trim());
   return { subject: (l0[0] || 'Sans objet').replace(/^objet\s*:\s*/i, '').slice(0, 200), body: l0.slice(1).join('\n').trim() || txt };
 };
-const sendPush = async (title, body, toUser) => {
-  const subs = (await all('SELECT * FROM push_subs')).filter(s0 => !toUser || s0.uname === toUser);
+const sendPush = async (title, body, toUser, url, kind) => {
+  const want = [];
+  for (const s0 of (await all('SELECT * FROM push_subs'))) {
+    if (toUser && s0.uname !== toUser) continue;
+    if (!(await wantPush(toUser || s0.uname, kind || 'alertes'))) continue; // v5.28 : chacun choisit ses notifications
+    want.push(s0);
+  }
+  const subs = want;
   if (!subs.length) return 0;
-  await run('INSERT INTO push_queue(uname,title,body,created) VALUES(?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), tsStr(new Date()));
+  await run('INSERT INTO push_queue(uname,title,body,url,created) VALUES(?,?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), String(url || '').slice(0, 120), tsStr(new Date()));
   const mx = await one('SELECT MAX(id) m FROM push_queue');
   if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
   const { pub, priv } = await vapidOf();
   let kp = null;
-  try { kp = crypto.createPrivateKey({ key: priv, format: 'jwk' }); } catch { return 0; }
+  try { kp = crypto.createPrivateKey({ key: typeof priv === 'string' ? JSON.parse(priv) : priv, format: 'jwk' }); } catch { return 0; } // v5.28 : JWK stockée en JSON string — correction du bug latent (push jamais envoyé)
   let ok = 0;
   await Promise.all(subs.map(async s0 => {
     try {
       const aud = new URL(s0.endpoint).origin;
-      const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: 'mailto:crm@local' }));
+      const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: VAPID_SUBJECT() }));
       const sig = crypto.sign('sha256', Buffer.from(h + '.' + pl), { key: kp, dsaEncoding: 'ieee-p1363' }).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120' } });
       if (r0.status === 404 || r0.status === 410) await run('DELETE FROM push_subs WHERE id=?', s0.id);
@@ -935,6 +951,11 @@ const runReminders = async force => {
   for (const d0 of days) {
     const due0 = addDays(d0);
     for (const c of await all("SELECT c.*, ct.name AS ct_name, ct.prenom, ct.email, ct.whatsapp, ct.phone FROM contracts c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.status='actif' AND c.expiry=?", due0)) {
+      // v5.28 : notification push à J-7, J-3 et J (canal « push », anti-doublon via la table reminders)
+      if ([7, 3, 0].includes(d0) && !(await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'contract', c.id, d0, 'push'))) {
+        await run('INSERT INTO reminders(kind,ref_id,contact_id,days,channel,sent,status,error,who) VALUES(?,?,?,?,?,?,?,?,?)', 'contract', c.id, c.contact_id, d0, 'push', tsStr(new Date()), await wantPush('', 'echeances') ? 'push' : 'ignoré', '', 'push');
+        sendPush('Échéance de contrat dans ' + (d0 || '0') + ' jour' + (d0 ? (d0 > 1 ? 's' : '') : ''), 'Contrat « ' + String(c.name || '').slice(0, 60) + ' » — ' + (c.ct_name || 'client') + ', échéance le ' + c.expiry, null, '/#contracts', 'echeances').catch(() => {});
+      }
       const v = { prenom: String(c.prenom || String(c.ct_name || '').split(' ')[0] || 'client').trim(), nom: c.ct_name || '', echeance: c.expiry, montant: c.premium ? moneyFmt(c.premium) : '', contrat: c.name || '', objet: c.name || '', entreprise: comp };
       for (const ch of chans) {
         if (await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'contract', c.id, d0, ch)) continue;
@@ -952,6 +973,11 @@ const runReminders = async force => {
       }
     }
     for (const pp of await all("SELECT pp.*, ct.name AS ct_name, ct.prenom, ct.email, ct.whatsapp, ct.phone FROM payments pp LEFT JOIN contacts ct ON ct.id=pp.contact_id WHERE pp.status NOT IN ('payé','annulé') AND pp.due=?", due0)) {
+      // v5.28 : notification push à J-7, J-3 et J (paiements)
+      if ([7, 3, 0].includes(d0) && !(await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'payment', pp.id, d0, 'push'))) {
+        await run('INSERT INTO reminders(kind,ref_id,contact_id,days,channel,sent,status,error,who) VALUES(?,?,?,?,?,?,?,?,?)', 'payment', pp.id, pp.contact_id, d0, 'push', tsStr(new Date()), await wantPush('', 'echeances') ? 'push' : 'ignoré', '', 'push');
+        sendPush('Paiement à ' + (d0 ? 'dans ' + d0 + ' jour' + (d0 > 1 ? 's' : '') : "échéance aujourd'hui"), moneyFmt(pp.amount) + ' — ' + (pp.ct_name || 'client') + ', prévu le ' + pp.due, null, '/#payments', 'echeances').catch(() => {});
+      }
       const v = { prenom: String(pp.prenom || String(pp.ct_name || '').split(' ')[0] || 'client').trim(), nom: pp.ct_name || '', echeance: pp.due, montant: moneyFmt(pp.amount), contrat: pp.label || '', objet: pp.label || '', entreprise: comp };
       for (const ch of chans) {
         if (await one('SELECT id FROM reminders WHERE kind=? AND ref_id=? AND days=? AND channel=?', 'payment', pp.id, d0, ch)) continue;
@@ -2088,8 +2114,8 @@ http.createServer(async (req, res) => {
       // appelé par le service worker (cookie de session) : dernier titre/texte à afficher
       const au0 = await authOf(req, q);
       if (!au0) return send(200, {});
-      const row = (await all('SELECT title,body FROM push_queue WHERE uname=? ORDER BY id DESC LIMIT 1', au0.user || ''))[0] || (await all('SELECT title,body FROM push_queue ORDER BY id DESC LIMIT 1'))[0] || {};
-      return send(200, { title: row.title || '', body: row.body || '' });
+      const row = (await all('SELECT title,body,url FROM push_queue WHERE uname=? ORDER BY id DESC LIMIT 1', au0.user || ''))[0] || (await all('SELECT title,body,url FROM push_queue ORDER BY id DESC LIMIT 1'))[0] || {};
+      return send(200, { title: row.title || '', body: row.body || '', url: row.url || '' });
     }
 
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
@@ -2189,7 +2215,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null, cal: 'cal', appointments: 'cal' };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null, prefs: null, cal: 'cal', appointments: 'cal' }; // v5.28 : prefs (auth seul, sans permission de rubrique)
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -2386,6 +2412,25 @@ http.createServer(async (req, res) => {
         await run('INSERT INTO push_subs(endpoint,p256dh,auth,uname,created) VALUES(?,?,?,?,?)', ep, String(k.p256dh || '').slice(0, 200), String(k.auth || '').slice(0, 200), a.user || '', tsStr(new Date()));
         return send(200, { ok: 1 });
       }
+      // v5.28 : désabonner cet appareil
+      if (req.method === 'POST' && id === 'unsubscribe') {
+        const ep = String((b && b.endpoint) || '').trim().slice(0, 500);
+        if (!ep) return send(400, { error: 'Endpoint requis.' });
+        await run('DELETE FROM push_subs WHERE endpoint=?', ep);
+        return send(200, { ok: 1 });
+      }
+      // v5.28 : préférences de notifications de l'utilisateur connecté (échéances, tâches, alertes, envois groupés)
+      if (id === 'prefs' && req.method === 'GET') {
+        let p0 = {}; try { p0 = JSON.parse((await getSetting(pushPrefKey(a.user))) || '{}'); } catch {}
+        return send(200, { echeances: p0.echeances !== 0 ? 1 : 0, taches: p0.taches !== 0 ? 1 : 0, alertes: p0.alertes !== 0 ? 1 : 0, envois: p0.envois !== 0 ? 1 : 0 });
+      }
+      if (id === 'prefs' && req.method === 'POST') {
+        const cur = { echeances: 1, taches: 1, alertes: 1, envois: 1 };
+        try { Object.assign(cur, JSON.parse((await getSetting(pushPrefKey(a.user))) || '{}')); } catch {}
+        for (const k of ['echeances', 'taches', 'alertes', 'envois']) if (b && b[k] !== undefined) cur[k] = b[k] ? 1 : 0;
+        await setSetting(pushPrefKey(a.user), JSON.stringify(cur));
+        return send(200, { ok: 1, prefs: cur });
+      }
       if (req.method === 'POST' && id === 'test') return send(200, { ok: 1, subs: await sendPush('Notification de test', 'Les notifications du CRM sont actives sur cet appareil.', a.user || null) });
       return send(405, {});
     }
@@ -2479,9 +2524,22 @@ http.createServer(async (req, res) => {
       const drow = await one('SELECT * FROM docs WHERE id=?', id);
       if (!drow) return send(404, { error: 'Document introuvable' });
       if (req.method === 'GET' && sub === 'file') {
+        // v5.28 : notes vocales lisibles partout — plages Range (obligatoires sur Safari/iOS),
+        // affichage inline pour l'écoute, téléchargement forcé avec ?dl=1
         let f2; try { f2 = fs.readFileSync(DOCS_DIR + '/' + drow.id); } catch { return send(404, { error: 'Fichier manquant sur le disque du serveur.' }); }
         const fn = String(drow.name || 'document').replace(/["\r\n]/g, '_');
-        res.writeHead(200, { 'content-type': drow.mime || 'application/octet-stream', 'content-length': f2.length, 'content-disposition': 'attachment; filename="' + fn + '"; filename*=UTF-8\'\'' + encodeURIComponent(fn), 'cache-control': 'no-store' });
+        const dl = q.get('dl') === '1';
+        const isAu = String(drow.mime || '').startsWith('audio/');
+        const cd = (dl || !isAu ? 'attachment' : 'inline') + '; filename="' + fn + '"; filename*=UTF-8\'\'' + encodeURIComponent(fn);
+        const m0 = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
+        if (isAu && m0 && (m0[1] !== '' || m0[2] !== '')) {
+          let a0 = m0[1] === '' ? 0 : parseInt(m0[1], 10), b0 = m0[2] === '' ? f2.length - 1 : parseInt(m0[2], 10);
+          if (isNaN(a0)) a0 = 0; if (isNaN(b0) || b0 >= f2.length) b0 = f2.length - 1;
+          if (a0 > b0 || a0 >= f2.length) { res.writeHead(416, { 'content-range': 'bytes */' + f2.length }); return res.end(); }
+          res.writeHead(206, { 'content-type': drow.mime || 'audio/webm', 'content-length': b0 - a0 + 1, 'content-range': 'bytes ' + a0 + '-' + b0 + '/' + f2.length, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-disposition': cd });
+          return res.end(f2.subarray(a0, b0 + 1));
+        }
+        res.writeHead(200, { 'content-type': drow.mime || 'application/octet-stream', 'content-length': f2.length, 'accept-ranges': 'bytes', 'cache-control': 'no-store', 'content-disposition': cd });
         return res.end(f2);
       }
       if (req.method === 'PUT') {
@@ -2496,6 +2554,18 @@ http.createServer(async (req, res) => {
         try { fs.unlinkSync(DOCS_DIR + '/' + drow.id); } catch {}
         await run('DELETE FROM docs WHERE id=?', id);
         return send(200, { ok: 1 });
+      }
+      return send(405, {});
+    }
+
+    // ===== v5.28 : tableau de bord personnalisable — les KPI choisis par l'utilisateur =====
+    if (r === 'prefs' && id === 'dash') {
+      const dk = 'dash_kpis_' + String(a.user || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40);
+      if (req.method === 'GET') { let v0 = []; try { v0 = JSON.parse((await getSetting(dk)) || '[]'); } catch {} return send(200, { kpis: Array.isArray(v0) ? v0 : [] }); }
+      if (req.method === 'POST') {
+        const lst = (Array.isArray(b && b.kpis) ? b.kpis : []).map(x => String(x || '').trim()).filter(x => /^[a-z0-9_]{1,20}$/.test(x)).slice(0, 20); // v5.28 : uniquement des ids du catalogue (rejet des autres)
+        await setSetting(dk, JSON.stringify(lst));
+        return send(200, { ok: 1, kpis: lst });
       }
       return send(405, {});
     }
@@ -2591,6 +2661,15 @@ http.createServer(async (req, res) => {
         } catch (e2) { const cz = String((e2.cause && e2.cause.code) || e2.message).slice(0, 120); logSys('error', 'whatsapp', 'WAHA injoignable (' + cz + ')', 'destinataire : ' + (chat || b.chat || '?') + '\nurl : ' + WAHA_URL + '\n' + (e2.stack || '').slice(0, 1200) + '\nvérifiez WAHA_URL et que le conteneur WAHA est démarré', 'POST /api/waha/send', a.dname || a.user || ''); return send(502, { error: 'WAHA injoignable (' + cz + ') — vérifiez WAHA_URL.' }); }
       }
       // ----- v5.21 : envoi WhatsApp GROUPÉ — un message personnalisé à plusieurs contacts (un envoi par contact) -----
+      // v5.28 : derniers messages reçus (un par contact) — pour l'écran WhatsApp « envoi seul »
+      if (id === 'lastin' && req.method === 'GET') {
+        const rows = await all("SELECT chat, body, who, created FROM wa_msgs WHERE dir='in' ORDER BY id DESC LIMIT 500");
+        const seen = new Set(), out = [];
+        for (const x of rows) { if (!x.chat || seen.has(x.chat)) continue; seen.add(x.chat); out.push(x); if (out.length >= 20) break; }
+        const cts = await all('SELECT id,name,whatsapp,phone FROM contacts');
+        const norm = v0 => String(v0 || '').replace(/[^0-9]/g, '');
+        return send(200, out.map(x => { const c0 = cts.find(c0 => (norm(c0.whatsapp) && norm(c0.whatsapp) === norm(x.chat)) || (norm(c0.phone) && norm(c0.phone) === norm(x.chat))); return { chat: x.chat, body: x.body, created: x.created, contact_id: c0 ? c0.id : null, contact_name: c0 ? c0.name : (x.who || x.chat) }; }));
+      }
       if (id === 'bulk' && req.method === 'POST') {
         if (WA_CHANNEL !== 'cloud' && !WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
         const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 500);
@@ -2617,6 +2696,7 @@ http.createServer(async (req, res) => {
           await new Promise(z => setTimeout(z, WA_BULK_MS)); // v5.23 : délai anti-blocage réglable entre chaque envoi (variable WA_BULK_MS)
         }
         const sent = results.filter(x => x.ok).length, failed = results.filter(x => !x.ok && !x.skip).length, skipped = results.filter(x => x.skip).length;
+        sendPush('Envois WhatsApp terminés', sent + ' envoyé(s), ' + failed + ' échec(s), ' + skipped + ' ignoré(s)', a.user || '', '/#wa', 'envois').catch(() => {}); // v5.28
         if (failed) logSys('warn', 'whatsapp', 'Envoi WhatsApp groupé : ' + sent + ' envoyé(s), ' + failed + ' échec(s)', 'destinataires : ' + ids.length + '\nmessage : ' + text0.slice(0, 200), 'POST /api/waha/bulk', a.dname || a.user || '');
         return send(200, { ok: 1, sent, failed, skipped, results });
       }
@@ -3338,6 +3418,7 @@ http.createServer(async (req, res) => {
         const cid = d.contact_id || (r === 'contacts' ? d.id : null);
         await audit(cid, r, d.id, 'création', d.name || d.title || d.label || (d.type ? d.type + ' · ' : '') + (d.text || ''));
         emit(r + '.created', d);
+        if (r === 'tasks') sendPush('Nouvelle tâche', String(d.title || '').slice(0, 120) + (d.due ? ' — pour le ' + d.due : ''), null, '/#tasks', 'taches').catch(() => {}); // v5.28 : notification « nouvelle tâche » (si l'utilisateur l'a choisie)
         return send(200, d);
       }
       if (req.method === 'PUT' && id) {

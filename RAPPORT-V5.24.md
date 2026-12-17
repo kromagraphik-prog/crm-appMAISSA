@@ -6,6 +6,24 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.28.0 (17 décembre 2026) — WhatsApp sans chat, dashboard personnalisable, notes vocales, modèles simplifiés, Web Push
+
+- **WhatsApp sans discussion** (demande explicite : « pas de chat, seulement envoi de messages ou réception du dernier message ») : l'onglet affiche l'écran d'envois (destinataire unique, dossier ou tous les contacts + assistant IA) et une carte « **Derniers messages reçus** » — le dernier message reçu par contact (`wa_msgs dir='in'`, rapprochement automatique avec la fiche client via normalisation du numéro, endpoint `GET /api/waha/lastin`). Le bouton « WhatsApp » d'une fiche pré-remplit le destinataire au lieu d'ouvrir une conversation ; l'ancien écran de chat n'est plus atteignable.
+- **Tableau de bord personnalisable** : « Personnaliser les indicateurs » ouvre une liste de **10 KPI** cochables, enregistrée **par utilisateur** (`dash_kpis_<user>`) ; validation stricte des ids côté serveur (`[a-z0-9_]{1,20}`, max 20). Les 4 indicateurs par défaut restent l'affichage initial.
+- **Notes vocales utilisables** : cause du bug — fichier servi en `attachment` sans support des plages **Range** (Safari/iOS ne peuvent pas lire) et aucun bouton de téléchargement. Corrections : `inline` + `Accept-Ranges` + réponses **206/Content-Range** pour l'audio, `?dl=1` force le téléchargement, enregistrement **audio/mp4 d'abord** (compatible iPhone) puis webm/opus.
+- **Modèles simplifiés** : rappels automatiques repliés dans « réglages avancés » ; cartes réduites (nom + canal + aperçu) ; formulaire épuré avec **variables cliquables** insérées au curseur ; l'API `templates` (POST/PUT) est inchangée.
+- **Web Push (sans casser le reste)** :
+  - **Correction d'un bug latent v5.25** : `crypto.createPrivateKey` recevait la clé JWK en *chaîne* → exception silencieuse → **aucun push jamais envoyé**. Corrigé (`JSON.parse`).
+  - Clés VAPID depuis les variables Coolify **`VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` / `VAPID_SUBJECT`** (prioritaires sur les clés générées stockées ; rien ne plante si absentes). Lib npm `web-push` inutile : signature ES256 VAPID déjà implémentée sans dépendance → package-lock inchangé.
+  - Endpoints : `GET /api/push/key`, `POST /api/push/subscribe`, **`POST /api/push/unsubscribe` (nouveau)**, `POST /api/push/test`, `GET /api/push/latest` (session requise) — tables `push_subs` / `push_queue` avec colonne **`uname`** (jamais `user`) ; nouvelle colonne `url` migrée par `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` (PG) / try-catch (SQLite).
+  - **Déclencheurs, chacun choisit** (préférences `GET/POST /api/push/prefs`, défaut tout activé) : **échéances contrats & paiements à J-7 / J-3 / J** (canal « push » dans la table `reminders`, anti-doublon), **nouvelle tâche créée**, **nouvelle alerte** (existant, désormais filtré par préférences), **fin d'un envoi groupé WhatsApp** (synthèse envoyés/échecs/ignorés). Contenu minimal, sans donnée sensible.
+  - **sw.js v5.28** : plus **aucune** réponse `/api/*` en cache (réseau seul, message hors-ligne à l'app) ; **purge de tous les caches à la déconnexion** (et à l'expiration de session) via `postMessage({type:'purge'})` ; le clic sur une notification **ouvre la bonne page** (donnée `url` reçue du push) ; nom de cache incrémenté → les anciens caches disparaissent à l'activation.
+  - **Paramètres → Notifications push** : « Activer les notifications sur cet appareil », état (activées / refusées / non supportées / HTTPS requis), « Tester », 4 cases de préférences, explication **iPhone (iOS 16.4+ : Ajouter à l'écran d'accueil puis autoriser)**.
+  - **Nettoyage automatique** des abonnements 404/410 : existant, désormais **vérifié par test** (faux service de push réglable 201/410).
+- **Tests** : 44/44 (`npm test`). Ajout : clés VAPID P-256 réelles dans l'environnement de test, push de bout en bout (abonnement → test → 1 appareil notifié), `latest` avec url, 410 nettoyé, désabonnement, préférences, prefs dashboard filtrées, `waha/lastin`.
+
+---
+
 ## FONCTION NOUVELLE v5.27.0 (17 décembre 2026) — Assistant IA (OpenRouter) pour emails et WhatsApp
 
 - **Ce que ça fait** : dans la messagerie, un bouton « ✨ Générer avec l'IA » rédige le contenu. **Email** : champ de consigne optionnel + bouton au-dessus de l'objet → l'objet ET le corps sont remplis, personnalisés avec le nom, le prénom et toutes les infos du contact (société, formation, statut, commentaires, notes…). **WhatsApp** : bouton ✨ dans la barre de conversation et dans le mode envoi-seul (« Envoyer maintenant ») — une petite fenêtre recueille la consigne, le texte généré atterrit dans la zone de message pour relecture avant envoi.

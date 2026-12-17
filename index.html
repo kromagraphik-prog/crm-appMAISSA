@@ -4591,6 +4591,7 @@ td.ced input {
           // base réinitialisée, recharger « / » resservait l'application puis redéclenchait ce
           // même 401 à l'infini (« l'application ne s'ouvre pas »). On efface d'abord la session
           // (l'appel logout est toujours accessible) puis on rejoint la page de connexion.
+          try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage({ type: "purge" }); } catch {} // v5.28
           fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" }).catch(() => {}).finally(() => { location.href = "/"; });
           return new Promise(() => {});
         }
@@ -4786,6 +4787,23 @@ td.ced input {
       const SK =
         '<div class="kpis"><div class="sk"></div><div class="sk"></div><div class="sk"></div><div class="sk"></div></div><div class="sk" style="height:220px"></div>';
       const kpi = (i, v, l, c = "") => `<div class="kpi"><div class="ico ${c}">${ic(i)}</div><div><b>${v}</b><small>${l}</small></div></div>`;
+      // ===== v5.28 : tableau de bord personnalisable — catalogue des indicateurs, choix par utilisateur =====
+      const KPICAT = [
+        { id: "contacts", ic: "users", lb: "Contacts", v: (s) => nb(s.contacts || 0) },
+        { id: "taches", ic: "check", lb: "Tâches à traiter", v: (s, td) => nb(td || 0), c: (s, td) => (td ? "wa" : "ok") },
+        { id: "alertes", ic: "alert", lb: "Alertes non lues", v: (s) => nb(s.alerts_unread || 0), c: (s) => (s.alerts_unread ? "er" : "ok") },
+        { id: "ca", ic: "card", lb: "CA encaissé ce mois", v: (s) => money(s.ca_mois || 0) },
+        { id: "primes", ic: "alert", lb: "Primes à encaisser", v: (s) => money(s.a_encaisser || 0), c: (s) => (s.a_encaisser ? "wa" : "ok") },
+        { id: "contrats30", ic: "shield", lb: "Contrats expirant ≤ 30 j", v: (s) => nb(s.contrats_expirant_30j || 0), c: (s) => (s.contrats_expirant_30j ? "wa" : "ok") },
+        { id: "retards", ic: "alert", lb: "Paiements en retard", v: (s) => nb(s.payments_late || 0), c: (s) => (s.payments_late ? "er" : "ok") },
+        { id: "renouv", ic: "check", lb: "Renouvellement (6 mois)", v: (s) => (s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %") },
+        { id: "echeances", ic: "shield", lb: "Contrats arrivant à échéance", v: (s) => nb(s.contracts_expiring || 0), c: (s) => (s.contracts_expiring ? "wa" : "ok") },
+        { id: "commerciaux", ic: "users", lb: "Commerciaux", v: (s) => nb((s.par_commercial || []).length) },
+      ];
+      const kpiRow = (s, td, sel) => {
+        const ids = Array.isArray(sel) && sel.length ? sel : ["contacts", "taches", "alertes", "retards"];
+        return `<div class="kpis">${ids.map((id0) => { const k0 = KPICAT.find((k0) => k0.id === id0); return k0 ? kpi(k0.ic, k0.v(s, td), k0.lb, (k0.c || (() => ""))(s, td)) : ""; }).join("")}</div>`;
+      };
       const alertBox = (t, m, c = "") => `<div class="alert ${c}">${ic("alert")}<div><b>${t}</b>${m}</div></div>`;
       const cn = (id, n) => (id ? `<a href="#contact/${id}" style="color:var(--ac);text-decoration:none">${e(n)}</a>` : "—");
       const dlg = (h, w) => {
@@ -5074,6 +5092,8 @@ td.ced input {
             // v5.17 : la sonde n8n ne part que si la rubrique est permise — un compte limité ne génère plus de 403 silencieux (ni de bruit dans le Journal)
             can("n8n") ? api("n8n/status").catch(() => null) : null,
           ]);
+          const dp = await api("prefs/dash").catch(() => null); // v5.28 : mes indicateurs choisis
+          window._DKPI = dp && Array.isArray(dp.kpis) ? dp.kpis : [];
           const alA = Array.isArray(al) ? al : [],
             tkA = Array.isArray(tk) ? tk : [],
             auA = Array.isArray(au) ? au : [];
@@ -5088,7 +5108,7 @@ td.ced input {
                   : `<p><span class="pill er"><span class="dot er"></span>n8n en erreur</span></p><p class="late">${e(st.error || "")}</p>`
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
-          M(greet(), V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", TD, "Tâches à traiter", TD ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
+          M(greet(), V.ddNew(), `${kpiRow(s, TD, window._DKPI)}<div class="chips" style="margin:0 0 14px"><button class="s" onclick="V.dashEdit()">${ic("set")} Personnaliser les indicateurs</button></div>
   <div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Tableau de bord — chiffres clés</h3><div class="sub">Chiffre d'affaires du mois, primes à encaisser, contrats qui expirent, taux de renouvellement, performance par commercial.</div></div></div><div class="kpis">${kpi("card", money(s.ca_mois || 0), "CA encaissé ce mois")}${kpi("alert", money(s.a_encaisser || 0), "Primes à encaisser", s.a_encaisser ? "wa" : "ok")}${kpi("shield", s.contrats_expirant_30j || 0, "Contrats expirant ≤ 30 j", s.contrats_expirant_30j ? "wa" : "ok")}${kpi("check", s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %", "Renouvellement (6 mois)")}</div>${(s.contrats_expirants || []).length ? `<div style="margin-top:8px">${s.contrats_expirants.map((x) => `<div class="row"><span><b>${e(x.name)}</b> ${cn(x.contact_id, x.contact_name)}</span><span class="bd wa">${e(x.expiry)}</span></div>`).join("")}</div>` : ""}${(s.par_commercial || []).length ? `<div style="margin-top:10px"><b style="font-size:13px">Performance par commercial</b><div class="tw"><table style="margin-top:6px"><thead><tr><th>Commercial</th><th class="num">Clients</th><th class="num">CA ce mois</th></tr></thead><tbody>${s.par_commercial.map((x) => `<tr><td>${e(x.owner)}</td><td class="num">${x.contacts}</td><td class="num">${money(x.ca_mois || 0)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}<div class="chips" style="margin-top:10px"><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester les rappels maintenant</button><a href="#tpl" style="text-decoration:none"><button class="s">${ic("copy")} Modèles de messages</button></a></div><div class="mut" style="margin-top:6px;font-size:12px">Rappels automatiques à J-30, J-15 et J-7 avant chaque échéance (contrat ou paiement) — email et/ou WhatsApp envoyés au client sans action manuelle.</div></div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
   <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${TD} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
@@ -5478,6 +5498,27 @@ td.ced input {
           if (k && $("#aiorset")) $("#aiorset").innerHTML = '<span class="bd ok">clé configurée ✓</span>';
           if ($("#aiork")) $("#aiork").value = "";
           toast("Assistant IA enregistré");
+        },
+        // ===== v5.28 : personnalisation des indicateurs du tableau de bord =====
+        async dashEdit() {
+          const sel = Array.isArray(window._DKPI) && window._DKPI.length ? window._DKPI.slice() : ["contacts", "taches", "alertes", "retards"];
+          dlg(
+            `<form id="dkf"><div class="dhead"><div><h3>Personnaliser le tableau de bord</h3><div class="sub">Cochez les indicateurs à afficher sur votre accueil — vos choix sont conservés pour votre compte.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  ${KPICAT.map((k0) => `<label style="display:flex;align-items:center;gap:9px;margin:6px 0;cursor:pointer"><input type="checkbox" name="dk" value="${k0.id}" style="width:auto" ${sel.includes(k0.id) ? "checked" : ""}> <span style="display:inline-flex;align-items:center;gap:7px">${ic(k0.ic)} ${k0.lb}</span></label>`).join("")}
+  <p class="mut" style="margin:10px 0 0">Décochez tout pour retrouver l'affichage par défaut (contacts, tâches, alertes, retards).</p>
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></form>`,
+            1,
+          );
+          $("#dkf").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const ch = Array.from(document.querySelectorAll('#dkf input[name="dk"]:checked')).map((x) => x.value);
+            const r = await api("prefs/dash", "POST", { kpis: ch });
+            if (r.error) return toast("Erreur : " + r.error);
+            window._DKPI = r && Array.isArray(r.kpis) ? r.kpis : ch;
+            cl();
+            toast("Tableau de bord mis à jour");
+            route();
+          };
         },
         async mailSendGo() {
           const to = $("#mct").value.trim(), su = $("#mcs").value.trim();
@@ -6464,7 +6505,7 @@ td.ced input {
           const waOk = !!(c.whatsapp || c.phone) && can("wa");
           const docOk = can("docs");
           if (!mailOk && !waOk && !docOk) return "";
-          return `<div class="cacts">${mailOk ? `<button class="s" title="Écrire un email à ce contact" onclick="V.mailCompose({to:'${e(String(c.email).trim().replace(/['"\\]/g, ""))}',cid:${c.id}})">${ic("mail")} Email</button>` : ""}${waOk ? `<button class="s" title="Discuter avec ce contact sur WhatsApp" onclick="V.waGo('${e(String(c.whatsapp || c.phone).replace(/['"\\]/g, ""))}')">${ic("wa")} WhatsApp</button>` : ""}${docOk ? `<button class="s" title="Envoyer un document du CRM ou un fichier de votre ordinateur" onclick="V.cFile(${c.id})">${ic("clip")} Envoyer un fichier</button>` : ""}</div>`;
+          return `<div class="cacts">${mailOk ? `<button class="s" title="Écrire un email à ce contact" onclick="V.mailCompose({to:'${e(String(c.email).trim().replace(/['"\\]/g, ""))}',cid:${c.id}})">${ic("mail")} Email</button>` : ""}${waOk ? `<button class="s" title="Envoyer un message WhatsApp à ce contact" onclick="V.waGo('${e(String(c.whatsapp || c.phone).replace(/['"\\]/g, ""))}')">${ic("wa")} WhatsApp</button>` : ""}${docOk ? `<button class="s" title="Envoyer un document du CRM ou un fichier de votre ordinateur" onclick="V.cFile(${c.id})">${ic("clip")} Envoyer un fichier</button>` : ""}</div>`;
         },
         async contact(id) {
           const H = await api("contacts/" + id + "/history");
@@ -7159,6 +7200,7 @@ td.ced input {
         // ===== Assistant IA — interface type GLM : barre latérale des conversations + sélecteur d'agent =====
         sess: (a) => localStorage["sess_" + a] || "main",
         async logout() {
+          try { if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.controller.postMessage({ type: "purge" }); } catch {} // v5.28 : vide tous les caches PWA
           try {
             await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
           } catch {}
@@ -7526,6 +7568,7 @@ td.ced input {
         async set() {
           const [s, mst] = await Promise.all([api("n8n/status").catch(() => null), api("emails/status").catch(() => null)]), // v5.4 : null si le compte n'a pas la rubrique n8n/Email
             u = CFG.apiBase || location.origin;
+          const pp = await api("push/prefs").catch(() => ({})); // v5.28 : mes préférences de notifications
           const nav = (id, lb) =>
             `<button onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${lb}</button>`;
           M(
@@ -7568,6 +7611,15 @@ td.ced input {
 
   <div class="card" id="cx-aic"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Assistant IA (OpenRouter) — génération des emails et messages WhatsApp</h3><div class="sub" style="margin:0">Créez une clé sur <b>openrouter.ai/keys</b> puis collez-la ici : le bouton <b>✨ Générer avec l'IA</b> apparaît dans l'écriture d'un email (objet + corps, avec le nom, le prénom et les infos du contact) et dans les messages WhatsApp (conversation et envois groupés). Modèle conseillé : <code>openai/gpt-4o-mini</code> (rapide, économique) ou <code>anthropic/claude-3.5-haiku</code>. La clé peut aussi venir de la variable Coolify <code>OPENROUTER_KEY</code>. La clé enregistrée n'est jamais réaffichée.</div></div></div>
   <div style="padding:2px 20px 16px"><div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:2;min-width:240px"><label>Clé API OpenRouter</label><input id="aiork" type="password" autocomplete="off" placeholder="${e(CFG.aiKeySet ? "Clé enregistrée — laissez vide pour la conserver" : "sk-or-v1-…")}"></div><div style="flex:1;min-width:200px"><label>Modèle</label><input id="aiorm" placeholder="openai/gpt-4o-mini" value="${e(CFG.aiModel || "")}"></div></div><div class="chips" style="margin-top:10px"><button type="button" class="s" onclick="V.aiSave()">${ic("check")} Enregistrer</button><span id="aiorset">${CFG.aiKeySet ? '<span class="bd ok">clé configurée ✓</span>' : '<span class="bd">aucune clé</span>'}</span></div></div></div>
+  <div class="card" id="cx-push"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Notifications push (Web Push)</h3><div class="sub" style="margin:0">Recevez sur votre téléphone : échéances de contrats et de paiements (J-7, J-3, jour J), nouvelle tâche, nouvelle alerte, fin d'un envoi groupé WhatsApp. Contenu minimal — aucune donnée client sensible dans la notification.</div></div></div>
+  <div style="padding:2px 20px 16px"><div class="chips" style="margin:0 0 10px"><button type="button" class="p" onclick="V.pushOn()">${ic("bell")} Activer les notifications sur cet appareil</button><button type="button" class="s" onclick="V.pushTest()">${ic("send")} Tester</button><span id="pushstate">${V.pushBadge()}</span></div>
+  <b style="font-size:13px">Notifications que je veux recevoir</b>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;margin:8px 0 4px">
+  ${[["echeances", "Échéances (contrats, paiements)"], ["taches", "Nouvelle tâche"], ["alertes", "Nouvelle alerte"], ["envois", "Fin d'un envoi groupé"]].map((x0) => `<label style="display:flex;align-items:center;gap:8px;cursor:pointer"><input type="checkbox" class="ppk" data-k="${x0[0]}" style="width:auto" ${pp && pp[x0[0]] !== 0 ? "checked" : ""}> <span style="font-size:13.5px">${x0[1]}</span></label>`).join("")}
+  </div>
+  <button type="button" class="s" onclick="V.pushPrefsSave()">${ic("check")} Enregistrer mes préférences</button>
+  <details class="doc" style="margin-top:10px"><summary>iPhone / iPad (iOS 16.4 et plus)</summary><div class="dc"><p>Sur iPhone, les notifications fonctionnent quand le CRM est <b>installé comme application</b> : ouvrez le CRM dans Safari → bouton <b>Partager</b> → <b>« Ajouter à l'écran d'accueil »</b> → ouvrez l'app installée → revenez ici et cliquez sur « Activer les notifications sur cet appareil », puis acceptez l'autorisation iOS. Depuis un simple onglet Safari, iOS refuse les notifications (limite Apple, iOS 16.4+).</p></div></details>
+  </div></div>
   <div class="card" id="cx-f"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · Boîte email — surveillance &amp; alertes</h3><div class="sub" style="margin:0">Le CRM surveille votre boîte (POP3) toutes les 60 secondes et vous alerte à chaque <b>nouvel</b> email — toast 🔔, cloche, badge « Email » dans le menu et alerte de type « Email reçu » dans l'onglet Alertes. <b>Nouveaux emails seulement</b> : à la première vérification, les messages déjà présents dans la boîte sont ignorés (ni téléchargés, ni affichés, ni alertés). Les emails supprimés dans le CRM ne reviennent plus. Le serveur, l'identifiant et le mot de passe se règlent dans l'onglet Email → Réglages (jamais affichés ici).</div><div class="act" style="display:flex;gap:8px"><a href="#mail" style="text-decoration:none"><button class="s">${ic("mail")} Ouvrir la boîte</button></a></div></div>
   <div style="padding:2px 20px 14px">${mst && mst.configured ? (mst.active ? '<span class="pill ok"><span class="dot ok"></span>Surveillance active</span>' : '<span class="pill wa"><span class="dot wa"></span>Surveillance désactivée</span>') : '<span class="pill wa"><span class="dot wa"></span>Boîte non connectée</span>'} <code>${mst && mst.host ? e(mst.host) + ' · port ' + e(String(mst.port)) + ' — ' + e(mst.user || '') : 'Configurez votre serveur POP3 dans l\u2019onglet Email \u2192 R\u00e9glages'}</code></div>
   <details class="doc"><summary>Fournisseurs compatibles &amp; Gmail (mot de passe d'application)</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fournisseur</th><th>Serveur POP3</th><th>Port</th></tr></thead><tbody>${(V.MPROV || []).map(function (pr) { return '<tr><td>' + e(pr[0]) + '</td><td class="mono">' + pr[1] + '</td><td class="mono">' + pr[2] + '</td></tr>'; }).join('')}</tbody></table></div><p class="mut" style="margin-top:8px">Pour Gmail : activez la validation en deux étapes, créez un <b>mot de passe d'application</b> (Sécurité → Mots de passe d'application) et activez POP dans Gmail (Paramètres → Transfert et POP/IMAP). C'est ce mot de passe à 16 caractères qui va dans l'onglet Email → Réglages.</p></div></details></div>
@@ -7695,7 +7747,7 @@ td.ced input {
           clearInterval(window._WAPOLL);
           clearInterval(window._WSOPOLL);
           // v5.26 : mode « envoi seul » (WA_SEND_ONLY=1) — écran d'envois à la place de la boîte de réception
-          if (CFG.waSendOnly) return V.waSendOnly();
+          return V.waSendOnly(); // v5.28 : WhatsApp sans chat — envoi de messages + derniers messages reçus uniquement
           M(
             T("WhatsApp"),
             `<button class="p" onclick="V.waNew()">${ic("plus")} Nouvelle conversation</button><button class="s" title="Rafraîchir" onclick="route()">${ic("refresh")}</button>`,
@@ -7864,7 +7916,7 @@ td.ced input {
           const cts = window._WACTS || [];
           dlg(`<div class="dhead"><div><h3>Nouvelle conversation WhatsApp</h3><div class="sub">Choisissez un contact avec un numéro de téléphone ou WhatsApp — le message partira vers ce numéro.</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">${cts.length ? cts.map((c) => `<div class="waitem" style="border:1px solid var(--line2);border-radius:12px;margin-bottom:8px" onclick="cl();V.waGo('${e(c.num)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name)}</div><div class="wapv">${e(c.num)}</div></div><div style="margin-left:auto;flex-shrink:0">${ic("next")}</div></div>`).join("") : `<div class="waehint">${ic("users")} Aucun contact avec un numéro — ajoutez un téléphone ou un numéro WhatsApp dans une fiche contact.</div>`}</div>`);
         },
-        waGo(num) { cl(); location.hash = "#wa/" + encodeURIComponent(num); },
+        waGo(num) { window._SO_PRE = String(num || ""); cl(); if ((location.hash || "").replace(/^#\/?/, "") === "wa") V.waSoRender(); else location.hash = "#wa"; }, // v5.28 : pré-remplit l'envoi (pas de chat)
         // ===== v5.21 : envois groupés — email / WhatsApp à un dossier ou aux contacts cochés =====
         async bulkPick(fid) {
           let list = [], titre = "";
@@ -8183,33 +8235,50 @@ td.ced input {
           M(
             T("Modèles de messages"),
             '<button class="p" onclick="V.tplForm()">' + ic("plus") + " Nouveau modèle</button>",
-            remc +
+            (remc ? `<details class="doc" style="margin-bottom:14px"><summary>Rappels automatiques d'échéances (réglages avancés)</summary><div class="dc">${remc}</div></details>` : "") +
               (l.length
                 ? l
                     .map(
                       (x) =>
-                        `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:6px"><div style="min-width:0"><h3>${e(x.name)} <span class="bd">${e(KIND[x.kind] || x.kind)}</span>${x.channel !== "both" ? ` <span class="bd in">${x.channel === "email" ? "Email" : "WhatsApp"}</span>` : ""}</h3>${x.subject ? `<div class="mut" style="font-size:12.5px">Sujet : ${e(x.subject)}</div>` : ""}</div><div class="act"><button class="s" onclick="V.tplForm(${x.id})">${ic("edit")} Modifier</button><button class="g d s" onclick="V.tplDel(${x.id})">${ic("trash")}</button></div></div><pre style="white-space:pre-wrap;font-family:inherit;margin:0;font-size:13.5px">${e(x.body)}</pre></div>`,
+                        `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div style="min-width:0"><h3 style="margin:0">${e(x.name)} <span class="bd in">${x.channel === "email" ? "Email" : x.channel === "whatsapp" ? "WhatsApp" : "Email + WhatsApp"}</span></h3></div><div class="act"><button class="s" onclick="V.tplForm(${x.id})">${ic("edit")} Modifier</button><button class="g d s" onclick="V.tplDel(${x.id})">${ic("trash")}</button></div></div><div style="white-space:pre-wrap;font-size:13.5px;margin-top:2px">${e(String(x.body || "").slice(0, 180))}${String(x.body || "").length > 180 ? "…" : ""}</div></div>`,
                     )
                     .join("")
-                : alertBox("Aucun modèle", "Créez vos modèles de relance, bienvenue, renouvellement… avec les variables {prenom}, {echeance}, {montant}. Ils sont proposés au bouton « Relancer » sur les contrats et paiements.", "in")),
-            "Variables disponibles : {prenom} {nom} {echeance} {montant} {contrat} {entreprise} — remplacées automatiquement à l'envoi.",
+                : alertBox("Aucun modèle", "Créez un modèle simple : un nom et un message. Les variables {prenom}, {echeance}, {montant}… sont remplacées automatiquement à l'envoi.", "in")),
+            "Variables disponibles : {prenom} {nom} {echeance} {montant} {contrat} {entreprise} — elles sont remplacées automatiquement à l'envoi.",
           );
         },
+        // ===== v5.28 : formulaire modèle simplifié — nom, canal, message ; variables cliquables =====
         async tplForm(id) {
           const l = await apiList("templates");
           const x = l.find((t) => String(t.id) === String(id)) || {};
-          form(
-            id ? "Modifier le modèle" : "Nouveau modèle",
-            [
-              ["name", "Nom du modèle"],
-              ["kind", "Type", "select", [["relance", "Relance"], ["bienvenue", "Bienvenue"], ["renouvellement", "Renouvellement"], ["autre", "Autre"]]],
-              ["channel", "Canal", "select", [["both", "Email + WhatsApp"], ["email", "Email seulement"], ["whatsapp", "WhatsApp seulement"]]],
-              ["subject", "Sujet (email) — variables autorisées"],
-              ["body", "Message — variables : {prenom} {nom} {echeance} {montant} {contrat} {entreprise}", "area"],
-            ],
-            (b2) => (id ? api("templates/" + id, "PUT", b2) : api("templates", "POST", b2)),
-            x,
+          dlg(
+            `<form id="tff"><div class="dhead"><div><h3>${id ? "Modifier le modèle" : "Nouveau modèle"}</h3><div class="sub">Un nom et un message suffisent — cliquez sur une variable pour l'insérer dans le texte.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Nom du modèle</label><input id="tff-n" placeholder="ex. Relance renouvellement" value="${e(x.name || "")}" required>
+  <label style="margin-top:8px">Canal d'envoi</label><select id="tff-c"><option value="both"${x.channel !== "email" && x.channel !== "whatsapp" ? " selected" : ""}>Email + WhatsApp</option><option value="email"${x.channel === "email" ? " selected" : ""}>Email seulement</option><option value="whatsapp"${x.channel === "whatsapp" ? " selected" : ""}>WhatsApp seulement</option></select>
+  <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 2px">${["prenom", "nom", "echeance", "montant", "contrat", "entreprise"].map((v0) => `<button type="button" class="s d" onclick="V.tplVar('{${v0}}')">{${v0}}</button>`).join("")}</div>
+  <label style="margin-top:8px">Objet de l'email (laissez vide si WhatsApp)</label><input id="tff-s" placeholder="ex. Votre contrat arrive à échéance" value="${e(x.subject || "")}">
+  <label style="margin-top:8px">Message</label><textarea id="tff-b" rows="6" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, votre contrat « {contrat} » arrive à échéance le {echeance}…">${e(x.body || "")}</textarea>
+  <input id="tff-k" type="hidden" value="${e(x.kind || "relance")}">
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></form>`,
+            1,
           );
+          $("#tff").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const b2 = { name: ($("#tff-n") || {}).value || "", kind: ($("#tff-k") || {}).value || "relance", channel: ($("#tff-c") || {}).value || "both", subject: ($("#tff-s") || {}).value || "", body: ($("#tff-b") || {}).value || "" };
+            const r = await (id ? api("templates/" + id, "PUT", b2) : api("templates", "POST", b2));
+            if (r.error) return toast("Erreur : " + r.error);
+            cl();
+            toast("Modèle enregistré");
+            route();
+          };
+        },
+        tplVar(v0) {
+          const ta = $("#tff-b");
+          if (!ta) return;
+          const p0 = ta.selectionStart || ta.value.length, q0 = ta.selectionEnd || p0;
+          ta.value = ta.value.slice(0, p0) + v0 + ta.value.slice(q0);
+          ta.focus();
+          try { ta.selectionStart = ta.selectionEnd = p0 + v0.length; } catch {}
         },
         tplDel(id) {
           if (!confirm("Supprimer ce modèle ?")) return;
@@ -8392,7 +8461,7 @@ td.ced input {
           const fl = docs.filter((x) => !String(x.mime || "").startsWith("audio/"));
           const canRec = typeof MediaRecorder !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
           return `<div class="card"><h3>Notes vocales & fichiers du client</h3><div class="sub">Enregistrez une note vocale ou joignez un fichier : ils restent attachés à cette fiche (stockés dans le dossier data du CRM).</div><div class="chips">${canRec ? `<button class="s" id="crecb" onclick="V.cRec(${c.id})">${ic("mic")} Note vocale</button>` : ""}<button class="s" onclick="document.getElementById('cff2').click()">${ic("clip")} Joindre un fichier</button><input id="cff2" type="file" hidden onchange="V.cFileUp2(this.files[0],${c.id})"><button class="s" onclick="V.cDocLink(${c.id})">${ic("folder")} Lier un document du CRM</button></div>
-  ${au0.length ? au0.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b><br><small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><audio controls preload="none" src="/api/docs/${x.id}/file" style="height:36px;max-width:240px"></audio></div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucune note vocale — cliquez sur « Note vocale » pour enregistrer depuis le micro.</div>'}
+  ${au0.length ? au0.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b><br><small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><span style="display:inline-flex;gap:6px;align-items:center"><audio controls preload="metadata" src="/api/docs/${x.id}/file" style="height:36px;max-width:220px"></audio><a href="/api/docs/${x.id}/file?dl=1" download style="text-decoration:none" title="Télécharger la note vocale"><button class="s">${ic("dl")}</button></a></span></div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucune note vocale — cliquez sur « Note vocale » pour enregistrer depuis le micro.</div>'}
   ${fl.length ? fl.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b> <small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><span style="display:inline-flex;gap:6px"><a href="/api/docs/${x.id}/file" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")}</button></a><button class="g d s" title="Détacher de la fiche (le document reste dans Documents)" onclick="V.cDocDetach(${x.id},'${jsq(x.name)}',${c.id})">${ic("x")}</button></span></div>`).join("") : (au0.length ? "" : '<div class="mut" style="font-size:12.5px">Aucun fichier joint — joignez-en un ou liez un document existant.</div>')}
   </div>`;
         },
@@ -8403,7 +8472,8 @@ td.ced input {
           }
           try {
             const st = await navigator.mediaDevices.getUserMedia({ audio: true });
-            const rec = new MediaRecorder(st);
+            const mok0 = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm"].filter((t0) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t0)); // v5.28 : mp4 d'abord (lisible sur iPhone)
+            const rec = new MediaRecorder(st, mok0.length ? { mimeType: mok0[0] } : undefined);
             const chunks = [];
             rec.ondataavailable = (e0) => chunks.push(e0.data);
             rec.onstop = async () => {
@@ -8477,6 +8547,25 @@ td.ced input {
           return V.mailCompose({ subject: "Votre devis à valider", body: "Bonjour,\n\nVous trouverez ici votre devis à valider :\n" + url + "\n\nOuvrez le lien, puis acceptez ou refusez — notre équipe est notifiée immédiatement.\n\nCordialement" });
         },
         // ===== v5.25 : notifications push =====
+        // ===== v5.28 : carte Paramètres — état, test, préférences des notifications =====
+        pushBadge() {
+          const sup = ("serviceWorker" in navigator) && ("PushManager" in window) && ("Notification" in window);
+          if (!sup) return '<span class="bd">non supportées par ce navigateur</span>';
+          if (!window.isSecureContext) return '<span class="bd wa">HTTPS requis pour les notifications</span>';
+          return Notification.permission === "granted" ? '<span class="bd ok">activées sur cet appareil ✓</span>' : Notification.permission === "denied" ? '<span class="bd er">refusées — à réactiver dans les réglages du navigateur</span>' : '<span class="bd">pas encore activées</span>';
+        },
+        async pushTest() {
+          toast("Envoi d'une notification de test…");
+          const r = await api("push/test", "POST").catch(() => null);
+          if (!r || r.error) return toast("Test impossible : " + ((r && r.error) || "réessayez"));
+          toast(r.subs ? "Notification envoyée à " + r.subs + " appareil(s)" : "Aucun appareil abonné — cliquez d'abord sur « Activer les notifications »");
+        },
+        async pushPrefsSave() {
+          const b = {};
+          document.querySelectorAll(".ppk").forEach((x) => (b[x.dataset.k] = x.checked ? 1 : 0));
+          const r = await api("push/prefs", "POST", b);
+          toast(r && !r.error ? "Préférences de notifications enregistrées" : "Erreur : " + ((r && r.error) || "enregistrement impossible"));
+        },
         async pushOn() {
           try {
             if (!("serviceWorker" in navigator) || !("PushManager" in window)) return toast("Notifications non supportées par ce navigateur");
@@ -8670,13 +8759,14 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
           }, 60000);
         },
         async waSoRender() {
-          const [st, log, rules, queue, cts, fds] = await Promise.all([
+          const [st, log, rules, queue, cts, fds, lin] = await Promise.all([
             api("waha/status").catch(() => null),
             api("wa/log").catch(() => []),
             api("wa/rules").catch(() => null),
             api("wa/queue").catch(() => null),
             apiList("contacts").catch(() => []),
             api("folders").catch(() => []),
+            api("waha/lastin").catch(() => []), // v5.28 : derniers messages reçus
           ]);
           const w = $("#wastat");
           if (w && st) {
@@ -8693,6 +8783,7 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
   <div class="card"><h3>Envoyer un message WhatsApp</h3><div class="sub">À un contact, un dossier entier ou tous les contacts — les clients « Ne plus contacter par WhatsApp » sont ignorés automatiquement (état « ignoré : désinscrit »).</div>
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><div style="flex:1;min-width:220px"><label>Destinataires</label><select id="sobtarget"><option value="">— Choisir —</option></select></div><div style="flex:2;min-width:260px"><label>Message — {prenom} et {nom} sont remplacés par le client</label><textarea id="sobtxt" rows="4" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea></div></div>
   <div class="chips" style="margin-top:10px"><button type="button" class="s" onclick="V.waSoAI()">${ic("spark")} Générer avec l'IA</button><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer maintenant</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div></div>
+  <div class="card" id="solast" style="margin-top:14px"><div class="sk" style="height:60px"></div></div>
   <div class="g2"><div>
   <div class="card"><h3>Journal des envois</h3><div class="sub">Contact · date · texte · état (envoyé / échec / ignoré, avec la raison).</div>${(log || []).length ? log.slice(0, 30).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><small class="mut">${e(String(x.body || "").slice(0, 90))}</small></span><span class="bd ${x.state === "envoyé" ? "ok" : "er"}">${e(x.state)}${x.err ? " · " + e(String(x.err).slice(0, 50)) : ""}</span></div>`).join("") : '<div class="mut">Aucun envoi pour le moment.</div>'}</div>
   </div><div>
@@ -8704,6 +8795,16 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
   </div></div></div>`;
           const sel2 = $("#sobtarget");
           if (sel2) sel2.innerHTML = optsH; // injection après le rendu
+          if (sel2 && window._SO_PRE) { // v5.28 : destinataire pré-rempli depuis une fiche contact
+            const o0 = Array.from(sel2.options).find((o0) => (window._SOC || {})[o0.value] === window._SO_PRE);
+            if (o0) sel2.value = o0.value;
+            window._SO_PRE = null;
+          }
+          const li0 = $("#solast"); // v5.28 : derniers messages reçus (un par contact, sans ouvrir de chat)
+          if (li0) {
+            const arr = Array.isArray(lin) ? lin : [];
+            li0.innerHTML = `<div class="hd" style="border-bottom:0;padding-bottom:6px"><div><h3>Derniers messages reçus</h3><div class="sub" style="margin:0">Le dernier message reçu sur WhatsApp, contact par contact — répondez avec l'envoi ci-dessus, sans ouvrir de discussion.</div></div></div>` + (arr.length ? arr.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><span style="font-size:13px">${e(String(x.body || "").slice(0, 140))}</span></span>${x.contact_id ? `<a href="#contact/${x.contact_id}" style="text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucun message reçu pour le moment — les réponses de vos clients apparaîtront ici.</div>');
+          }
         },
         async waSoSend() {
           const sel = $("#sobtarget"), ta = $("#sobtxt"), btn = $("#sobgo");

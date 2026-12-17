@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.27.0",
-  "description": "CRM v5.27 : assistant IA OpenRouter — génération du texte des emails (objet + corps) et des messages WhatsApp avec le nom, le prénom et les infos du contact ; v5.26.1 : correctif PostgreSQL (colonne user → uname + migration sûre + tests PG réels)",
+  "version": "5.28.0",
+  "description": "CRM v5.28 : WhatsApp sans chat (envoi + derniers messages reçus), tableau de bord KPI personnalisable, notes vocales réparées (écoute/téléchargement/iOS), modèles de messages simplifiés, Web Push complet (VAPID env, préférences par utilisateur, échéances J-7/J-3/J, sw.js sans cache API + purge à la déconnexion)",
   "private": true,
   "type": "module",
   "main": "server.mjs",
