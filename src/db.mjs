@@ -57,6 +57,12 @@ CREATE TABLE IF NOT EXISTS contracts(id ${ID}, contact_id INTEGER, name TEXT, ty
 CREATE TABLE IF NOT EXISTS payments(id ${ID}, contact_id INTEGER, contract_id INTEGER, label TEXT, amount ${R} DEFAULT 0, due TEXT, paid_at TEXT, status TEXT DEFAULT 'en attente', method TEXT, notes TEXT, created ${TS});
 CREATE INDEX IF NOT EXISTS idx_pay ON payments(status,due);
 CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role TEXT DEFAULT 'user', perms TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created ${TS}, last_login TEXT, dname TEXT);
+-- v5.25 : modèles de messages, segments sauvegardés, rappels automatiques, notifications push
+CREATE TABLE IF NOT EXISTS templates(id ${ID}, name TEXT, kind TEXT DEFAULT 'autre', channel TEXT DEFAULT 'both', subject TEXT, body TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS segments(id ${ID}, name TEXT, filt TEXT DEFAULT '{}', creator TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS reminders(id ${ID}, kind TEXT, ref_id INTEGER, contact_id INTEGER, days INTEGER, channel TEXT, sent ${TS}, status TEXT DEFAULT 'envoyé', error TEXT, who TEXT);
+CREATE TABLE IF NOT EXISTS push_subs(id ${ID}, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, user TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, user TEXT, title TEXT, body TEXT, created ${TS});
 `;
 if (pool) {
   for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
@@ -67,6 +73,10 @@ if (pool) {
 }
 try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
 try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
+// v5.25 : colonnes nouvelles — documents liés à une fiche client, commercial responsable, signature de devis
+for (const [t2, c2, ty2] of [['docs', 'contact_id', 'INTEGER'], ['contacts', 'owner', 'TEXT'], ['invoices', 'sign_token', 'TEXT'], ['invoices', "sign_status", "TEXT DEFAULT ''"], ['invoices', 'sign_name', 'TEXT'], ['invoices', 'sign_at', 'TEXT']]) {
+  try { await (pool ? pool.query('ALTER TABLE ' + t2 + ' ADD COLUMN ' + c2 + ' ' + ty2) : db.exec('ALTER TABLE ' + t2 + ' ADD COLUMN ' + c2 + ' ' + ty2)); } catch {}
+}
 // v5.5 : « nom affiché » de chaque compte — utilisé par l'accueil (« Bonjour Yacine Seninai ») et la barre latérale
 try { await (pool ? pool.query('ALTER TABLE users ADD COLUMN dname TEXT') : db.exec('ALTER TABLE users ADD COLUMN dname TEXT')); } catch {}
 // Nouveaux champs contact v4 : formation souhaitée, statut de suivi, commentaire libre
@@ -139,7 +149,9 @@ const F = {
   payments: ['contact_id', 'contract_id', 'label', 'amount', 'due', 'paid_at', 'status', 'method', 'notes'],
   links: ['title', 'url', 'category'],
   trackers: ['name', 'workflow_id', 'workflow_name', 'node', 'mode', 'cols', 'lim'],
-  invoices: ['contact_id', 'type', 'number', 'items', 'tva', 'total', 'status'] // v5.24 : devis & factures
+  invoices: ['contact_id', 'type', 'number', 'items', 'tva', 'total', 'status'], // v5.24 : devis & factures
+  templates: ['name', 'kind', 'channel', 'subject', 'body'], // v5.25 : modèles de messages
+  segments: ['name', 'filt', 'creator'], // v5.25 : segments sauvegardés
 };
 const FA = { ...F, alerts: ['contact_id', 'source', 'type', 'severity', 'title', 'message', 'meta', 'dedupe', 'status'] };
 const HAS = ['activities', 'tasks', 'contracts', 'payments', 'invoices']; // v5.24 : listes filtrées par contact
