@@ -6,6 +6,16 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## FONCTION NOUVELLE v5.27.0 (17 décembre 2026) — Assistant IA (OpenRouter) pour emails et WhatsApp
+
+- **Ce que ça fait** : dans la messagerie, un bouton « ✨ Générer avec l'IA » rédige le contenu. **Email** : champ de consigne optionnel + bouton au-dessus de l'objet → l'objet ET le corps sont remplis, personnalisés avec le nom, le prénom et toutes les infos du contact (société, formation, statut, commentaires, notes…). **WhatsApp** : bouton ✨ dans la barre de conversation et dans le mode envoi-seul (« Envoyer maintenant ») — une petite fenêtre recueille la consigne, le texte généré atterrit dans la zone de message pour relecture avant envoi.
+- **Moteur** : OpenRouter (compatible centaines de modèles). Clé API réglée dans **Paramètres → Assistant IA (OpenRouter)** ou variable Coolify `OPENROUTER_KEY` / `OPENROUTER_MODEL` (défaut `openai/gpt-4o-mini`). La clé n'est jamais réaffichée ni renvoyée par l'API (`ai_or_key_set` booléen uniquement).
+- **Serveur** : `POST /api/ai/generate` (authentifié) construit le prompt à partir de la fiche contact (`SELECT * FROM contacts` via `one(... varargs)`) + de la consigne utilisateur, appelle `{url}/chat/completions` (timeout 45 s, AbortController), attend un JSON `{"subject","body"}` pour l'email (parse tolérant, repli « 1ʳᵉ ligne = objet ») et un texte brut pour WhatsApp ; erreurs OpenRouter → 502 avec message lisible + trace dans `sys_log`. Sans clé → 400 avec mode d'emploi.
+- **Vie privée & sécurité** : seules les infos de la fiche utile partent vers le modèle choisi par l'utilisateur ; l'appel est authentifié comme le reste de l'API ; le bouton reste visible sans clé mais renvoie le message d'aide (400).
+- **Tests** : `npm test` — 43 tests. Le nouveau test d'intégration branche un **mock OpenRouter** et prouve que le **prénom du contact est bien transmis au modèle** (objet « Objet IA OK » + corps « Bonjour Ali… »), que WhatsApp renvoie un texte sans objet, et les cas 401 / 400 / clé jamais renvoyée.
+
+---
+
 ## CORRECTIF v5.26.1 (17 décembre 2026) — PostgreSQL « syntax error at or near "user" »
 
 - **Cause** : `user` est un mot réservé PostgreSQL ; les tables `push_subs` et `push_queue` (notifications push, v5.24) avaient une colonne `user` — la création du schéma plantait sur PostgreSQL (SQLite, lui, accepte ce nom, d'où des tests verts jusqu'ici).

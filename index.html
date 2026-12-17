@@ -5384,6 +5384,7 @@ td.ced input {
         },
         // ===== v5.0 : Nouvel email — envoi via SMTP avec la signature ajoutée automatiquement =====
         async mailCompose(pre = {}) {
+          V._MCCTID = pre.cid || 0; // v5.27 : contexte contact pour l'assistant IA
           const st = window._MST && window._MST.configured ? window._MST : await api("emails/status").catch(() => null);
           if (!st || st.error || !st.configured) {
             toast("Connectez d'abord votre boîte dans Réglages");
@@ -5396,6 +5397,7 @@ td.ced input {
           dlg(
             `<form id="mcf"><div class="dhead"><div><h3>Nouvel email</h3><div class="sub">Envoyé depuis ${st.user ? "votre boîte <b>" + e(st.user) + "</b>" : "votre boîte connectée"} — votre signature est ajoutée automatiquement.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
   <label>Pour (destinataires — plusieurs adresses séparées par des virgules)</label><input id="mct" placeholder="client@exemple.com" value="${e(pre.to || "")}" autocomplete="off" required>
+  <div style="display:flex;gap:8px;align-items:center;margin-bottom:6px"><input id="mcain" placeholder="Consigne pour l'IA (optionnel) — ex. relancer le client pour le renouvellement de son contrat" style="flex:1"><button type="button" class="s" id="mcaib" onclick="V.mcAI()" title="Générer l'objet et le corps de l'email avec OpenRouter">${ic("spark")} Générer avec l'IA</button></div>
   <label>Sujet</label><input id="mcs" placeholder="Objet de votre email" value="${e(pre.subject || "")}" required>
   <label>Message</label><textarea id="mcb" rows="10" style="width:100%;resize:vertical;min-height:150px" placeholder="Écrivez votre message…">${e(pre.body || "")}</textarea>
   <label style="margin-top:6px">Pièces jointes <span class="mut" style="font-weight:400;font-size:11.5px">(fichiers stockés dans l'onglet Documents — max 20 Mo au total)</span></label>
@@ -5412,6 +5414,70 @@ td.ced input {
             ev.preventDefault();
             await V.mailSendGo();
           };
+        },
+        // ===== v5.27 : Assistant IA (OpenRouter) — génération du texte email / WhatsApp =====
+        async mcAI() {
+          const bt = $("#mcaib");
+          if (bt) { bt.disabled = true; bt.textContent = "Génération…"; }
+          try {
+            const r = await api("ai/generate", "POST", { kind: "email", contact_id: V._MCCTID || 0, note: ($("#mcain") || {}).value || "", to: ($("#mct") || {}).value || "" });
+            if (r.error) { toast("IA : " + r.error); return; }
+            if (r.subject && $("#mcs")) $("#mcs").value = r.subject;
+            if (r.body && $("#mcb")) $("#mcb").value = r.body;
+            toast("Texte généré par l'IA (" + (r.model || "OpenRouter") + ") — relisez avant d'envoyer");
+          } catch { toast("IA indisponible"); } finally { if (bt) { bt.disabled = false; bt.innerHTML = ic("spark") + " Générer avec l'IA"; } }
+        },
+        async waAI() {
+          if (!$("#wata")) return;
+          dlg(
+            `<form id="waif"><div class="dhead"><div><h3>Générer le message avec l'IA</h3><div class="sub">OpenRouter rédige un court message WhatsApp pour <b>${e(window._WACNM || "ce destinataire")}</b> — dites-lui quoi dire.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Consigne (optionnel)</label><input id="wain" placeholder="ex. rappeler l'échéance du contrat et proposer un rendez-vous">
+  <p class="mut" style="margin:8px 0 0">Le texte généré sera placé dans la zone de message — relisez-le avant l'envoi.</p>
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit" id="waigo">${ic("spark")} Générer</button></div></form>`,
+            1,
+          );
+          $("#waif").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const bt = $("#waigo");
+            if (bt) { bt.disabled = true; bt.textContent = "Génération…"; }
+            try {
+              const r = await api("ai/generate", "POST", { kind: "wa", contact_id: window._WACID || 0, note: ($("#wain") || {}).value || "" });
+              if (r.error) { toast("IA : " + r.error); return; }
+              if ($("#wata")) { $("#wata").value = r.body || ""; $("#wata").focus(); }
+              cl();
+              toast("Texte généré — vérifiez avant d'envoyer");
+            } finally { if (bt) { bt.disabled = false; bt.innerHTML = ic("spark") + " Générer"; } }
+          };
+        },
+        async waSoAI() {
+          if (!$("#sobtxt")) return;
+          dlg(
+            `<form id="wsif"><div class="dhead"><div><h3>Générer le message avec l'IA</h3><div class="sub">OpenRouter rédige le texte du message WhatsApp — dites-lui quoi dire, puis relisez avant l'envoi.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Consigne (optionnel)</label><input id="wsin" placeholder="ex. annoncer la promotion de la rentrée sur la formation X">
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit" id="wsigo">${ic("spark")} Générer</button></div></form>`,
+            1,
+          );
+          $("#wsif").onsubmit = async (ev) => {
+            ev.preventDefault();
+            const bt = $("#wsigo");
+            if (bt) { bt.disabled = true; bt.textContent = "Génération…"; }
+            try {
+              const r = await api("ai/generate", "POST", { kind: "wa", note: ($("#wsin") || {}).value || "" });
+              if (r.error) { toast("IA : " + r.error); return; }
+              if ($("#sobtxt")) $("#sobtxt").value = r.body || "";
+              cl();
+              toast("Texte généré — vérifiez avant d'envoyer");
+            } finally { if (bt) { bt.disabled = false; bt.innerHTML = ic("spark") + " Générer"; } }
+          };
+        },
+        async aiSave() {
+          const k = (($("#aiork") || {}).value || "").trim();
+          const b = { ai_or_model: (($("#aiorm") || {}).value || "").trim() };
+          if (k) b.ai_or_key = k;
+          await api("settings", "POST", b);
+          if (k && $("#aiorset")) $("#aiorset").innerHTML = '<span class="bd ok">clé configurée ✓</span>';
+          if ($("#aiork")) $("#aiork").value = "";
+          toast("Assistant IA enregistré");
         },
         async mailSendGo() {
           const to = $("#mct").value.trim(), su = $("#mcs").value.trim();
@@ -6398,7 +6464,7 @@ td.ced input {
           const waOk = !!(c.whatsapp || c.phone) && can("wa");
           const docOk = can("docs");
           if (!mailOk && !waOk && !docOk) return "";
-          return `<div class="cacts">${mailOk ? `<button class="s" title="Écrire un email à ce contact" onclick="V.mailCompose({to:'${e(String(c.email).trim().replace(/['"\\]/g, ""))}'})">${ic("mail")} Email</button>` : ""}${waOk ? `<button class="s" title="Discuter avec ce contact sur WhatsApp" onclick="V.waGo('${e(String(c.whatsapp || c.phone).replace(/['"\\]/g, ""))}')">${ic("wa")} WhatsApp</button>` : ""}${docOk ? `<button class="s" title="Envoyer un document du CRM ou un fichier de votre ordinateur" onclick="V.cFile(${c.id})">${ic("clip")} Envoyer un fichier</button>` : ""}</div>`;
+          return `<div class="cacts">${mailOk ? `<button class="s" title="Écrire un email à ce contact" onclick="V.mailCompose({to:'${e(String(c.email).trim().replace(/['"\\]/g, ""))}',cid:${c.id}})">${ic("mail")} Email</button>` : ""}${waOk ? `<button class="s" title="Discuter avec ce contact sur WhatsApp" onclick="V.waGo('${e(String(c.whatsapp || c.phone).replace(/['"\\]/g, ""))}')">${ic("wa")} WhatsApp</button>` : ""}${docOk ? `<button class="s" title="Envoyer un document du CRM ou un fichier de votre ordinateur" onclick="V.cFile(${c.id})">${ic("clip")} Envoyer un fichier</button>` : ""}</div>`;
         },
         async contact(id) {
           const H = await api("contacts/" + id + "/history");
@@ -7500,6 +7566,8 @@ td.ced input {
   <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
   <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
 
+  <div class="card" id="cx-aic"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Assistant IA (OpenRouter) — génération des emails et messages WhatsApp</h3><div class="sub" style="margin:0">Créez une clé sur <b>openrouter.ai/keys</b> puis collez-la ici : le bouton <b>✨ Générer avec l'IA</b> apparaît dans l'écriture d'un email (objet + corps, avec le nom, le prénom et les infos du contact) et dans les messages WhatsApp (conversation et envois groupés). Modèle conseillé : <code>openai/gpt-4o-mini</code> (rapide, économique) ou <code>anthropic/claude-3.5-haiku</code>. La clé peut aussi venir de la variable Coolify <code>OPENROUTER_KEY</code>. La clé enregistrée n'est jamais réaffichée.</div></div></div>
+  <div style="padding:2px 20px 16px"><div style="display:flex;gap:12px;flex-wrap:wrap"><div style="flex:2;min-width:240px"><label>Clé API OpenRouter</label><input id="aiork" type="password" autocomplete="off" placeholder="${e(CFG.aiKeySet ? "Clé enregistrée — laissez vide pour la conserver" : "sk-or-v1-…")}"></div><div style="flex:1;min-width:200px"><label>Modèle</label><input id="aiorm" placeholder="openai/gpt-4o-mini" value="${e(CFG.aiModel || "")}"></div></div><div class="chips" style="margin-top:10px"><button type="button" class="s" onclick="V.aiSave()">${ic("check")} Enregistrer</button><span id="aiorset">${CFG.aiKeySet ? '<span class="bd ok">clé configurée ✓</span>' : '<span class="bd">aucune clé</span>'}</span></div></div></div>
   <div class="card" id="cx-f"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · Boîte email — surveillance &amp; alertes</h3><div class="sub" style="margin:0">Le CRM surveille votre boîte (POP3) toutes les 60 secondes et vous alerte à chaque <b>nouvel</b> email — toast 🔔, cloche, badge « Email » dans le menu et alerte de type « Email reçu » dans l'onglet Alertes. <b>Nouveaux emails seulement</b> : à la première vérification, les messages déjà présents dans la boîte sont ignorés (ni téléchargés, ni affichés, ni alertés). Les emails supprimés dans le CRM ne reviennent plus. Le serveur, l'identifiant et le mot de passe se règlent dans l'onglet Email → Réglages (jamais affichés ici).</div><div class="act" style="display:flex;gap:8px"><a href="#mail" style="text-decoration:none"><button class="s">${ic("mail")} Ouvrir la boîte</button></a></div></div>
   <div style="padding:2px 20px 14px">${mst && mst.configured ? (mst.active ? '<span class="pill ok"><span class="dot ok"></span>Surveillance active</span>' : '<span class="pill wa"><span class="dot wa"></span>Surveillance désactivée</span>') : '<span class="pill wa"><span class="dot wa"></span>Boîte non connectée</span>'} <code>${mst && mst.host ? e(mst.host) + ' · port ' + e(String(mst.port)) + ' — ' + e(mst.user || '') : 'Configurez votre serveur POP3 dans l\u2019onglet Email \u2192 R\u00e9glages'}</code></div>
   <details class="doc"><summary>Fournisseurs compatibles &amp; Gmail (mot de passe d'application)</summary><div class="dc"><div class="tw" style="border:1px solid var(--line2);border-radius:10px"><table><thead><tr><th>Fournisseur</th><th>Serveur POP3</th><th>Port</th></tr></thead><tbody>${(V.MPROV || []).map(function (pr) { return '<tr><td>' + e(pr[0]) + '</td><td class="mono">' + pr[1] + '</td><td class="mono">' + pr[2] + '</td></tr>'; }).join('')}</tbody></table></div><p class="mut" style="margin-top:8px">Pour Gmail : activez la validation en deux étapes, créez un <b>mot de passe d'application</b> (Sécurité → Mots de passe d'application) et activez POP dans Gmail (Paramètres → Transfert et POP/IMAP). C'est ce mot de passe à 16 caractères qui va dans l'onglet Email → Réglages.</p></div></details></div>
@@ -7716,6 +7784,7 @@ td.ced input {
           if (!w || window._WACHAT !== chat) return;
           if (!j || j.error) { if (!quiet || !w.querySelector(".wams")) w.innerHTML = `<div class="waehint">${ic("alert")} ${j && j.error ? e(j.error) : "Chargement impossible"}</div>`; return; }
           const c = j.contact;
+          window._WACID = c ? c.id : 0; // v5.27 : contexte contact pour l'assistant IA
           const msgs = j.msgs || [];
           // v5.18 : sondage discret — si aucun nouveau message depuis le dernier affichage, la conversation n'est pas réaffichée (la position de lecture est conservée)
           const hk = msgs.length + ":" + (msgs.length ? String(msgs[msgs.length - 1].id) + ":" + String(msgs[msgs.length - 1].body || "") : "");
@@ -7723,7 +7792,7 @@ td.ced input {
           window._WAHKEY = hk;
           const draft = $("#wata") ? $("#wata").value : ""; // v5.20 : brouillon protégé pendant le rafraîchissement
           const nm = c ? c.name : chat.split("@")[0];
-          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><div class="wachip" id="wapend" style="display:none"></div><form class="wabar" id="waform"><button type="button" class="s wacp" title="Joindre un fichier (document, photo, PDF…)" onclick="V.waPick()">${ic("clip")}</button><button type="button" class="s wacp" title="Envoyer un document stocké dans le CRM (onglet Documents)" onclick="V.waPickDoc('${jsq(chat)}')">${ic("file")}</button><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button><input id="waf" type="file" hidden onchange="V.waFile(this.files[0])"></form>`;
+          w.innerHTML = `<div class="wahead"><button class="s wabk" onclick="document.getElementById('wapage').classList.remove('hasconv')">${ic("back")} Retour</button><div class="waav">${e(((nm || "?").trim()[0] || "?").toUpperCase())}</div><div style="min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${e(nm || chat)}</b><small class="mut" style="display:block;font-size:11px">${e(chat)}</small></div>${c ? `<a href="#contact/${c.id}" style="margin-left:auto;text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div><div class="wams" id="wams">${msgs.length ? msgs.map((m2) => V.waBubble(m2)).join("") : `<div class="waehint">${ic("wa")} Aucun message avec ce destinataire pour le moment — écrivez le premier !<span class="mut">Les réponses sont récupérées automatiquement depuis WhatsApp à chaque ouverture de la conversation.</span></div>`}</div><div class="waerrbar" id="waerrbar"></div><div class="wachip" id="wapend" style="display:none"></div><form class="wabar" id="waform"><button type="button" class="s wacp" title="Joindre un fichier (document, photo, PDF…)" onclick="V.waPick()">${ic("clip")}</button><button type="button" class="s wacp" title="Envoyer un document stocké dans le CRM (onglet Documents)" onclick="V.waPickDoc('${jsq(chat)}')">${ic("file")}</button><button type="button" class="s wacp" title="Générer le message avec l'IA (OpenRouter)" onclick="V.waAI()">${ic("spark")}</button><textarea id="wata" rows="1" placeholder="Écrivez votre message WhatsApp…"></textarea><button class="p" type="submit" title="Envoyer">${ic("send")}</button><input id="waf" type="file" hidden onchange="V.waFile(this.files[0])"></form>`;
           const box = $("#wams");
           box.scrollTop = box.scrollHeight;
           $("#wata").addEventListener("keydown", (ev) => { if (ev.key == "Enter" && !ev.shiftKey) { ev.preventDefault(); $("#waform").requestSubmit(); } });
@@ -8623,7 +8692,7 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
           body.innerHTML = `
   <div class="card"><h3>Envoyer un message WhatsApp</h3><div class="sub">À un contact, un dossier entier ou tous les contacts — les clients « Ne plus contacter par WhatsApp » sont ignorés automatiquement (état « ignoré : désinscrit »).</div>
   <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><div style="flex:1;min-width:220px"><label>Destinataires</label><select id="sobtarget"><option value="">— Choisir —</option></select></div><div style="flex:2;min-width:260px"><label>Message — {prenom} et {nom} sont remplacés par le client</label><textarea id="sobtxt" rows="4" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea></div></div>
-  <div class="chips" style="margin-top:10px"><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer maintenant</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div></div>
+  <div class="chips" style="margin-top:10px"><button type="button" class="s" onclick="V.waSoAI()">${ic("spark")} Générer avec l'IA</button><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer maintenant</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div></div>
   <div class="g2"><div>
   <div class="card"><h3>Journal des envois</h3><div class="sub">Contact · date · texte · état (envoyé / échec / ignoré, avec la raison).</div>${(log || []).length ? log.slice(0, 30).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><small class="mut">${e(String(x.body || "").slice(0, 90))}</small></span><span class="bd ${x.state === "envoyé" ? "ok" : "er"}">${e(x.state)}${x.err ? " · " + e(String(x.err).slice(0, 50)) : ""}</span></div>`).join("") : '<div class="mut">Aucun envoi pour le moment.</div>'}</div>
   </div><div>

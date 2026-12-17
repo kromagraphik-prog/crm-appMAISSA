@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.26.1",
-  "description": "CRM v5.26.1 : correctif PostgreSQL (colonne « user » renommée « uname » dans push_subs/push_queue + migration sûre + tests PG réels) ; v5.26 : dossiers documents, agenda RDV chatbot, WhatsApp envoi-seul avec règles automatiques et désinscription",
+  "version": "5.27.0",
+  "description": "CRM v5.27 : assistant IA OpenRouter — génération du texte des emails (objet + corps) et des messages WhatsApp avec le nom, le prénom et les infos du contact ; v5.26.1 : correctif PostgreSQL (colonne user → uname + migration sûre + tests PG réels)",
   "private": true,
   "type": "module",
   "main": "server.mjs",

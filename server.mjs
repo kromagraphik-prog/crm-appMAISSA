@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.26.1';
+const VERSION = '5.27.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -706,6 +706,61 @@ const vapidOf = async () => {
     await run("INSERT INTO settings(key,value) VALUES('push_priv',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", priv);
   }
   return { pub, priv };
+};
+// ===== v5.27 : Assistant IA (OpenRouter) — génération du texte des emails et messages WhatsApp =====
+const aiCfgOf = async () => ({
+  key: (await getSetting('ai_or_key')) || env.OPENROUTER_KEY || '',
+  model: (await getSetting('ai_or_model')) || env.OPENROUTER_MODEL || 'openai/gpt-4o-mini',
+  url: ((await getSetting('ai_or_url')) || env.OPENROUTER_URL || 'https://openrouter.ai/api/v1').replace(/\/+$/, ''),
+});
+const aiGenText = async (cfg, kind, ct, note, to) => {
+  const infos = [
+    ct && ct.prenom ? 'prénom : ' + ct.prenom : '',
+    ct && ct.name ? 'nom : ' + ct.name : '',
+    ct && ct.company ? 'société : ' + ct.company : '',
+    ct && ct.formation ? 'formation : ' + ct.formation : '',
+    ct && ct.statut ? 'statut commercial : ' + ct.statut : '',
+    ct && ct.email ? 'email : ' + ct.email : '',
+    ct && (ct.whatsapp || ct.phone) ? 'téléphone : ' + (ct.whatsapp || ct.phone) : '',
+    ct && ct.commentaire ? 'commentaires : ' + ct.commentaire : '',
+    ct && ct.notes ? 'notes : ' + ct.notes : '',
+  ].filter(Boolean).join(' ; ') || 'inconnu';
+  const consigne = String(note || '').trim().slice(0, 600);
+  let sys, usr;
+  if (kind === 'wa') {
+    sys = "Tu es l'assistant rédaction d'un CRM d'assurance. Tu écris des messages WhatsApp courts, naturels et professionnels en français (1 à 3 phrases, 50 mots maximum, 0 à 2 émojis). Réponds UNIQUEMENT par le texte du message, sans guillemets ni explications.";
+    usr = 'Rédige un message WhatsApp. Informations du destinataire : ' + infos + '.' + (consigne ? ' Consigne : ' + consigne + '.' : '') + ' Aucune signature.';
+  } else {
+    sys = 'Tu es l\'assistant rédaction d\'un CRM d\'assurance. Tu écris des emails professionnels, clairs et chaleureux, en français. Réponds UNIQUEMENT par un objet JSON de la forme {"subject":"…","body":"…"} — pas de markdown ni de bloc de code. Le corps fait 80 à 160 mots, en texte brut, sans signature.';
+    usr = 'Rédige un email.' + (to ? ' Destinataire(s) saisi(s) : ' + to + '.' : '') + ' Informations du destinataire : ' + infos + '.' + (consigne ? ' Consigne : ' + consigne + '.' : ' Consigne : un message de suivi commercial adapté.');
+  }
+  let out = '';
+  try {
+    const ctl = new AbortController();
+    const t0 = setTimeout(() => ctl.abort(), 45000);
+    const r0 = await fetch(cfg.url + '/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + cfg.key, 'HTTP-Referer': 'https://crm.local', 'X-Title': 'CRM' },
+      body: JSON.stringify({ model: cfg.model, messages: [{ role: 'system', content: sys }, { role: 'user', content: usr }], temperature: 0.7 }),
+      signal: ctl.signal,
+    });
+    clearTimeout(t0);
+    const j0 = await r0.json().catch(() => ({}));
+    if (!r0.ok) return { error: j0 && j0.error && j0.error.message ? String(j0.error.message).slice(0, 300) : 'OpenRouter a répondu ' + r0.status };
+    out = String(((j0.choices || [])[0] || {}).message ? (j0.choices[0].message.content || '') : '');
+    if (!out.trim()) return { error: 'Réponse vide du modèle ' + cfg.model };
+  } catch (e0) {
+    return { error: e0 && e0.name === 'AbortError' ? 'Délai dépassé (45 s) — réessayez ou changez de modèle' : 'OpenRouter injoignable : ' + String((e0 && e0.message) || e0).slice(0, 200) };
+  }
+  if (kind === 'wa') return { body: out.replace(/^["'\s]+|["'\s]+$/g, '').slice(0, 4000) };
+  // email : le modèle doit répondre {"subject":"…","body":"…"}
+  const txt = out.trim().replace(/^```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+  try {
+    const j1 = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+    return { subject: String(j1.subject || '').slice(0, 200), body: String(j1.body || '').slice(0, 20000) };
+  } catch {}
+  const l0 = txt.split('\n').filter((x) => x.trim());
+  return { subject: (l0[0] || 'Sans objet').replace(/^objet\s*:\s*/i, '').slice(0, 200), body: l0.slice(1).join('\n').trim() || txt };
 };
 const sendPush = async (title, body, toUser) => {
   const subs = (await all('SELECT * FROM push_subs')).filter(s0 => !toUser || s0.uname === toUser);
@@ -3339,13 +3394,27 @@ http.createServer(async (req, res) => {
     // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
     if (r === 'settings') {
       // v5.4 : les mots de passe ne sont JAMAIS renvoyés ; les tokens de webhook ne sont renvoyés qu'aux accès Paramètres
-      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; delete o.smtp_pass; for (const k of ['api_key_generated', 'admin_pass_generated', 'auth_secret']) delete o[k]; /* v5.24 : secrets jamais renvoyes */ if (!can(a, 'set')) for (const k of ['contact_hook_token', 'alert_hook_token', 'backup_hook_token']) delete o[k]; return send(200, o); }
+      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; delete o.smtp_pass; if (o.ai_or_key) { o.ai_or_key_set = '1'; delete o.ai_or_key; } /* v5.27 : clé OpenRouter jamais renvoyée */ for (const k of ['api_key_generated', 'admin_pass_generated', 'auth_secret']) delete o[k]; /* v5.24 : secrets jamais renvoyes */ if (!can(a, 'set')) for (const k of ['contact_hook_token', 'alert_hook_token', 'backup_hook_token']) delete o[k]; return send(200, o); }
       if (id === 'hook-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (id === 'alert-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (req.method === 'POST') {
-        for (const [k, v] of Object.entries(b)) if (['bot_consignes', 'bot_webhook_url', 'company_email', 'company_phone', 'company_address', 'invoice_terms', 'lang'].includes(k)) await setSetting(k, String(v ?? '').slice(0, 30000));
+        for (const [k, v] of Object.entries(b)) if (['bot_consignes', 'bot_webhook_url', 'company_email', 'company_phone', 'company_address', 'invoice_terms', 'lang', 'ai_or_key', 'ai_or_model', 'ai_or_url'].includes(k)) await setSetting(k, String(v ?? '').slice(0, 30000));
         return send(200, { ok: 1 });
       }
+    }
+    // ===== v5.27 : Assistant IA (OpenRouter) — génération email / WhatsApp =====
+    if (r === 'ai' && id === 'generate' && req.method === 'POST') {
+      const aic = await aiCfgOf();
+      if (!aic.key) return send(400, { error: 'Aucune clé OpenRouter — ouvrez Paramètres → Assistant IA (ou définissez OPENROUTER_KEY dans Coolify).' });
+      const kind = (b && b.kind) === 'wa' ? 'wa' : 'email';
+      let ct = null;
+      if (b && b.contact_id) { try { ct = await one('SELECT * FROM contacts WHERE id=?', Number(b.contact_id) || 0); } catch {} }
+      const out0 = await aiGenText(aic, kind, ct, String((b && b.note) || ''), String((b && b.to) || '').slice(0, 300));
+      if (out0.error) {
+        try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'ai', 'génération ' + kind, String(out0.error).slice(0, 300)]); } catch {}
+        return send(502, { error: out0.error });
+      }
+      return send(200, { ok: 1, kind, ...(kind === 'email' ? { subject: out0.subject || '' } : {}), body: out0.body || '', model: aic.model });
     }
     // Envoyer les consignes au chatbot (webhook configuré ici ou variable CHAT_WEBHOOK_URL)
     if (r === 'chatbot' && id === 'push' && req.method === 'POST') {
@@ -3390,7 +3459,7 @@ http.createServer(async (req, res) => {
       const a2 = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION, waChannel: WA_CHANNEL, waSendOnly: WA_SEND_ONLY, waDailyMax: WA_DAILY_MAX, lang: S.lang || 'fr', companyEmail: S.company_email || '', companyPhone: S.company_phone || '', companyAddress: S.company_address || '', setupPending: !((await getSetting('setup_done')) === '1') };
+      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION, waChannel: WA_CHANNEL, waSendOnly: WA_SEND_ONLY, waDailyMax: WA_DAILY_MAX, lang: S.lang || 'fr', companyEmail: S.company_email || '', companyPhone: S.company_phone || '', companyAddress: S.company_address || '', setupPending: !((await getSetting('setup_done')) === '1'), aiModel: S.ai_or_model || '', aiKeySet: !!(S.ai_or_key || env.OPENROUTER_KEY) };
       if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.calHookUrl = origin + '/api/hooks/cal/' + (await calToken()); /* v5.26 : agenda chatbot */ out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); out.keyUrlDeprecated = true; /* v5.24 : ?key=/?token= dépréciés — Authorization: Bearer recommandé */ }
       return send(200, out);
     }
