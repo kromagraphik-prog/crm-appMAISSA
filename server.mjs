@@ -814,7 +814,15 @@ const sendPush = async (title, body, toUser, url, kind) => {
   if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
   const { pub, priv } = await vapidOf();
   let kp = null;
-  try { kp = crypto.createPrivateKey({ key: typeof priv === 'string' ? JSON.parse(priv) : priv, format: 'jwk' }); } catch { return { sent: 0, total: subs.length, errors: ['Clés VAPID invalides — réinitialisez les réglages push_pub/push_priv ou vérifiez VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY.'] }; } // v5.28 : JWK stockée en JSON string
+  try {
+    let jwk;
+    if (typeof priv === 'string' && priv.trim().startsWith('{')) jwk = JSON.parse(priv);
+    else if (typeof priv === 'string') { // v5.30.2 : clé brute base64url (variables Coolify) → JWK
+      const pb = Buffer.from(String(pub).trim().replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+      jwk = { kty: 'EC', crv: 'P-256', d: priv.trim(), x: b64u(pb.subarray(1, 33)), y: b64u(pb.subarray(33, 65)) };
+    } else jwk = priv;
+    kp = crypto.createPrivateKey({ key: jwk, format: 'jwk' });
+  } catch { return { sent: 0, total: subs.length, errors: ['Clés VAPID invalides — réinitialisez les réglages push_pub/push_priv ou vérifiez VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY.'] }; } // v5.28 : JWK stockée en JSON string
   // v5.30.1 : payload chiffré {title, body, url} — Apple (web.push.apple.com) et Google (FCM) refusent
   // un POST sans corps chiffré ; le service worker déchiffre event.data.json() directement.
   const payload = Buffer.from(JSON.stringify({ title: String(title || '').slice(0, 120), body: String(body || '').slice(0, 220), url: String(url || '/').slice(0, 120) }), 'utf8');
@@ -826,7 +834,7 @@ const sendPush = async (title, body, toUser, url, kind) => {
       const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: VAPID_SUBJECT() }));
       const sig = crypto.sign('sha256', Buffer.from(h + '.' + pl), { key: kp, dsaEncoding: 'ieee-p1363' }).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       const enc = pushEncrypt(payload, s0.p256dh, s0.auth);
-      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', 'Content-Length': String(enc.length) }, body: enc });
+      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + '.' + sig + ', k=' + String(pub).trim(), /* v5.30.2 : signature ajoutée (elle manquait → 403 invalid JWT) */ TTL: '120', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', 'Content-Length': String(enc.length) }, body: enc });
       if (r0.status === 404 || r0.status === 410) { await run('DELETE FROM push_subs WHERE id=?', s0.id); errors.push('appareil périmé, abonnement supprimé (HTTP ' + r0.status + ')'); }
       else if (r0.ok) sent++;
       else {
