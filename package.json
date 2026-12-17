@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.25.0",
-  "description": "CRM v5.25 : rappels automatiques 30/15/7j, modèles de messages, tableau de bord chiffré, détection de doublons, signature de devis, recherche globale, segments sauvegardés, notes vocales, notifications push",
+  "version": "5.26.0",
+  "description": "CRM v5.26 : dossiers de documents, agenda de RDV (chatbot inclus), WhatsApp envoi-seul WA_SEND_ONLY avec règles automatiques (file, plafond, disjoncteur) et désinscription",
   "private": true,
   "type": "module",
   "main": "server.mjs",

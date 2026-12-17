@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.25.0';
+const VERSION = '5.26.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -30,6 +30,11 @@ const WA_SYNC_MS = Math.max(10, parseInt(env.WA_SYNC, 10) || 15) * 1000;
 // WhatsApp : WA_BULK_MS (défaut 1500, min 100) — ~1 message toutes les 1,5 s protège le numéro.
 // Email : MAIL_BULK_MS (défaut 400, min 0) — ménage le fournisseur SMTP (limites minute/heure).
 const WA_BULK_MS = Math.max(100, parseInt(env.WA_BULK_MS, 10) || 1500);
+// v5.26 : mode « envoi seul » — aucune lecture des conversations WAHA (ni sync, ni chats, ni historique, ni webhook entrant) ;
+// l'onglet WhatsApp devient un écran d'envois (état, envoi, journal, messages programmés). Fonctionne avec WAHA et avec le canal cloud.
+const WA_SEND_ONLY = String(env.WA_SEND_ONLY || '0') === '1';
+// v5.26 : plafond quotidien des messages WhatsApp automatiques (file wa_queue) — défaut 50/jour
+const WA_DAILY_MAX = Math.max(1, parseInt(env.WA_DAILY_MAX, 10) || 50);
 // v5.24 : canal WhatsApp — « waha » (défaut, conteneur WAHA) ou « cloud » (API officielle WhatsApp
 // Business Cloud, activable par variable : WA_CHANNEL=cloud + WA_CLOUD_TOKEN + WA_CLOUD_PHONE_ID).
 const WA_CHANNEL = String(env.WA_CHANNEL || 'waha').toLowerCase() === 'cloud' ? 'cloud' : 'waha';
@@ -68,8 +73,8 @@ const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || (q
 // ---------- v5.4 : rôles & accès par rubrique ----------
 // L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
 // (page Utilisateurs) — par défaut : Accueil, Contacts, Tâches, Alertes, Contrats, Paiements.
-const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'tpl', 'set'];
-const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', tpl: 'Modèles', set: 'Paramètres' };
+const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'cal', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'tpl', 'set'];
+const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', tpl: 'Modèles', cal: 'Agenda', set: 'Paramètres' };
 const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
 const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return [...new Set((a || []).filter(x => SECTIONS.includes(x)))]; } catch { return []; } };
 const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
@@ -295,6 +300,9 @@ const hookToken = async () => { let t = await getSetting('contact_hook_token'); 
 const alertToken = async () => { let t = await getSetting('alert_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); } return t; };
 // v5.16 : token du webhook WhatsApp entrant (WAHA → CRM)
 const wahaToken = async () => { let t = await getSetting('waha_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('waha_hook_token', t); } return t; };
+// v5.26 : token du webhook AGENDA — le chatbot consulte les disponibilités et prend des RDV via /api/hooks/cal/<token>
+const calToken = async () => { let t = await getSetting('cal_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('cal_hook_token', t); } return t; };
+const origin0 = () => (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://localhost:' + PORT;
 // v5.24 : secrets (clé API, mot de passe admin, secret de session) résolus ICI — la base est ouverte
 // et tous les utilitaires (getSetting, logSys, hashPass) sont définis ; AVANT la création des comptes
 // et le démarrage du serveur. Aucune requête ne peut être servie avec des identifiants par défaut.
@@ -444,6 +452,7 @@ const waSyncChat = async chat => {
 // arrivent dans la liste, les badges et les notifications même sans webhook, sans rien ouvrir
 let _waSyncBusy = false;
 const waSyncAll = async () => {
+  if (WA_SEND_ONLY) return 0; // v5.26 : mode envoi seul — aucune lecture des conversations
   if (!WAHA_URL || _waSyncBusy) return 0;
   _waSyncBusy = true;
   try {
@@ -720,6 +729,136 @@ const sendPush = async (title, body, toUser) => {
   }));
   return ok;
 };
+// ===== v5.26 : agenda de rendez-vous — horaires d'ouverture, créneaux libres, prise de RDV (manuel + chatbot) =====
+const calCfgOf = async () => {
+  const h0 = await getSetting('cal_hours');
+  let hours = null;
+  try { hours = h0 ? JSON.parse(h0) : null; } catch {}
+  if (!hours || typeof hours !== 'object') hours = { '1': ['09:00', '17:00'], '2': ['09:00', '17:00'], '3': ['09:00', '17:00'], '4': ['09:00', '17:00'], '5': ['09:00', '17:00'], '6': [], '7': [] };
+  const slot = Math.min(120, Math.max(10, parseInt(await getSetting('cal_slot'), 10) || 30));
+  const horizon = Math.min(365, Math.max(7, parseInt(await getSetting('cal_days'), 10) || 60));
+  return { hours, slot, horizon };
+};
+// créneaux libres d'une journée : horaires d'ouverture moins les RDV déjà pris (statut « prévu »)
+const slotsFor = async dateStr => {
+  const { hours, slot } = await calCfgOf();
+  const d0 = new Date(String(dateStr) + 'T12:00:00');
+  if (isNaN(d0)) return [];
+  const dow = String(((d0.getDay() + 6) % 7) + 1); // 1 = lundi … 7 = dimanche
+  const win = hours[dow];
+  if (!Array.isArray(win) || win.length !== 2) return [];
+  const p0 = String(win[0] || '').split(':'), p1 = String(win[1] || '').split(':');
+  const m0 = (parseInt(p0[0], 10) || 0) * 60 + (parseInt(p0[1], 10) || 0);
+  const m1 = (parseInt(p1[0], 10) || 0) * 60 + (parseInt(p1[1], 10) || 0);
+  if (m1 <= m0) return [];
+  const taken = new Set((await all('SELECT start FROM appointments WHERE start LIKE ? AND status=?', dateStr + ' %', 'prévu')).map(a => String(a.start)));
+  const out = [];
+  for (let m = m0; m + 30 <= m1; m += slot) {
+    const hh = String(Math.floor(m / 60)).padStart(2, '0'), mm = String(m % 60).padStart(2, '0');
+    if (!taken.has(dateStr + ' ' + hh + ':' + mm)) out.push(hh + ':' + mm);
+  }
+  return out;
+};
+const calBook = async (d0, t0, who, dur, title, note, source) => {
+  // who : contact existant {id} ou {name, phone, email} — crée le contact si nécessaire
+  let c = who && who.id ? await one('SELECT * FROM contacts WHERE id=?', who.id) : null;
+  if (!c) {
+    const ph = String((who && who.phone) || '').trim(), em = String((who && who.email) || '').trim().toLowerCase();
+    if (ph) c = await contactByPhone(wahaChatId(ph) || ph);
+    if (!c && em) c = await one('SELECT * FROM contacts WHERE lower(email)=?', em);
+    if (!c) c = await insert('contacts', { name: String((who && who.name) || em || ph || 'Client RDV').slice(0, 120), phone: ph || '', email: em || '', statut: 'Contacté', source: source === 'chatbot' ? 'Chatbot' : (source || 'Agenda') });
+  }
+  const dur2 = Math.min(480, Math.max(10, parseInt(dur, 10) || 30));
+  const ins = await insert('appointments', { contact_id: c.id, title: String(title || 'Rendez-vous').slice(0, 200), start: d0 + ' ' + t0, duration: dur2, note: String(note || '').slice(0, 1000), status: 'prévu', source: source === 'chatbot' ? 'chatbot' : 'manuel', by: source === 'chatbot' ? 'chatbot' : (source || '') });
+  await act(c.id, 'Système', (source === 'chatbot' ? 'RDV pris par le chatbot : ' : 'RDV planifié : ') + d0 + ' à ' + t0);
+  await audit(c.id, 'appointments', ins.id, 'création', (source === 'chatbot' ? 'RDV pris via chatbot — ' : 'RDV créé — ') + (title || '') + ' le ' + d0 + ' à ' + t0);
+  if (source === 'chatbot') await notify({ contact_id: c.id, source: 'chatbot', type: 'rdv', severity: 'info', title: 'RDV pris par le chatbot : ' + (c.name || '') + ' — ' + d0 + ' à ' + t0, message: String(title || 'Rendez-vous') + (note ? ' · ' + String(note).slice(0, 120) : ''), meta: { appointment_id: ins.id }, dedupe: 'cal:' + ins.id });
+  return { appointment: ins, contact: { id: c.id, name: c.name } };
+};
+
+// ===== v5.26 : WhatsApp automatique — règles (wa_rules), file d'attente (wa_queue), worker unique =====
+// Règles : « X jours avant l'échéance d'un contrat », « X jours avant un paiement », « à la création d'un contact ».
+// Heure d'envoi réglable + jours autorisés ; plafond quotidien WA_DAILY_MAX ; pause WA_BULK_MS entre chaque message ;
+// jamais deux messages pour la même règle et le même objet (déduplication) ; disjoncteur après 5 échecs consécutifs.
+const waNextSlot = async ru => {
+  const wd = String(ru.wdays || '1,2,3,4,5').split(',').map(x => parseInt(x, 10)).filter(x => x >= 1 && x <= 7);
+  if (!wd.length) wd.push(1, 2, 3, 4, 5);
+  const h0w = parseInt(ru.hour, 10);
+  const hour = isNaN(h0w) ? 9 : Math.min(23, Math.max(0, h0w));
+  const now = new Date();
+  const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  for (let i = 0; i < 15; i++) {
+    const d0 = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
+    const dow = ((d0.getDay() + 6) % 7) + 1;
+    if (!wd.includes(dow)) continue;
+    const cand = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate(), hour, 0, 0);
+    // jour 0 : le créneau du jour reste valable même s'il vient de passer (rattrapage le même jour) ;
+    // jours suivants : créneau strictement futur. Le worker envoie quand due <= maintenant.
+    if (i === 0 ? cand.getTime() >= todayStart : cand.getTime() > Date.now()) return cand.toISOString().slice(0, 16).replace('T', ' ');
+  }
+  return new Date(Date.now() + 864e5).toISOString().slice(0, 16).replace('T', ' ');
+};
+const waScanRules = async () => {
+  const rules = await all('SELECT * FROM wa_rules WHERE active=1');
+  const comp = (await getSetting('company')) || env.COMPANY || 'notre équipe';
+  let added = 0;
+  for (const ru of rules) {
+    const due = await waNextSlot(ru);
+    const mk = (c, vars, kind, ref) => async () => {
+      const ex = await one('SELECT id FROM wa_queue WHERE rule_id=? AND kind=? AND ref_id=?', ru.id, kind, ref);
+      if (ex) return;
+      const chat = wahaChatId(c.whatsapp || c.phone || '');
+      if (!chat) return;
+      await run('INSERT INTO wa_queue(rule_id,kind,ref_id,contact_id,chat,text,due,status,error,created) VALUES(?,?,?,?,?,?,?,?,?,?)', ru.id, kind, ref, c.id || c.contact_id || null, chat, tplRender(ru.template || '', { ...vars, entreprise: comp }), due, c.optout_wa ? 'ignoré' : 'en attente', c.optout_wa ? 'désinscrit' : '', tsStr(new Date()));
+      added++;
+    };
+    if (ru.kind === 'contract') {
+      for (const c of await all("SELECT c.*, ct.id cid, ct.name AS ct_name, ct.prenom, ct.phone, ct.whatsapp, ct.optout_wa FROM contracts c LEFT JOIN contacts ct ON ct.id=c.contact_id WHERE c.status='actif' AND c.expiry=?", addDays(ru.days || 0)))
+        await mk({ id: c.cid, name: c.ct_name, prenom: c.prenom, phone: c.phone, whatsapp: c.whatsapp, optout_wa: c.optout_wa }, { prenom: String(c.prenom || String(c.ct_name || '').split(' ')[0] || 'client').trim(), nom: c.ct_name || '', echeance: c.expiry, montant: c.premium ? moneyFmt(c.premium) : '', contrat: c.name || '' }, 'contract', c.id)();
+    } else if (ru.kind === 'payment') {
+      for (const c of await all("SELECT pp.*, ct.id cid, ct.name AS ct_name, ct.prenom, ct.phone, ct.whatsapp, ct.optout_wa FROM payments pp LEFT JOIN contacts ct ON ct.id=pp.contact_id WHERE pp.status NOT IN ('payé','annulé') AND pp.due=?", addDays(ru.days || 0)))
+        await mk({ id: c.cid, name: c.ct_name, prenom: c.prenom, phone: c.phone, whatsapp: c.whatsapp, optout_wa: c.optout_wa }, { prenom: String(c.prenom || String(c.ct_name || '').split(' ')[0] || 'client').trim(), nom: c.ct_name || '', echeance: c.due, montant: moneyFmt(c.amount), contrat: c.label || '' }, 'payment', c.id)();
+    } else if (ru.kind === 'contact_new') {
+      const since = addDays(-3); // couvre les créations récentes (redémarrages inclus) — la déduplication évite les doublons
+      for (const c of await all("SELECT id, name, prenom, phone, whatsapp, optout_wa FROM contacts WHERE date(created) >= date(?)", since))
+        await mk(c, { prenom: String(c.prenom || String(c.name || '').split(' ')[0] || 'client').trim(), nom: c.name || '', echeance: '', montant: '', contrat: '' }, 'contact_new', c.id)();
+    }
+  }
+  return added;
+};
+let _waWorkerBusy = false, waBreak = 0;
+const waWorker = async () => {
+  if (_waWorkerBusy) return { busy: 1 };
+  _waWorkerBusy = true;
+  try {
+    if ((await getSetting('wa_paused')) === '1') return { paused: 1 };
+    const T = todayStr();
+    const sent0 = (await one("SELECT COUNT(*) n FROM wa_queue WHERE status='envoyé' AND sent_at LIKE ?", T + '%')).n;
+    let sent = 0, failed = 0, ignored = 0, capped = 0;
+    for (const it of await all("SELECT * FROM wa_queue WHERE status='en attente' AND due<=? ORDER BY id LIMIT 30", tsStr(new Date()))) {
+      if (sent0 + sent >= WA_DAILY_MAX) { capped++; continue; } // plafond quotidien atteint → le reste attend demain
+      const c = it.contact_id ? await one('SELECT optout_wa FROM contacts WHERE id=?', it.contact_id) : null;
+      if (c && c.optout_wa) { await run("UPDATE wa_queue SET status='ignoré', error='désinscrit' WHERE id=?", it.id); ignored++; continue; }
+      let rs = null;
+      try { rs = await waSendText(it.chat, it.text, 'Envoi automatique'); }
+      catch (e0) { rs = { ok: 0, error: 'WhatsApp injoignable (' + String((e0.cause && e0.cause.code) || e0.message || '').slice(0, 120) + ')' }; } // v5.26 : le disjoncteur doit voir les échecs réseau
+      if (rs && rs.ok) { await run("UPDATE wa_queue SET status='envoyé', sent_at=?, error='' WHERE id=?", tsStr(new Date()), it.id); sent++; waBreak = 0; }
+      else {
+        failed++; waBreak++;
+        await run("UPDATE wa_queue SET status='échec', error=? WHERE id=?", String((rs && rs.error) || 'WhatsApp injoignable').slice(0, 300), it.id);
+        if (waBreak >= 5) { // disjoncteur : on arrête la file pour protéger le numéro
+          await run("INSERT INTO settings(key,value) VALUES('wa_paused','1') ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+          await logSys('error', 'whatsapp', 'File WhatsApp en pause (disjoncteur) : 5 échecs consécutifs', 'Le worker automatique a été arrêté. Vérifiez la connexion WhatsApp (QR scanné ou jeton cloud), puis « Reprendre la file » dans l\'onglet WhatsApp (ou POST /api/wa/resume).', 'worker WhatsApp', '');
+          await notify({ source: 'system', type: 'whatsapp', severity: 'critical', title: 'File WhatsApp en pause (disjoncteur)', message: '5 échecs consécutifs d\'affilée — la file est suspendue pour protéger le numéro. Reprenez-la depuis l\'onglet WhatsApp.', dedupe: 'wa-breaker' });
+          break;
+        }
+      }
+      await new Promise(z => setTimeout(z, WA_BULK_MS)); // même protection anti-blocage que les envois groupés
+    }
+    return { sent, failed, ignored, capped };
+  } finally { _waWorkerBusy = false; }
+};
+
 // Rappels automatiques : à J-30, J-15 et J-7 de l'échéance (contrat actif ou paiement non réglé),
 // envoi email (boîte connectée) et/ou WhatsApp (WAHA) au client — sans action manuelle.
 // Anti-doublon : un envoi par (objet, jour, canal) grâce à la table reminders ; lancement toutes les heures.
@@ -1350,6 +1489,16 @@ const spec = base => {
   paths['/api/push/key'] = { get: op('pushPublicKey', "Clé publique VAPID pour l'abonnement aux notifications push du navigateur (public)") };
   paths['/api/push/subscribe'] = { post: op('pushSubscribe', "Enregistrer l'abonnement push de cet appareil", { requestBody: body({ endpoint: S, keys: { type: 'object' } }) }) };
   paths['/api/push/test'] = { post: op('pushTest', 'Envoyer une notification de test aux appareils connectés') };
+  paths['/api/appointments'] = { get: op('listAppointments', "Lister les rendez-vous (from/to = AAAA-MM-JJ)"), post: op('createAppointment', "Créer un rendez-vous : start 'AAAA-MM-JJ HH:MM', contact_id, title, duration, note", { requestBody: body({ start: S, contact_id: I, title: S, duration: I, note: S }) }) };
+  paths['/api/appointments/{id}'] = { put: op('updateAppointment', 'Modifier un RDV (statut prévu|fait|annulé|absent, date, titre)', { parameters: idp, requestBody: body({ status: S, start: S, title: S }) }), delete: op('deleteAppointment', 'Annuler/supprimer un RDV', { parameters: idp }) };
+  paths['/api/cal/config'] = { get: op('calConfig', "Horaires d'ouverture, durée des créneaux, lien webhook agenda pour le chatbot") };
+  paths['/api/cal/slots'] = { get: op('calSlots', 'Créneaux libres pour une date (date=AAAA-MM-JJ)') };
+  paths['/api/wa/rules'] = { get: op('waRules', 'Règles WhatsApp automatiques + état de la file (plafond, pause)'), post: op('waRuleCreate', "Créer une règle : kind contract|payment|contact_new, days, hour, wdays (1-7), template avec {prenom} {nom} {echeance} {montant} {contrat}", { requestBody: body({ name: S, kind: S, days: I, hour: I, wdays: S, template: S }) }) };
+  paths['/api/wa/rules/{id}'] = { put: op('waRuleUpdate', 'Modifier/activer/désactiver une règle', { parameters: idp }), delete: op('waRuleDelete', 'Supprimer une règle', { parameters: idp }) };
+  paths['/api/wa/queue'] = { get: op('waQueue', "File d'attente des messages WhatsApp automatiques (statut envoyé|échec|ignoré|en attente, plafond du jour)") };
+  paths['/api/wa/queue/run'] = { post: op('waQueueRun', 'Traiter immédiatement la file (scan des règles + envoi dans la limite du plafond)') };
+  paths['/api/wa/resume'] = { post: op('waResume', 'Réarmer le disjoncteur et reprendre la file WhatsApp') };
+  paths['/api/wa/log'] = { get: op('waLog', "Journal des envois WhatsApp (contact, date, texte, état envoyé|échec, raison)") };
   paths['/api/waha/status'] = { get: op('wahaStatus', "État de la connexion WhatsApp (WAHA) : configuré, session, statut de la session") };
   paths['/api/waha/chats'] = { get: op('wahaChats', 'Lister les conversations WhatsApp (historique local + libellés WAHA) et les contacts joignables — filtre q') };
   paths['/api/waha/history'] = { get: op('wahaHistory', "Historique des messages WhatsApp d'un destinataire (?chat=213555123456@c.us) — les messages manquants sont récupérés directement depuis WAHA") };
@@ -1393,6 +1542,8 @@ const MCP_TOOLS = [
   ['create_alert', 'Créer une alerte dans le CRM (échec de workflow, retard, échéance, suivi client…)', { type: 'object', properties: { title: { type: 'string' }, message: { type: 'string' }, severity: { type: 'string', description: 'info|warning|critical' }, contact_id: { type: 'integer' }, contact_email: { type: 'string' }, contact_phone: { type: 'string' }, type: { type: 'string' }, dedupe: { type: 'string', description: 'clé anti-doublon' } }, required: ['title'] }],
   ['list_alerts', 'Lister les alertes (filtres status : unread|read|resolved, severity : info|warning|critical)', { type: 'object', properties: { status: { type: 'string' }, severity: { type: 'string' }, limit: { type: 'integer' } } }],
   ['get_stats', 'Compteurs du CRM : contacts, tâches à traiter, alertes non lues, contrats à échéance, retards de paiement', { type: 'object', properties: {} }],
+  ['cal_slots', "Créneaux libres de l'agenda pour une date (AAAA-MM-JJ) — le chatbot les propose au client", { type: 'object', properties: { date: { type: 'string' } } }],
+  ['cal_book', "Prendre un rendez-vous : date (AAAA-MM-JJ), time (HH:MM parmi les créneaux libres), contact (nom/téléphone/email créé si inconnu), title, duration (minutes)", { type: 'object', properties: { date: { type: 'string' }, time: { type: 'string' }, name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, title: { type: 'string' }, duration: { type: 'integer' }, note: { type: 'string' } } }],
   ['list_trackers', 'Lister les suivis de workflows n8n configurés dans le CRM', { type: 'object', properties: {} }],
   ['list_folders', 'Lister les dossiers de classement des contacts avec le nombre de contacts de chacun', { type: 'object', properties: {} }],
   ['create_folder', 'Créer un dossier de classement pour organiser les contacts', { type: 'object', properties: { name: { type: 'string', description: 'nom du dossier' } }, required: ['name'] }],
@@ -1415,6 +1566,18 @@ const mcpCall = async (name, a = {}) => {
     return exf ? exf.id : (await insert('folders', { name: fn.slice(0, 80) })).id;
   };
   switch (name) {
+    case 'cal_slots': {
+      const d0 = String(a.date || '').slice(0, 10);
+      return { date: d0, slots: await slotsFor(d0) };
+    }
+    case 'cal_book': {
+      const d0 = String(a.date || '').slice(0, 10), t0 = String(a.time || '');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d0) || !/^\d{2}:\d{2}$/.test(t0)) return { error: 'date (AAAA-MM-JJ) et time (HH:MM) requis' };
+      const slots = await slotsFor(d0);
+      if (!slots.includes(t0)) return { ok: 0, error: 'Créneau indisponible', slots };
+      const r2 = await calBook(d0, t0, { name: a.name || a.contact, phone: a.phone, email: a.email }, a.duration, a.title || 'Rendez-vous', a.note, 'chatbot');
+      return { ok: 1, appointment: r2.appointment, contact: r2.contact };
+    }
     case 'list_contacts': {
       const s2 = String(a.q || '').trim();
       const w2 = [], p2 = [];
@@ -1790,10 +1953,32 @@ http.createServer(async (req, res) => {
     }
     // ----- v5.16 webhook public : réception des messages WhatsApp depuis WAHA (le token dans l'URL tient lieu d'authentification) -----
     // Dans WAHA (Coolify) : WHATSAPP_HOOK_URL = cette adresse · WHATSAPP_HOOK_EVENTS = message
+    // ----- v5.26 : webhook AGENDA public — le chatbot consulte les créneaux et prend des RDV -----
+    if (p.startsWith('/api/hooks/cal/')) {
+      if (req.method !== 'POST') return send(405, { error: 'POST attendu' });
+      const ctok = await calToken();
+      if (p !== '/api/hooks/cal/' + ctok) return send(401, { error: 'Lien invalide (token incorrect) — recopiez l\'adresse affichée dans la rubrique Agenda ou Consignes du chatbot.' });
+      const b0 = await readJson(req);
+      const act0 = String((b0 && b0.action) || 'slots');
+      if (act0 === 'slots') {
+        const d0 = String((b0 && b0.date) || todayStr()).slice(0, 10);
+        return send(200, { date: d0, slots: await slotsFor(d0) });
+      }
+      if (act0 === 'book') {
+        const d0 = String((b0 && b0.date) || '').slice(0, 10), t0 = String((b0 && b0.time) || '');
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(d0) || !/^\d{2}:\d{2}$/.test(t0)) return send(400, { error: 'date (AAAA-MM-JJ) et time (HH:MM) requis.' });
+        const slots = await slotsFor(d0);
+        if (!slots.includes(t0)) return send(200, { ok: 0, error: 'Créneau indisponible — proposez un de ces créneaux.', date: d0, slots });
+        const r2 = await calBook(d0, t0, { name: (b0 && (b0.name || b0.contact)) || '', phone: (b0 && b0.phone) || '', email: (b0 && b0.email) || '' }, (b0 && b0.duration) || 30, (b0 && b0.title) || 'Rendez-vous', (b0 && b0.note) || '', 'chatbot');
+        return send(200, { ok: 1, date: d0, time: t0, appointment: r2.appointment, contact: r2.contact });
+      }
+      return send(400, { error: 'action inconnue — slots ou book.' });
+    }
     if (p.startsWith('/api/hooks/waha/')) {
       if (req.method !== 'POST') return send(405, { error: 'POST attendu' });
       const wtok = await wahaToken();
       if (p !== '/api/hooks/waha/' + wtok) { await logSys('warn', 'whatsapp', "Webhook WAHA appelé avec un lien invalide — WAHA n'envoie pas vers la bonne adresse", "Une requête est arrivée sur " + p + " — recopiez exactement l'adresse affichée par le bouton « Webhook réception » de l'onglet WhatsApp dans la variable WHATSAPP_HOOK_URL du conteneur WAHA.", 'POST /api/hooks/waha', ''); return send(401, { error: "Lien invalide (token incorrect) — recopiez l'adresse affichée dans l'onglet WhatsApp." }); }
+      if (WA_SEND_ONLY) return send(200, { ok: 1, stored: 0, send_only: 1 }); // v5.26 : mode envoi seul — aucun traitement des messages reçus
       let wraw = ''; for await (const c of req) wraw += c;
       let evs = [];
       try { const jw = JSON.parse(wraw || '{}'); evs = Array.isArray(jw) ? jw : [jw]; } catch { evs = []; }
@@ -1870,11 +2055,13 @@ http.createServer(async (req, res) => {
       if (!files.length) return send(400, { error: 'Aucun fichier reçu — choisissez un ou plusieurs fichiers.' });
       const fld0 = mp.find(y => y.name === 'contact_id' && !y.filename); // v5.25 : attache le document à une fiche client
       const cid0 = fld0 ? parseInt(String(fld0.data).trim(), 10) || null : null;
+      const fld1 = mp.find(y => y.name === 'folder_id' && !y.filename); // v5.26 : classe le document dans un dossier
+      const fid0 = fld1 ? parseInt(String(fld1.data).trim(), 10) || null : null;
       const out = [];
       for (const f of files.slice(0, 20)) {
         const nm = String(f.filename).replace(/[\/\r\n\0"]/g, '_').slice(0, 200) || 'document';
         const mime = String(f.type || 'application/octet-stream').slice(0, 120);
-        const ins = await run('INSERT INTO docs(name,mime,size,uploaded_by,created,contact_id) VALUES(?,?,?,?,?,?)', nm, mime, f.data.length, (au.dname || au.user || '').slice(0, 120), tsStr(new Date()), cid0);
+        const ins = await run('INSERT INTO docs(name,mime,size,uploaded_by,created,contact_id,folder_id) VALUES(?,?,?,?,?,?,?)', nm, mime, f.data.length, (au.dname || au.user || '').slice(0, 120), tsStr(new Date()), cid0, fid0);
         const nid = Number(ins.lastInsertRowid);
         try { fs.writeFileSync(DOCS_DIR + '/' + nid, f.data); } catch (e2) { try { await run('DELETE FROM docs WHERE id=?', nid); } catch {} return send(500, { error: 'Stockage impossible : ' + e2.message }); }
         out.push({ id: nid, name: nm, mime, size: f.data.length });
@@ -1947,7 +2134,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null, cal: 'cal', appointments: 'cal' };
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -1988,6 +2175,104 @@ http.createServer(async (req, res) => {
         return send(200, ins);
       }
       if (req.method === 'DELETE' && id) { await run('DELETE FROM segments WHERE id=?', id); return send(200, { ok: 1 }); }
+      return send(405, {});
+    }
+    // ===== v5.26 : agenda de rendez-vous =====
+    if (r === 'cal') {
+      if (id === 'config' && req.method === 'GET') return send(200, { ...(await calCfgOf()), hook: origin0() + '/api/hooks/cal/' + (await calToken()) });
+      if (id === 'config' && req.method === 'POST') {
+        if (!(isAdmin(a) || can(a, 'set'))) return send(403, { error: "Réservé à l'administrateur (ou accès Paramètres)." });
+        const setK = async (k, v) => { if (v === undefined) return; await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)); };
+        if (b.hours !== undefined) await setK('cal_hours', JSON.stringify(b.hours && typeof b.hours === 'object' ? b.hours : {}));
+        if (b.slot !== undefined) await setK('cal_slot', Math.min(120, Math.max(10, parseInt(b.slot, 10) || 30)));
+        if (b.days !== undefined) await setK('cal_days', Math.min(365, Math.max(7, parseInt(b.days, 10) || 60)));
+        return send(200, { ok: 1 });
+      }
+      if (id === 'slots' && req.method === 'GET') {
+        const d0 = (q.get('date') || todayStr()).slice(0, 10);
+        return send(200, { date: d0, slots: await slotsFor(d0) });
+      }
+      return send(405, {});
+    }
+    if (r === 'appointments') {
+      if (req.method === 'GET') {
+        const from = (q.get('from') || '').slice(0, 10), to = (q.get('to') || '').slice(0, 10);
+        const rows = from && to
+          ? await all('SELECT t.*, c.name contact_name FROM appointments t LEFT JOIN contacts c ON c.id=t.contact_id WHERE t.start >= ? AND t.start < ? ORDER BY t.start', from, to)
+          : await all('SELECT t.*, c.name contact_name FROM appointments t LEFT JOIN contacts c ON c.id=t.contact_id ORDER BY t.start DESC LIMIT 500');
+        return send(200, rows);
+      }
+      if (req.method === 'POST') {
+        const d0 = String(b.start || '').slice(0, 16).replace('T', ' ');
+        if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(d0)) return send(400, { error: 'Date et heure requises (AAAA-MM-JJ HH:MM).' });
+        const ins = await calBook(d0.slice(0, 10), d0.slice(11), { id: parseInt(b.contact_id, 10) || null, name: b.contact_name, phone: b.phone, email: b.email }, b.duration, b.title, b.note, a.user || 'manuel');
+        return send(200, ins.appointment);
+      }
+      if (req.method === 'PUT' && id) {
+        const row = await one('SELECT * FROM appointments WHERE id=?', id);
+        if (!row) return send(404, { error: 'RDV introuvable.' });
+        const st = ['prévu', 'fait', 'annulé', 'absent'].includes(b.status) ? b.status : row.status;
+        const st0 = b.start ? String(b.start).slice(0, 16).replace('T', ' ') : row.start;
+        if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(st0)) return send(400, { error: 'Date invalide.' });
+        await run('UPDATE appointments SET status=?, start=?, title=?, note=?, duration=? WHERE id=?', st, st0, b.title !== undefined ? String(b.title).slice(0, 200) : row.title, b.note !== undefined ? String(b.note).slice(0, 1000) : row.note, b.duration !== undefined ? Math.min(480, Math.max(10, parseInt(b.duration, 10) || 30)) : row.duration, id);
+        await audit(row.contact_id, 'appointments', id, 'modification', (st !== row.status ? 'statut ' + st : '') + ' · ' + st0);
+        return send(200, { ok: 1 });
+      }
+      if (req.method === 'DELETE' && id) { const row = await one('SELECT * FROM appointments WHERE id=?', id); await run('DELETE FROM appointments WHERE id=?', id); if (row) await audit(row.contact_id, 'appointments', id, 'suppression', row.title); return send(200, { ok: 1 }); }
+      return send(405, {});
+    }
+    // ===== v5.26 : WhatsApp automatique — règles, file d'attente, journal, reprise =====
+    if (r === 'wa') {
+      if (id === 'rules' && req.method === 'GET') {
+        const rows = await all('SELECT r.*, (SELECT COUNT(*) FROM wa_queue q WHERE q.rule_id=r.id AND q.status=\'envoyé\') sent, (SELECT COUNT(*) FROM wa_queue q WHERE q.rule_id=r.id AND q.status IN (\'en attente\',\'échec\')) pending FROM wa_rules r ORDER BY r.id DESC');
+        return send(200, { rules: rows, daily_max: WA_DAILY_MAX, bulk_ms: WA_BULK_MS, send_only: WA_SEND_ONLY, paused: (await getSetting('wa_paused')) === '1' });
+      }
+      if (id === 'rules' && req.method === 'POST') {
+        const nm = String(b.name || '').trim().slice(0, 80);
+        const kind = ['contract', 'payment', 'contact_new'].includes(b.kind) ? b.kind : null;
+        const tpl = String(b.template || '').trim();
+        if (!nm || !kind || !tpl) return send(400, { error: 'Nom, type de règle et modèle de message requis.' });
+        const h0r = parseInt(b.hour, 10);
+        const ins = await insert('wa_rules', { name: nm, kind, days: Math.min(365, Math.max(0, parseInt(b.days, 10) || 0)), hour: isNaN(h0r) ? 9 : Math.min(23, Math.max(0, h0r)), wdays: String(b.wdays || '1,2,3,4,5').split(',').map(x => parseInt(x, 10) || 0).filter(x => x >= 1 && x <= 7).join(',') || '1,2,3,4,5', template: tpl.slice(0, 1000), active: b.active === 0 ? 0 : 1 });
+        await audit(null, 'wa_rules', ins.id, 'création', nm);
+        return send(200, ins);
+      }
+      if (id === 'rules' && req.method === 'PUT' && sub) {
+        const row = await one('SELECT * FROM wa_rules WHERE id=?', sub);
+        if (!row) return send(404, { error: 'Règle introuvable.' });
+        if (b.active !== undefined) { await run('UPDATE wa_rules SET active=? WHERE id=?', b.active ? 1 : 0, sub); return send(200, { ok: 1 }); }
+        const h0u = b.hour !== undefined ? parseInt(b.hour, 10) : NaN;
+        await run('UPDATE wa_rules SET name=?, kind=?, days=?, hour=?, wdays=?, template=? WHERE id=?', String(b.name || row.name).slice(0, 80) || row.name, ['contract', 'payment', 'contact_new'].includes(b.kind) ? b.kind : row.kind, b.days !== undefined ? Math.min(365, Math.max(0, parseInt(b.days, 10) || 0)) : row.days, b.hour !== undefined ? (isNaN(h0u) ? 9 : Math.min(23, Math.max(0, h0u))) : row.hour, b.wdays !== undefined ? (String(b.wdays).split(',').map(x => parseInt(x, 10) || 0).filter(x => x >= 1 && x <= 7).join(',') || row.wdays) : row.wdays, b.template !== undefined ? String(b.template).slice(0, 1000) : row.template, sub);
+        return send(200, { ok: 1 });
+      }
+      if (id === 'rules' && req.method === 'DELETE' && sub) { await run('DELETE FROM wa_rules WHERE id=?', sub); await run('DELETE FROM wa_queue WHERE rule_id=? AND status IN (\'en attente\',\'ignoré\')', sub); return send(200, { ok: 1 }); }
+      if (id === 'queue' && req.method === 'GET') {
+        const rows = await all('SELECT q.*, r.name rule_name, c.name contact_name FROM wa_queue q LEFT JOIN wa_rules r ON r.id=q.rule_id LEFT JOIN contacts c ON c.id=q.contact_id ORDER BY q.id DESC LIMIT 300');
+        const sent0 = (await one("SELECT COUNT(*) n FROM wa_queue WHERE status='envoyé' AND sent_at LIKE ?", todayStr() + '%')).n;
+        return send(200, { queue: rows, sent_today: sent0, daily_max: WA_DAILY_MAX, paused: (await getSetting('wa_paused')) === '1', send_only: WA_SEND_ONLY });
+      }
+      if (id === 'queue' && sub === 'run' && req.method === 'POST') {
+        const sc = await waScanRules();
+        const wk = await waWorker();
+        return send(200, { ok: 1, queued: sc, ...wk, daily_max: WA_DAILY_MAX });
+      }
+      if (id === 'resume' && req.method === 'POST') {
+        await run("INSERT INTO settings(key,value) VALUES('wa_paused','0') ON CONFLICT(key) DO UPDATE SET value=excluded.value");
+        waBreak = 0;
+        await logSys('info', 'whatsapp', 'File WhatsApp reprise', 'Le disjoncteur a été réarmé — le worker automatique reprend la file.', 'POST /api/wa/resume', a.dname || a.user || '');
+        return send(200, { ok: 1 });
+      }
+      if (id === 'log' && req.method === 'GET') {
+        // v5.26 : journal des envois — rapprochement contact par suffixe de numéro (9 derniers chiffres), en JS
+        const rows = await all("SELECT id, chat, body, status, err, created FROM wa_msgs WHERE dir='out' ORDER BY id DESC LIMIT 200");
+        const cts = await all("SELECT id, name, phone, whatsapp FROM contacts");
+        const nameOf = chat => {
+          const suf = String(chat || '').replace(/\D/g, '').slice(-9);
+          const c = cts.find(x => String(x.whatsapp || '').replace(/\D/g, '').slice(-9) === suf || String(x.phone || '').replace(/\D/g, '').slice(-9) === suf);
+          return c ? c.name : '';
+        };
+        return send(200, rows.map(x => ({ ...x, contact_name: nameOf(x.chat), state: x.status === 'ok' ? 'envoyé' : 'échec' })));
+      }
       return send(405, {});
     }
     // ===== v5.25 : détection de doublons à la création (même email ou téléphone) =====
@@ -2118,10 +2403,20 @@ http.createServer(async (req, res) => {
 
     // ----- v5.16 : Documents — métadonnées, téléchargement, renommage, suppression -----
     if (r === 'docs') {
+      // v5.26 : dossiers de documents — créer, renommer, supprimer (les fichiers repassent « sans dossier »)
+      if (id === 'folders' && req.method === 'GET') return send(200, await all('SELECT f.*, (SELECT COUNT(*) FROM docs d WHERE d.folder_id=f.id) n FROM doc_folders f ORDER BY f.name'));
+      if (id === 'folders' && req.method === 'POST') {
+        const nm = String(b.name || '').trim().slice(0, 80);
+        if (!nm) return send(400, { error: 'Nom du dossier requis.' });
+        if (await one('SELECT id FROM doc_folders WHERE lower(name)=lower(?)', nm)) return send(400, { error: 'Un dossier porte déjà ce nom.' });
+        const ins = await insert('doc_folders', { name: nm, created: tsStr(new Date()) });
+        return send(200, ins);
+      }
+      if (id === 'folders' && req.method === 'DELETE' && sub) { await run('UPDATE docs SET folder_id=NULL WHERE folder_id=?', sub); await run('DELETE FROM doc_folders WHERE id=?', sub); return send(200, { ok: 1 }); }
       if (req.method === 'GET' && !id) {
         const s3 = (q.get('q') || '').trim().toLowerCase();
         const cf0 = parseInt(q.get('contact_id'), 10) || null; // v5.25 : documents d'une fiche client
-        const rows = await all('SELECT id,name,mime,size,uploaded_by,created,contact_id FROM docs ORDER BY id DESC LIMIT 2000');
+        const rows = await all('SELECT id,name,mime,size,uploaded_by,created,contact_id,folder_id FROM docs ORDER BY id DESC LIMIT 2000');
         const flt = rows.filter(x => (!cf0 || x.contact_id === cf0) && (!s3 || String(x.name || '').toLowerCase().includes(s3)));
         return send(200, { docs: flt, counts: { all: rows.length, shown: flt.length, total: rows.reduce((t, x) => t + (x.size || 0), 0) } });
       }
@@ -2139,6 +2434,7 @@ http.createServer(async (req, res) => {
         if (!nn) return send(400, { error: 'Nom invalide' });
         await run('UPDATE docs SET name=? WHERE id=?', nn, id);
         if (b.contact_id !== undefined) await run('UPDATE docs SET contact_id=? WHERE id=?', b.contact_id === null ? null : parseInt(b.contact_id, 10) || null, id); // v5.25
+        if (b.folder_id !== undefined) await run('UPDATE docs SET folder_id=? WHERE id=?', b.folder_id === null ? null : parseInt(b.folder_id, 10) || null, id); // v5.26 : déplacer vers un dossier
         return send(200, { ok: 1, name: nn });
       }
       if (req.method === 'DELETE') {
@@ -2156,7 +2452,7 @@ http.createServer(async (req, res) => {
         if (WA_CHANNEL === 'cloud') {
           const okC = !!(WA_CLOUD_TOKEN && WA_CLOUD_PHONE_ID);
           const hk0 = { received: (await one('SELECT COUNT(*) n FROM wa_msgs WHERE dir=?', 'in'))?.n || 0, lastIn: (await one('SELECT created FROM wa_msgs WHERE dir=? ORDER BY id DESC LIMIT 1', 'in'))?.created || null };
-          return send(200, { configured: okC, channel: 'cloud', ok: okC, session: 'cloud', url: 'WhatsApp Business Cloud (API officielle Meta)', hook: hk0 });
+          return send(200, { configured: okC, channel: 'cloud', ok: okC, session: 'cloud', url: 'WhatsApp Business Cloud (API officielle Meta)', hook: hk0, send_only: WA_SEND_ONLY });
         }
         if (!WAHA_URL) return send(200, { configured: false, url: '', session: WAHA_SESSION, channel: WA_CHANNEL });
         // v5.18 : statut mis en cache 15 s — l'ouverture de l'onglet et le sondage ne bloquent plus sur WAHA
@@ -2170,10 +2466,10 @@ http.createServer(async (req, res) => {
           return { ok, sessionStatus: sess ? String(sess.status || '') : '', err: err2 };
         });
         const hk = { received: (await one('SELECT COUNT(*) n FROM wa_msgs WHERE dir=?', 'in'))?.n || 0, lastIn: (await one('SELECT created FROM wa_msgs WHERE dir=? ORDER BY id DESC LIMIT 1', 'in'))?.created || null };
-        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, channel: WA_CHANNEL, ...st, hook: hk, store: wahaStoreOk });
+        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, channel: WA_CHANNEL, ...st, hook: hk, store: wahaStoreOk, send_only: WA_SEND_ONLY });
       }
       if (id === 'chats' && req.method === 'GET') {
-        if (q.get('fast') !== '1') waSyncAll().catch(() => {}); // v5.20 : badges/aperçus frais au prochain passage
+        if (q.get('fast') !== '1' && !WA_SEND_ONLY) waSyncAll().catch(() => {}); // v5.20 : badges/aperçus frais — v5.26 : jamais en mode envoi seul
         const s3 = (q.get('q') || '').trim().toLowerCase();
         const fast = q.get('fast') === '1'; // v5.18 : fast=1 → historique local uniquement, réponse instantanée
         const lasts = await all('SELECT m.chat, m.body, m.dir, m.status, m.who, m.created FROM wa_msgs m JOIN (SELECT chat, MAX(id) mx FROM wa_msgs GROUP BY chat) g ON g.chat = m.chat AND g.mx = m.id ORDER BY m.id DESC LIMIT 300');
@@ -2185,7 +2481,7 @@ http.createServer(async (req, res) => {
         const nameByNum = {};
         for (const c of cts) for (const v of [c.phone, c.whatsapp]) { const d = digitsOf(v); if (d.length >= 6) { const k = d.slice(-9); if (!nameByNum[k]) nameByNum[k] = c.name; } }
         const nmOf = chat => nameByNum[digitsOf(chat).slice(-9)] || '';
-        if (WAHA_URL && !fast) {
+        if (WAHA_URL && !fast && !WA_SEND_ONLY) { // v5.26 : aucun appel WAHA en mode envoi seul
           // v5.18 : enrichissement WAHA servi du cache 30 s — premier appel au plus 6 s, ensuite instantané
           for (const c of await cached('waha:ch:' + WAHA_SESSION, 30, wahaChatsRaw)) {
             const cid = c.chat;
@@ -2214,7 +2510,7 @@ http.createServer(async (req, res) => {
         if (!chat) return send(400, { error: 'Destinataire invalide — utilisez un numéro (ex. 213555123456) ou un identifiant WhatsApp (@c.us).' });
         // v5.19 : récupération directe des messages depuis WAHA — la lecture fonctionne même sans webhook
         let added = 0;
-        try { added = await waSyncChat(chat); } catch {}
+        if (!WA_SEND_ONLY) try { added = await waSyncChat(chat); } catch {} // v5.26 : aucune lecture en mode envoi seul
         const rows = await all('SELECT id,dir,body,who,status,err,mid,fname,created FROM wa_msgs WHERE chat=? ORDER BY id DESC LIMIT 300', chat);
         rows.reverse();
         const c = await contactByPhone(chat);
@@ -2226,6 +2522,9 @@ http.createServer(async (req, res) => {
         const text = String(b.text || '').trim().slice(0, 4000);
         if (!chat || !text) return send(400, { error: 'Destinataire et message requis.' });
         try {
+          const sufw = String(chat).replace(/\D/g, '').slice(-8); // v5.26 : désinscription WhatsApp — la fiche fait foi
+          const c0w = sufw.length >= 8 ? await one('SELECT id, optout_wa FROM contacts WHERE phone LIKE ? OR whatsapp LIKE ? LIMIT 1', '%' + sufw, '%' + sufw) : null;
+          if (c0w && c0w.optout_wa) { logSys('warn', 'whatsapp', 'Envoi WhatsApp ignoré : contact désinscrit', 'destinataire : ' + chat, 'POST /api/waha/send', a.dname || a.user || ''); return send(400, { error: 'ignoré : désinscrit — ce client a coché « Ne plus contacter par WhatsApp » sur sa fiche.' }); }
           const rs = await waSendText(chat, text, a.dname || a.user || '');
           if (!rs.ok) {
             logSys('error', 'whatsapp', 'WAHA a refusé l\'envoi (' + rs.detail + ')', 'destinataire : ' + chat + '\nmessage : ' + text.slice(0, 200) + '\nstatut WAHA : ' + rs.status + '\nvérifiez la session WhatsApp (QR scanné) dans le dashboard WAHA', 'POST /api/waha/send', a.dname || a.user || '');
@@ -2244,8 +2543,9 @@ http.createServer(async (req, res) => {
         if (!ids.length || !text0) return send(400, { error: 'Destinataires et message requis.' });
         const results = [];
         for (const cid of ids) {
-          const c = await one('SELECT id,name,prenom,email,phone,whatsapp FROM contacts WHERE id=?', cid);
+          const c = await one('SELECT id,name,prenom,email,phone,whatsapp,optout_wa FROM contacts WHERE id=?', cid);
           if (!c) { results.push({ id: cid, name: '', ok: 0, skip: 1, error: 'Contact introuvable' }); continue; }
+          if (c.optout_wa) { results.push({ id: cid, name: c.name, ok: 0, skip: 1, error: 'ignoré : désinscrit' }); continue; } // v5.26
           const chat = wahaChatId(c.whatsapp || c.phone);
           if (!chat) { results.push({ id: cid, name: c.name, ok: 0, skip: 1, error: 'Pas de numéro WhatsApp valide' }); continue; }
           try {
@@ -3090,8 +3390,8 @@ http.createServer(async (req, res) => {
       const a2 = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION, waChannel: WA_CHANNEL, lang: S.lang || 'fr', companyEmail: S.company_email || '', companyPhone: S.company_phone || '', companyAddress: S.company_address || '', setupPending: !((await getSetting('setup_done')) === '1') };
-      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); out.keyUrlDeprecated = true; /* v5.24 : ?key=/?token= dépréciés — Authorization: Bearer recommandé */ }
+      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION, waChannel: WA_CHANNEL, waSendOnly: WA_SEND_ONLY, waDailyMax: WA_DAILY_MAX, lang: S.lang || 'fr', companyEmail: S.company_email || '', companyPhone: S.company_phone || '', companyAddress: S.company_address || '', setupPending: !((await getSetting('setup_done')) === '1') };
+      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.calHookUrl = origin + '/api/hooks/cal/' + (await calToken()); /* v5.26 : agenda chatbot */ out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); out.keyUrlDeprecated = true; /* v5.24 : ?key=/?token= dépréciés — Authorization: Bearer recommandé */ }
       return send(200, out);
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
@@ -3167,7 +3467,10 @@ http.createServer(async (req, res) => {
     logSys('error', 'serveur', maskKey(String(e.message || e)).slice(0, 600), maskKey(String(e.stack || '')).slice(0, 3500), maskKey(req.method + ' ' + p), _auth ? String(_auth.dname || _auth.user || '') : '');
     if (!res.headersSent) send(500, { error: String(e.message || e) });
   }
-}).listen(PORT, async () => { try { await tplSeed(); await segSeed(); } catch {} setTimeout(() => { runReminders(true).catch(() => {}); }, 45000); setInterval(() => { runReminders().catch(() => {}); }, 3600000); console.log('CRM v' + VERSION + ' on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin, mot de passe : ADMIN_PASS ou généré au 1er démarrage) + comptes utilisateurs & rôles | sécurité v5.25 : identifiants jamais par défaut, anti-bruteforce 5/15 min, CSP/XFO/HSTS, CSRF, sessions indépendantes du mot de passe', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'); });
+}).listen(PORT, async () => { try { await tplSeed(); await segSeed(); } catch {} setTimeout(() => { runReminders(true).catch(() => {}); }, 45000); setInterval(() => { runReminders().catch(() => {}); }, 3600000);
+// v5.26 : WhatsApp automatique — scan des règles toutes les 20 min, worker (file) toutes les 60 s (worker unique)
+setTimeout(() => { waScanRules().catch(e2 => console.error('waScanRules : ' + e2.message)); }, 60000); setInterval(() => { waScanRules().catch(e2 => console.error('waScanRules : ' + e2.message)); }, 1200000);
+setInterval(() => { waWorker().catch(e2 => console.error('waWorker : ' + e2.message)); }, 60000); console.log('CRM v' + VERSION + ' on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin, mot de passe : ADMIN_PASS ou généré au 1er démarrage) + comptes utilisateurs & rôles | sécurité v5.25 : identifiants jamais par défaut, anti-bruteforce 5/15 min, CSP/XFO/HSTS, CSRF, sessions indépendantes du mot de passe', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'); });
 
 // v5.17 : erreurs fatales du processus Node — journalisées au lieu d'interrompre brutalement le service
 process.on('uncaughtException', e => { console.error('uncaughtException : ' + (e.stack || e)); logSys('error', 'processus', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), 'uncaughtException', ''); });

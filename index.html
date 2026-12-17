@@ -4660,7 +4660,7 @@ td.ced input {
           $("#acct").hidden = false;
         } catch {}
       };
-      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", tpl: "Modèles", set: "Paramètres" };
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", tpl: "Modèles", cal: "Agenda", set: "Paramètres" };
       const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       // v5.24 : échappement UNIQUE pour les valeurs de la base injectées dans une chaîne JavaScript
@@ -4913,6 +4913,7 @@ td.ced input {
             ["dash", "dash", "Accueil"],
             ["contacts", "users", "Contacts"],
             ["tasks", "check", "Tâches"],
+            ["cal", "clock", "Agenda"],
           ],
         ],
         [
@@ -5078,7 +5079,7 @@ td.ced input {
             auA = Array.isArray(au) ? au : [];
           const act = alA.slice(0, 5),
             td = tkA.filter((x) => !x.done && (!x.due || x.due <= today())),
-            T = td.length;
+            TD = td.length; // v5.26 : renommé TD — l'ancien T masquait la fonction de traduction (erreur « T is not a function »)
           const n8nCard =
             st && !st.error
               ? st.configured
@@ -5087,10 +5088,10 @@ td.ced input {
                   : `<p><span class="pill er"><span class="dot er"></span>n8n en erreur</span></p><p class="late">${e(st.error || "")}</p>`
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
-          M(greet(), V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", T, "Tâches à traiter", T ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
+          M(greet(), V.ddNew(), `<div class="kpis">${kpi("users", s.contacts, "Contacts")}${kpi("check", TD, "Tâches à traiter", TD ? "wa" : "ok")}${kpi("alert", s.alerts_unread, "Alertes non lues", s.alerts_unread ? "er" : "ok")}${kpi("card", s.payments_late + (s.contracts_expiring ? "+" + s.contracts_expiring : ""), "Retards / échéances", s.payments_late || s.contracts_expiring ? "wa" : "ok")}</div>
   <div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Tableau de bord — chiffres clés</h3><div class="sub">Chiffre d'affaires du mois, primes à encaisser, contrats qui expirent, taux de renouvellement, performance par commercial.</div></div></div><div class="kpis">${kpi("card", money(s.ca_mois || 0), "CA encaissé ce mois")}${kpi("alert", money(s.a_encaisser || 0), "Primes à encaisser", s.a_encaisser ? "wa" : "ok")}${kpi("shield", s.contrats_expirant_30j || 0, "Contrats expirant ≤ 30 j", s.contrats_expirant_30j ? "wa" : "ok")}${kpi("check", s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %", "Renouvellement (6 mois)")}</div>${(s.contrats_expirants || []).length ? `<div style="margin-top:8px">${s.contrats_expirants.map((x) => `<div class="row"><span><b>${e(x.name)}</b> ${cn(x.contact_id, x.contact_name)}</span><span class="bd wa">${e(x.expiry)}</span></div>`).join("")}</div>` : ""}${(s.par_commercial || []).length ? `<div style="margin-top:10px"><b style="font-size:13px">Performance par commercial</b><div class="tw"><table style="margin-top:6px"><thead><tr><th>Commercial</th><th class="num">Clients</th><th class="num">CA ce mois</th></tr></thead><tbody>${s.par_commercial.map((x) => `<tr><td>${e(x.owner)}</td><td class="num">${x.contacts}</td><td class="num">${money(x.ca_mois || 0)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}<div class="chips" style="margin-top:10px"><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester les rappels maintenant</button><a href="#tpl" style="text-decoration:none"><button class="s">${ic("copy")} Modèles de messages</button></a></div><div class="mut" style="margin-top:6px;font-size:12px">Rappels automatiques à J-30, J-15 et J-7 avant chaque échéance (contrat ou paiement) — email et/ou WhatsApp envoyés au client sans action manuelle.</div></div>
   <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
-  <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${T} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
+  <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${TD} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
   ${can("n8n") ? `<div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>` : ""}
   <div class="card"><h3>Activité récente</h3><div class="sub">Dernières actions dans le CRM</div>${
     auA
@@ -6411,6 +6412,7 @@ td.ced input {
           window.CHT = H;
           const ses = await api("chat/sessions").catch(() => []); // v5.4 : vide si le compte n'a pas accès à l'IA
           const cd0 = await api("docs?contact_id=" + id).catch(() => ({ docs: [] })); // v5.25 : fichiers + notes vocales de la fiche
+          const ap0 = await api("appointments").then((a0) => (Array.isArray(a0) ? a0 : []).filter((x) => String(x.contact_id) === String(id))).catch(() => []); // v5.26 : RDV du client
           const em = String(c.email || "").toLowerCase(),
             dg = (x) => String(x || "").replace(/\D/g, ""),
             t9 = (x) => dg(x).slice(-9);
@@ -6436,6 +6438,8 @@ td.ced input {
               : [],
             can("docs") ? [{ ic: "clip", lb: "Envoyer un fichier", fn: `V.cFile(${id})` }] : [],
             [{ ic: "copy", lb: "Envoyer un message (modèle)", fn: `V.relance('contact',${id})` }],
+            [{ ic: "clock", lb: "Programmer un rendez-vous", fn: `V.appForm(null,null,null,${id})` }],
+            [{ ic: "wa", lb: c.optout_wa ? "Ré-autoriser WhatsApp" : "Ne plus contacter par WhatsApp", fn: `V.optWa(${id},${c.optout_wa ? 0 : 1})` }],
           ), "p");
           M(
             e(c.name),
@@ -6453,6 +6457,8 @@ td.ced input {
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
+  ${(ap0 || []).length ? `<div class="card"><h3>Rendez-vous</h3><div class="sub">Agenda partagé — le chatbot peut aussi en programmer selon vos disponibilités.</div>${ap0.slice(0, 5).sort((a, b) => (b.start || "") > (a.start || "") ? 1 : -1).map((x) => `<div class="row"><span><b>${e(String(x.start).slice(11))}</b> le ${e(String(x.start).slice(0, 10))} — ${e(x.title || "RDV")} <span class="bd ${x.status === "prévu" ? "in" : x.status === "fait" ? "ok" : "er"}">${e(x.status)}</span>${x.source === "chatbot" ? ' <span class="bd">chatbot</span>' : ""}</span></div>`).join("")}<div class="chips" style="margin-top:8px"><button class="s" onclick="V.appForm(null,null,null,${id})">${ic("plus")} Nouveau RDV</button><a href="#cal" style="text-decoration:none"><button class="s">${ic("clock")} Ouvrir l'agenda</button></a></div></div>` : ""}
+  ${c.optout_wa ? `<div class="card" style="border-color:#fecaca"><div class="row"><span><span class="bd er">WhatsApp désactivé</span> <span class="mut">ce client ne recevra plus aucun message WhatsApp (envois groupés et automatiques inclus).</span></span><button class="s" onclick="V.optWa(${id},0)">${ic("refresh")} Ré-autoriser</button></div></div>` : ""}
   ${V.cFilesCard(c, cd0.docs || [])}
   <div class="card"><h3>${T("Devis & Factures")}</h3><div class="sub">PDF professionnel avec votre logo, vos coordonnées, la TVA et les conditions de paiement — téléchargeable et envoyer par email.</div>
   ${invs.length ? invs.map((x) => `<div class="row"><span><b>${e(x.number || "")}</b> <span class="bd ${x.status === "payé" ? "ok" : x.status === "envoyé" ? "in" : ""}">${e(x.status || "brouillon")}</span>${x.sign_status ? ` <span class="bd ${x.sign_status === "accepté" ? "ok" : "er"}">${x.sign_status === "accepté" ? "signé ✓" : "refusé"}${x.sign_name ? " · " + e(x.sign_name) : ""}</span>` : ""}<br><small class="mut">${x.type === "facture" ? "Facture" : "Devis"} · ${fd(x.created)} · ${money(x.total)} · TVA ${e(String(x.tva))} %</small></span><span style="display:inline-flex;gap:6px;flex-wrap:wrap"><a href="/api/invoices/${x.id}/pdf" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")} ${T("Télécharger PDF")}</button></a><button class="s" title="Lien de signature électronique — le client accepte en ligne" onclick="V.signLink(${x.id})">${ic("edit")} ${T("Signature")}</button><button class="s" onclick="V.invEmail(${x.id})">${ic("send")} ${T("Envoyer par email")}</button><button class="s d" onclick="V.invForm(${id},'${e(x.type)}',${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('invoices',${x.id})">${ic("trash")}</button></span></div>`).join("") : '<div class="mut">Aucun devis ni facture pour ce client — créez le premier ci-dessous.</div>'}
@@ -6601,9 +6607,9 @@ td.ced input {
         },
         async tasks(f = "today") {
           const t = await apiList("tasks"),
-            T = today(),
-            F = { today: (x) => !x.done && (!x.due || x.due <= T), soon: (x) => !x.done && x.due > T, done: (x) => x.done };
-          const late = t.filter((x) => !x.done && x.due && x.due < T).length;
+            TD = today(),
+            F = { today: (x) => !x.done && (!x.due || x.due <= TD), soon: (x) => !x.done && x.due > TD, done: (x) => x.done };
+          const late = t.filter((x) => !x.done && x.due && x.due < TD).length; // v5.26 : T renommé TD — corrige « T is not a function »
           M(
             T("Tâches"),
             '<button class="p" onclick="V.newTask()">' + ic("plus") + " Programmer</button>",
@@ -7465,6 +7471,7 @@ td.ced input {
 
   <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire : chaque inscription crée le contact ici, rangé dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
   <div style="padding:2px 20px 14px"><div class="hkurl" id="hkurl">${e(CFG.contactHookUrl || "")}</div></div>
+  <div class="card"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Agenda — le chatbot prend des rendez-vous</h3><div class="sub" style="margin:0">Donnez ce lien au workflow du chatbot (n8n / agent IA) : POST { action: "slots", date } pour voir les créneaux libres, POST { action: "book", date, time, name, phone, title } pour réserver. Chaque RDV réservé crée une alerte et apparaît dans l'Agenda et sur la fiche client.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.calHookUrl,'Lien agenda copié')">${ic("copy")} Copier</button><a href="#cal" style="text-decoration:none"><button class="s">${ic("clock")} Ouvrir l'agenda</button></a></div></div><div style="padding:2px 20px 14px"><div class="hkurl">${e(CFG.calHookUrl || "Lien disponible une fois connecté en admin (Paramètres/Agenda).")}</div></div></div>
   <details class="doc"><summary>Champs acceptés &amp; exemple curl</summary><div class="dc"><div class="chips">${["nom", "prénom", "email", "téléphone", "formation", "entreprise", "statut", "commentaire", "source"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:8px">Exemple : <code>curl -X POST ${e(CFG.contactHookUrl || "")} -H "content-type: application/json" -d '{"nom":"Karim","email":"karim@mail.com","telephone":"0555…","formation":"Développement Web","entreprise":"ACME","commentaire":"Veut commencer en janvier"}'</code></p></div></details></div>
 
   <div class="card" id="cx-b"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>2 · Webhook Alertes — vos alertes créées dans n8n</h3><div class="sub" style="margin:0">Terminez vos workflows n8n par un nœud HTTP Request (POST) vers cette adresse : l'alerte arrive dans la cloche 🔔 et l'onglet Alertes, liée au client si l'email ou le téléphone correspond.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.alertsHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.alRegen()">${ic("refresh")} Régénérer</button><button class="p" onclick="V.alTest()">${ic("zap")} Envoyer un test</button></div></div>
@@ -7512,7 +7519,7 @@ td.ced input {
   <div class="card"><h3>Connexion LibreChat</h3><div class="sub">Agents → Actions → importer le schéma, authentification Bearer. Le chat diffuse la réponse en streaming.</div><p><code>${e(u)}/openapi.json</code></p></div>
   <div class="card"><h3>Sécurité — connexion &amp; utilisateurs</h3><div class="sub">Identifiant et mot de passe demandés avant d'accéder au CRM (bouton Déconnexion en bas de la barre latérale)</div><p class="mut">Chaque membre se connecte avec son propre compte — créez-les et réglez leurs accès dans la page <b>Utilisateurs</b> (menu Administration). Votre compte admin est créé au premier démarrage avec les variables Coolify <code>ADMIN_USER</code> (défaut <code>admin</code>) et <code>ADMIN_PASS</code>, qui restent toujours valables en secours. Pour changer votre mot de passe au quotidien : Utilisateurs → Modifier. Session valable 30 jours. La clé <code>API_KEY</code> protège l'API et le MCP : copiez-la dans la rubrique « 3 · API CRM » ci-dessus, ou changez-la dans Coolify.</p></div>
   <div class="card"><h3>Alertes automatiques du CRM</h3><div class="sub">Vérifiées automatiquement, sans configuration</div><p><span class="bd in">Tâches à échéance</span> <span class="bd wa">Contrats à expiration (dans les ${CFG.alertDays || 15} jours)</span> <span class="bd er">Retards de paiement</span></p><p class="mut">Délai configurable via la variable <code>ALERT_DAYS</code> (défaut 15 jours). Vos propres alertes arrivent du webhook « 2 · Webhook Alertes » ci-dessus.</p></div>
-  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code> <code>WAHA_URL</code> <code>WAHA_API_KEY</code> <code>WAHA_SESSION</code> <code>DOCS_MAX_MB</code> <code>WA_BULK_MS</code> <code>MAIL_BULK_MS</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify. <code>WA_BULK_MS</code> : délai anti-blocage entre chaque message d'un envoi WhatsApp groupé, en millisecondes (défaut 1500, minimum 100). <code>MAIL_BULK_MS</code> : délai entre chaque email d'un envoi groupé (défaut 400, minimum 0). Pour de très gros volumes, utilisez le workflow n8n « n8n-envois-masse.json » fourni avec le CRM.</p></div>`,
+  <div class="card"><h3>Variables Coolify</h3><p><code>ADMIN_USER</code> <code>ADMIN_PASS</code> <code>API_KEY</code> <code>N8N_URL</code> <code>N8N_API_KEY</code> <code>N8N_WEBHOOK_URL</code> <code>CHAT_WEBHOOK_URL</code> <code>LIBRECHAT_URL</code> <code>LIBRECHAT_API_KEY</code> <code>AGENTS</code> <code>ALERT_DAYS</code> <code>MAIL_POLL</code> <code>POSTGRES_URL</code> <code>REDIS_URL</code> <code>REDIS_TTL</code> <code>BACKUP_INTERVAL_H</code> <code>BACKUP_KEEP</code> <code>BACKUP_DIR</code> <code>LOGO_URL</code> <code>PUBLIC_URL</code> <code>COMPANY</code> <code>MEMORY_LIMIT</code> <code>WAHA_URL</code> <code>WAHA_API_KEY</code> <code>WAHA_SESSION</code> <code>DOCS_MAX_MB</code> <code>WA_BULK_MS</code> <code>WA_DAILY_MAX</code> <code>WA_SEND_ONLY</code> <code>MAIL_BULK_MS</code></p><p class="mut"><code>MAIL_POLL</code> : intervalle de vérification de la boîte email en secondes (défaut 60, minimum 30). <code>BACKUP_INTERVAL_H</code> : intervalle de l'autobackup en heures (défaut 24) · <code>BACKUP_KEEP</code> : nombre de sauvegardes automatiques conservées (défaut 10) · <code>BACKUP_DIR</code> : dossier des sauvegardes (défaut <code>/data/backups</code>). Les réglages de la boîte (serveur, identifiant, mot de passe) se font dans l'onglet Email → Réglages, pas dans Coolify. <code>WA_SEND_ONLY=1</code> : mode « envoi seul » — le CRM n'archive plus les conversations WhatsApp et l'onglet devient « Envois WhatsApp » (recommandé avec le moteur NOWEB de WAHA ; <code>WAHA_STORE_ENABLED</code> n'est pas nécessaire). <code>WA_DAILY_MAX</code> : plafond quotidien des messages WhatsApp automatiques (défaut 50). <code>WA_BULK_MS</code> : délai anti-blocage entre chaque message d'un envoi WhatsApp groupé, en millisecondes (défaut 1500, minimum 100). <code>MAIL_BULK_MS</code> : délai entre chaque email d'un envoi groupé (défaut 400, minimum 0). Pour de très gros volumes, utilisez le workflow n8n « n8n-envois-masse.json » fourni avec le CRM.</p></div>`,
           );
           brandUI();
           V.bkLoad().catch(() => {}); // v5.3 : charge l'état des sauvegardes dans la carte 7
@@ -7538,6 +7545,7 @@ td.ced input {
           const j = await api("docs", "GET", null, 1).catch(() => null);
           const rows = j && j.docs ? j.docs : [];
           window._DOCSL = rows;
+          window._DFOLDS = await api("docs/folders").catch(() => []); // v5.26 : dossiers de documents
           const tot = (j && j.counts && j.counts.total) || rows.reduce((t, x) => t + (x.size || 0), 0);
           const mois = rows.filter((x) => new Date(x.created) > new Date(Date.now() - 30 * 864e5)).length;
           M(
@@ -7549,7 +7557,7 @@ td.ced input {
               <div class="kpi"><div class="ico">${ic("up")}</div><div><b>${nb(mois)}</b><small>Ajouté${mois > 1 ? "s" : ""} ces 30 derniers jours</small></div></div>
             </div>
             <div class="card" id="doczone" style="border-style:dashed;cursor:pointer;text-align:center;padding:26px 18px" onclick="V.docsPick()">${ic("up")} <b>Cliquez pour choisir des fichiers</b><span class="mut"> — ou glissez-déposez ici. Tout est stocké dans le CRM, prêt à joindre à un email.</span><input id="docfiles" type="file" multiple hidden onchange="V.docsUpd(this.files)"></div>
-            <div class="card"><div class="hd" style="border-bottom:0;padding-bottom:8px"><h3 style="margin:0">Tous les documents</h3><div class="srch" style="max-width:280px;margin-left:auto">${ic("search")}<input id="docq" placeholder="Rechercher un document…" oninput="V.docsSearch(this.value)"></div></div><div id="docgrid">${V.docsGrid(rows)}</div></div>`,
+            <div class="card"><div class="hd" style="border-bottom:0;padding-bottom:8px"><h3 style="margin:0">${window._DFOLD ? "Dossier : " + e(((window._DFOLDS || []).find((f) => String(f.id) === String(window._DFOLD)) || {}).name || "Dossier") : "Tous les documents"}</h3><div class="srch" style="max-width:280px;margin-left:auto">${ic("search")}<input id="docq" placeholder="Rechercher un document…" oninput="V.docsSearch(this.value)"></div></div>${V.docChips()}<div id="docgrid">${V.docsGrid(V.docFilter(rows))}</div></div>`,
           );
           const z = $("#doczone");
           if (z) {
@@ -7571,18 +7579,19 @@ td.ced input {
           };
           return `<div class="dgrid">` + rows.map((x) => {
             const c = col(x.name, x.mime);
-            return `<div class="dcard"><div class="dico ${c[1]}">${c[0]}</div><div class="dnm" title="${e(x.name)}">${e(x.name)}</div><div class="dmeta">${hs(x.size)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div><div class="dacts"><a class="s" href="/api/docs/${x.id}/file" download="${e(x.name)}" title="Télécharger">${ic("dl")}</a><button class="s" title="Renommer" onclick="V.docsRename(${x.id})">${ic("edit")}</button><button class="g s" title="Supprimer" onclick="V.docsDel(${x.id})">${ic("trash")}</button></div></div>`;
+            return `<div class="dcard"><div class="dico ${c[1]}">${c[0]}</div><div class="dnm" title="${e(x.name)}">${e(x.name)}</div><div class="dmeta">${hs(x.size)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div><div class="dacts"><a class="s" href="/api/docs/${x.id}/file" download="${e(x.name)}" title="Télécharger">${ic("dl")}</a><button class="s" title="Déplacer vers un dossier" onclick="V.docMove(${x.id})">${ic("folder")}</button><button class="s" title="Renommer" onclick="V.docsRename(${x.id})">${ic("edit")}</button><button class="g s" title="Supprimer" onclick="V.docsDel(${x.id})">${ic("trash")}</button></div></div>`;
           }).join("") + `</div>`;
         },
         docsSearch(q2) {
           const q3 = String(q2 || "").trim().toLowerCase();
-          $("#docgrid").innerHTML = this.docsGrid((window._DOCSL || []).filter((x) => !q3 || String(x.name || "").toLowerCase().includes(q3)));
+          $("#docgrid").innerHTML = this.docsGrid(this.docFilter((window._DOCSL || []).filter((x) => !q3 || String(x.name || "").toLowerCase().includes(q3)))); // v5.26 : filtre dossier + recherche
         },
         docsPick() { const el = $("#docfiles"); if (el) el.click(); },
         async docsUpd(files) {
           if (!files || !files.length) return;
           const fd = new FormData();
           for (const f of files) fd.append("file", f);
+          if (window._DFOLD) fd.append("folder_id", String(window._DFOLD)); // v5.26 : rangé dans le dossier ouvert
           toast("Téléversement en cours…");
           try {
             const r = await fetch("/api/docs", { method: "POST", body: fd, credentials: "same-origin" });
@@ -7616,6 +7625,9 @@ td.ced input {
         // ===== v5.16 : WhatsApp (WAHA) =====
         async wa(chat) {
           clearInterval(window._WAPOLL);
+          clearInterval(window._WSOPOLL);
+          // v5.26 : mode « envoi seul » (WA_SEND_ONLY=1) — écran d'envois à la place de la boîte de réception
+          if (CFG.waSendOnly) return V.waSendOnly();
           M(
             T("WhatsApp"),
             `<button class="p" onclick="V.waNew()">${ic("plus")} Nouvelle conversation</button><button class="s" title="Rafraîchir" onclick="route()">${ic("refresh")}</button>`,
@@ -8423,6 +8435,271 @@ td.ced input {
           const arr = new Uint8Array(raw.length);
           for (let i = 0; i < raw.length; i++) arr[i] = raw.charCodeAt(i);
           return arr.buffer;
+        },
+        // ===== v5.26 : Agenda de rendez-vous =====
+        async cal() {
+          clearInterval(window._WAPOLL);
+          clearInterval(window._WSOPOLL);
+          const cur = window._CALM || new Date().toISOString().slice(0, 7);
+          const [aps, cfg] = await Promise.all([api("appointments").catch(() => []), api("cal/config").catch(() => null)]);
+          window._CALAPS = Array.isArray(aps) ? aps : [];
+          const [y, m] = cur.split("-").map(Number);
+          const first = new Date(y, m - 1, 1);
+          const days = new Date(y, m, 0).getDate();
+          const dow0 = (first.getDay() + 6) % 7;
+          const today0 = new Date().toISOString().slice(0, 10);
+          const byDay = {};
+          window._CALAPS.forEach((x) => { const d0 = String(x.start || "").slice(0, 10); if (x.status !== "annulé") (byDay[d0] = byDay[d0] || []).push(x); });
+          let cells = "";
+          for (let i = 0; i < dow0; i++) cells += '<div class="cld" style="opacity:.25;cursor:default"></div>';
+          for (let d = 1; d <= days; d++) {
+            const d0 = y + "-" + String(m).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+            const list = byDay[d0] || [];
+            cells += `<div class="cld${d0 === today0 ? " today" : ""}${list.length ? " busy" : ""}" onclick="V.calDay('${d0}')"><b>${d}</b>${list.slice(0, 2).map((x) => `<small>${e(String(x.start).slice(11))} ${e(x.title || "RDV").slice(0, 16)}</small>`).join("")}${list.length > 2 ? `<small class="mut">+${list.length - 2} autre(s)</small>` : ""}</div>`;
+          }
+          const up = window._CALAPS.filter((x) => x.status === "prévu" && String(x.start).slice(0, 10) >= today0).sort((a, b) => (a.start || "") > (b.start || "") ? 1 : -1).slice(0, 8);
+          M(
+            T("Agenda"),
+            `<button class="p" onclick="V.appForm()">${ic("plus")} Nouveau RDV</button>`,
+            `<div class="g2"><div>
+  <div class="card"><div class="hd" style="border-bottom:0;padding-bottom:6px"><div><h3>${["Janvier", "Février", "Mars", "Avril", "Mai", "Juin", "Juillet", "Août", "Septembre", "Octobre", "Novembre", "Décembre"][m - 1]} ${y}</h3><div class="sub">Cliquez un jour pour voir les RDV ou programmer — les créneaux libres sont proposés au chatbot.</div></div><div class="act"><button class="s" title="Mois précédent" onclick="V.calShift(-1)">${ic("back")}</button><button class="s" title="Mois suivant" onclick="V.calShift(1)">${ic("next")}</button></div></div><div class="calh">${["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"].map((x) => `<span>${x}</span>`).join("")}</div><div class="cal">${cells}</div></div>
+  <div class="card"><h3>Prochains rendez-vous</h3>${up.length ? up.map((x) => `<div class="row"><span style="min-width:0"><b>${e(String(x.start).slice(11))}</b> le ${e(String(x.start).slice(0, 10))} — ${e(x.title || "RDV")} ${cn(x.contact_id, x.contact_name)}${x.source === "chatbot" ? ' <span class="bd in">chatbot</span>' : ""}</span><span style="display:inline-flex;gap:6px"><button class="s" title="Modifier" onclick="V.appForm(${x.id})">${ic("edit")}</button><button class="s" onclick="V.appDone(${x.id},'fait')">${ic("check")} Fait</button><button class="g d s" title="Annuler" onclick="V.appDone(${x.id},'annulé')">${ic("x")}</button></span></div>`).join("") : '<div class="mut">Aucun rendez-vous à venir — cliquez un jour du calendrier ou laissez le chatbot en réserver.</div>'}</div>
+  </div><div>
+  <div class="card"><h3>Horaires & créneaux</h3><div class="sub">Le chatbot propose uniquement ces créneaux libres (RDV déjà pris exclus).</div>${V.calHoursTable(cfg)}</div>
+  ${cfg && cfg.hook ? `<div class="card"><h3>Chatbot — prise de RDV automatique</h3><div class="sub">Donnez ce lien à votre workflow n8n / agent IA : il consulte les disponibilités et réserve les RDV.</div><div class="hkurl">${e(cfg.hook)}</div><div class="chips" style="margin-top:8px"><button class="s" onclick="copyTxt('${e(cfg.hook)}','Lien agenda copié')">${ic("copy")} Copier le lien</button><button class="s" onclick="V.calSlotsDemo()">${ic("check")} Créneaux de demain</button></div><pre style="white-space:pre-wrap;font-size:11.5px;background:var(--ac2);border-radius:8px;padding:10px;margin:10px 0 0">POST { "action": "slots", "date": "2026-12-18" }
+→ { "slots": ["09:00", "09:30", … ]
+
+POST { "action": "book", "date": "2026-12-18", "time": "10:00",
+       "name": "Sara K", "phone": "213555…", "title": "Devis auto" }
+→ RDV créé, alerte + notification, RDV visible dans l'Agenda</pre></div>` : ""}
+  </div></div>`,
+          );
+          if (!document.getElementById("calcss")) {
+            const st = document.createElement("style");
+            st.id = "calcss";
+            st.textContent = ".cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.calh{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;font-size:11px;color:var(--mu);margin-bottom:4px;text-align:center}.cld{min-height:58px;border:1px solid var(--line);border-radius:8px;padding:5px 6px;font-size:12px;cursor:pointer;overflow:hidden}.cld:hover{border-color:var(--ac)}.cld.today{border-color:var(--ac);background:var(--ac2)}.cld.busy b::after{content:' •';color:var(--ac)}.cld small{display:block;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}@media (max-width:640px){.cld{min-height:44px;padding:3px;font-size:11px}}";
+            document.head.appendChild(st);
+          }
+        },
+        calShift(d0) {
+          const cur = window._CALM || new Date().toISOString().slice(0, 7);
+          const [y, m] = cur.split("-").map(Number);
+          const dt = new Date(y, m - 1 + d0, 1);
+          window._CALM = dt.getFullYear() + "-" + String(dt.getMonth() + 1).padStart(2, "0");
+          route();
+        },
+        async calDay(d0) {
+          const [s0, aps] = await Promise.all([api("cal/slots?date=" + d0).catch(() => ({ slots: [] })), api("appointments").catch(() => [])]);
+          const day = (Array.isArray(aps) ? aps : []).filter((x) => String(x.start).slice(0, 10) === d0);
+          dlg(`<div class="dhead"><div><h3>${e(d0)}</h3><div class="sub">${(s0.slots || []).length} créneau(x) libre(s) — cliquez un créneau pour programmer un RDV.</div></div><button class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">
+  ${day.length ? day.map((x) => `<div class="row"><span style="min-width:0"><b>${e(String(x.start).slice(11))}</b> ${e(x.title || "RDV")} ${cn(x.contact_id, x.contact_name)} <span class="bd ${x.status === "annulé" ? "er" : x.status === "fait" ? "ok" : "in"}">${e(x.status)}</span>${x.source === "chatbot" ? ' <span class="bd">chatbot</span>' : ""}</span><span style="display:inline-flex;gap:6px">${x.status === "prévu" ? `<button class="s" onclick="V.appDone(${x.id},'fait')">${ic("check")} Fait</button><button class="g d s" onclick="V.appDone(${x.id},'annulé')">${ic("x")} Annuler</button>` : ""}</span></div>`).join("") : '<div class="mut">Aucun RDV ce jour.</div>'}
+  <div class="chips" style="margin-top:10px;flex-wrap:wrap">${(s0.slots || []).map((h) => `<button class="s" onclick="cl();V.appForm(null,'${d0}','${h}')">${h}</button>`).join("") || '<span class="mut">Journée complète ou fermée — modifiez les horaires via /api/cal/config.</span>'}</div>
+  </div><div class="fa"><button class="s" onclick="cl()">Fermer</button></div></form>`, 1);
+        },
+        async appForm(id, day0, time0, contactId) {
+          const c = await apiList("contacts");
+          const x = id ? (window._CALAPS || []).find((a0) => String(a0.id) === String(id)) || {} : {};
+          const st0 = x.start || (day0 ? day0 + " " + (time0 || "09:00") : today() + " 09:00");
+          form(
+            id ? "Modifier le rendez-vous" : "Nouveau rendez-vous",
+            [
+              ["title", "Objet du rendez-vous"],
+              ["contact_id", "Client", "select", cl_(c)],
+              ["date", "Date", "date"],
+              ["time", "Heure", "time"],
+              ["duration", "Durée (minutes)", "number"],
+              ["note", "Note", "area"],
+            ],
+            (b) => {
+              const start = (b.date || st0.slice(0, 10)) + " " + (b.time || st0.slice(11, 16));
+              const body = { start, contact_id: b.contact_id || contactId || null, title: b.title, duration: b.duration, note: b.note };
+              return id ? api("appointments/" + id, "PUT", body) : api("appointments", "POST", body);
+            },
+            { title: x.title, contact_id: x.contact_id || contactId || "", date: st0.slice(0, 10), time: st0.slice(11, 16), duration: x.duration || 30, note: x.note },
+          );
+        },
+        async appDone(id, st) {
+          const r = await api("appointments/" + id, "PUT", { status: st });
+          toast(r.error ? "Erreur : " + r.error : st === "fait" ? "RDV marqué comme fait" : "RDV annulé");
+          cl();
+          route();
+        },
+        calHoursTable(cfg) {
+          if (!cfg || !cfg.hours) return '<div class="mut">Horaires par défaut : lundi au vendredi, 9 h – 17 h, créneaux de 30 min.</div>';
+          const LB = { "1": "Lundi", "2": "Mardi", "3": "Mercredi", "4": "Jeudi", "5": "Vendredi", "6": "Samedi", "7": "Dimanche" };
+          return '<div class="tw"><table><tbody>' + Object.keys(LB).map((k) => { const w = cfg.hours[k]; return `<tr><td>${LB[k]}</td><td>${Array.isArray(w) && w.length === 2 ? e(String(w[0]) + " – " + String(w[1])) : '<span class="mut">fermé</span>'}</td></tr>`; }).join("") + `</tbody></table></div><div class="mut" style="margin-top:6px;font-size:12px">Créneaux de ${cfg.slot || 30} min · horizon ${cfg.horizon || 60} jours · horaires modifiables via l'API (<code>POST /api/cal/config</code>).</div>`;
+        },
+        async calSlotsDemo() {
+          const d0 = new Date(Date.now() + 864e5).toISOString().slice(0, 10);
+          const s0 = await api("cal/slots?date=" + d0).catch(() => ({ slots: [] }));
+          toast(d0 + " : " + (s0.slots || []).length + " créneau(x) libre(s)");
+        },
+        // ===== v5.26 : désinscription WhatsApp =====
+        async optWa(id, val) {
+          const r = await api("contacts/" + id, "PUT", { optout_wa: val });
+          toast(r.error ? "Erreur : " + r.error : val ? "Ce client ne recevra plus aucun WhatsApp (envois groupés et automatiques l'ignoreront)" : "WhatsApp ré-autorisé pour ce client");
+          route();
+        },
+        // ===== v5.26 : dossiers de documents =====
+        docChips() {
+          const fds = window._DFOLDS || [];
+          const cur = window._DFOLD || 0;
+          return `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px"><button class="s${cur ? "" : " on"}" onclick="V.docFoldGo(0)" title="Tous les documents">${ic("folder")} Tous</button>${fds.map((f) => `<button class="s${String(cur) === String(f.id) ? " on" : ""}" onclick="V.docFoldGo(${f.id})">${ic("folder")} ${e(f.name)} <small class="mut">${f.n || 0}</small></button>`).join("")}<button class="s" onclick="V.docFoldNew()">${ic("plus")} Nouveau dossier</button>${cur ? `<button class="g d s" title="Supprimer ce dossier (les fichiers repassent sans dossier)" onclick="V.docFoldDel(${cur})">${ic("trash")}</button>` : ""}</div>`;
+        },
+        docFilter(rows) {
+          const cur = window._DFOLD || 0;
+          return cur ? rows.filter((x) => String(x.folder_id || "") === String(cur)) : rows;
+        },
+        docFoldGo(id) {
+          window._DFOLD = id;
+          route();
+        },
+        docFoldNew() {
+          const nm = prompt("Nom du nouveau dossier :", "Dossier");
+          if (!nm) return;
+          (async () => {
+            const r = await api("docs/folders", "POST", { name: nm });
+            if (r.error) return toast("Erreur : " + r.error);
+            toast("Dossier créé — téléversez vos fichiers dedans ou déplacez-les");
+            route();
+          })();
+        },
+        async docFoldDel(id) {
+          if (!confirm("Supprimer ce dossier ? Les fichiers repassent « sans dossier » — rien n'est supprimé.")) return;
+          await api("docs/folders/" + id, "DELETE");
+          window._DFOLD = 0;
+          route();
+        },
+        docMove(id) {
+          const fds = window._DFOLDS || [];
+          const x = (window._DOCSL || []).find((r) => String(r.id) === String(id));
+          if (!x) return;
+          const opts = ['<option value="">— Sans dossier —</option>'].concat(fds.map((f) => `<option value="${f.id}"${String(x.folder_id || "") === String(f.id) ? " selected" : ""}>${e(f.name)}</option>`)).join("");
+          dlg(`<form id="f"><div class="dhead"><div><h3>Déplacer « ${e(x.name)} »</h3><div class="sub">Choisissez le dossier de classement.</div></div><button type="button" class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody"><label>Dossier</label><select id="dfold">${opts}</select></div><div class="fa"><button type="button" class="s" onclick="cl()">Annuler</button><button type="button" class="p" onclick="V.docMoveGo(${id})">${ic("check")} Déplacer</button></div></form>`, 1);
+        },
+        async docMoveGo(id) {
+          const v = ($("#dfold") || {}).value || "";
+          const x = (window._DOCSL || []).find((r0) => String(r0.id) === String(id)) || {};
+          const r = await api("docs/" + id, "PUT", { name: x.name || "document", folder_id: v ? +v : null });
+          if (r.error) return toast("Erreur : " + r.error);
+          toast("Document déplacé");
+          cl();
+          route();
+        },
+        // ===== v5.26 : écran « Envois WhatsApp » (mode WA_SEND_ONLY) =====
+        async waSendOnly() {
+          M(
+            T("Envois WhatsApp"),
+            `<button class="p" onclick="V.waRuleForm()">${ic("plus")} Règle automatique</button>`,
+            `<div class="wastat" id="wastat">${SK}</div><div id="wasobody"><div class="sk" style="height:120px"></div></div>`,
+            "Mode envoi seul : aucune lecture des conversations WhatsApp — le CRM envoie, il n'écoute pas. Fonctionne avec WAHA (moteur NOWEB recommandé) ou avec l'API officielle WhatsApp Cloud.",
+          );
+          await V.waSoRender();
+          clearInterval(window._WSOPOLL);
+          window._WSOPOLL = setInterval(() => {
+            if ((location.hash || "").startsWith("#wa") && !document.hidden) V.waSoRender(); // état vérifié au maximum toutes les 60 s
+          }, 60000);
+        },
+        async waSoRender() {
+          const [st, log, rules, queue, cts, fds] = await Promise.all([
+            api("waha/status").catch(() => null),
+            api("wa/log").catch(() => []),
+            api("wa/rules").catch(() => null),
+            api("wa/queue").catch(() => null),
+            apiList("contacts").catch(() => []),
+            api("folders").catch(() => []),
+          ]);
+          const w = $("#wastat");
+          if (w && st) {
+            const pill = !st.configured ? ["wa", "WhatsApp non configuré — ajoutez <code>WAHA_URL</code> (ou le canal cloud) dans Coolify"] : st.ok ? ["ok", st.channel === "cloud" ? "WhatsApp Cloud connecté" : "WhatsApp connecté — session " + e(st.session || "") + " " + e(st.sessionStatus || "")] : ["er", "Connexion en échec — vérifiez WAHA_URL, le QR scanné ou les jetons cloud"];
+            w.innerHTML = `<span class="pill ${pill[0]}"><span class="dot ${pill[0]}"></span></span> <b style="font-size:13.5px">${pill[1]}</b> <span class="bd in">envoi seul</span>`;
+          }
+          window._SOC = {};
+          // v5.26 : les options sont construites d'abord, injectées APRÈS le rendu du corps (le select n'existe pas encore avant)
+          const optsH = '<option value="">— Choisir —</option><optgroup label="Contacts">' + cts.filter((x) => x.whatsapp || x.phone).slice(0, 500).map((x) => { window._SOC["c" + x.id] = x.whatsapp || x.phone; return `<option value="c${x.id}">${e(x.name)}${x.optout_wa ? " (ne plus contacter)" : ""}</option>`; }).join("") + '</optgroup><optgroup label="Dossiers">' + fds.map((f) => `<option value="f${f.id}">Dossier : ${e(f.name)}</option>`).join("") + '</optgroup><option value="all">Tous les contacts avec numéro</option>';
+          const body = $("#wasobody");
+          if (!body) return;
+          const stc = st && st.configured && st.ok;
+          body.innerHTML = `
+  <div class="card"><h3>Envoyer un message WhatsApp</h3><div class="sub">À un contact, un dossier entier ou tous les contacts — les clients « Ne plus contacter par WhatsApp » sont ignorés automatiquement (état « ignoré : désinscrit »).</div>
+  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><div style="flex:1;min-width:220px"><label>Destinataires</label><select id="sobtarget"><option value="">— Choisir —</option></select></div><div style="flex:2;min-width:260px"><label>Message — {prenom} et {nom} sont remplacés par le client</label><textarea id="sobtxt" rows="4" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea></div></div>
+  <div class="chips" style="margin-top:10px"><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer maintenant</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div></div>
+  <div class="g2"><div>
+  <div class="card"><h3>Journal des envois</h3><div class="sub">Contact · date · texte · état (envoyé / échec / ignoré, avec la raison).</div>${(log || []).length ? log.slice(0, 30).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><small class="mut">${e(String(x.body || "").slice(0, 90))}</small></span><span class="bd ${x.state === "envoyé" ? "ok" : "er"}">${e(x.state)}${x.err ? " · " + e(String(x.err).slice(0, 50)) : ""}</span></div>`).join("") : '<div class="mut">Aucun envoi pour le moment.</div>'}</div>
+  </div><div>
+  <div class="card"><h3>Messages programmés & automatiques</h3><div class="sub">File traitée par un seul worker : pause de ${Math.round(((rules && rules.bulk_ms) || 1500) / 100) / 10} s entre chaque message (WA_BULK_MS), plafond de ${(rules && rules.daily_max) || 50} messages/jour (WA_DAILY_MAX), jamais deux messages pour la même règle et le même contrat.</div>
+  ${rules && rules.paused ? '<div class="row"><span class="bd er">File en pause (disjoncteur) — erreurs répétées de WhatsApp</span><button class="s" onclick="V.waResume()">${ic("refresh")} Reprendre la file</button></div>' : ""}
+  ${(queue && queue.queue || []).length ? (queue.queue || []).slice(0, 12).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${e(x.rule_name || x.kind || "règle")} · prévu le ${e(String(x.due || "").slice(0, 16))}</small><br><small class="mut">${e(String(x.text || "").slice(0, 80))}</small></span><span class="bd ${x.status === "envoyé" ? "ok" : x.status === "en attente" ? "in" : "er"}">${e(x.status)}${x.error ? " · " + e(x.error) : ""}</span></div>`).join("") : '<div class="mut">Aucun message programmé — créez une règle automatique (J-7 avant un contrat, création d\'un contact…).</div>'}
+  ${rules ? (rules.rules || []).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b> <span class="bd ${x.active ? "ok" : ""}">${x.active ? "active" : "inactive"}</span><br><small class="mut">${x.kind === "contract" ? "J-" + x.days + " avant l'échéance d'un contrat" : x.kind === "payment" ? "J-" + x.days + " avant un paiement" : "à la création d'un contact"} · ${x.hour} h · jours ${e(x.wdays)} · ${x.sent || 0} envoyé(s)</small></span><span style="display:inline-flex;gap:6px"><button class="s" onclick="V.waRuleToggle(${x.id},${x.active ? 0 : 1})">${x.active ? "Désactiver" : "Activer"}</button><button class="g d s" onclick="V.waRuleDel(${x.id})">${ic("trash")}</button></span></div>`).join("") : ""}
+  <div class="chips" style="margin-top:10px"><button class="s" onclick="V.waRuleForm()">${ic("plus")} Nouvelle règle</button><button class="s" onclick="V.waRunNow()">${ic("refresh")} Traiter la file maintenant</button><span class="bd in">${(queue && queue.sent_today) || 0}/${(queue && queue.daily_max) || 50} envoyés aujourd'hui</span></div>
+  </div></div></div>`;
+          const sel2 = $("#sobtarget");
+          if (sel2) sel2.innerHTML = optsH; // injection après le rendu
+        },
+        async waSoSend() {
+          const sel = $("#sobtarget"), ta = $("#sobtxt"), btn = $("#sobgo");
+          const txt = (ta || {}).value || "";
+          const tgt = (sel || {}).value || "";
+          if (!tgt || !txt.trim()) return toast("Choisissez des destinataires et écrivez le message");
+          if (btn) btn.disabled = true;
+          try {
+            let r;
+            if (tgt.startsWith("c")) r = await api("waha/send", "POST", { chat: (window._SOC || {})[tgt] || "", text: txt });
+            else {
+              const cts = await apiList("contacts").catch(() => []);
+              const ids = tgt === "all" ? cts.filter((x) => x.whatsapp || x.phone).map((x) => x.id) : cts.filter((x) => String(x.folder_id) === tgt.slice(1) && (x.whatsapp || x.phone)).map((x) => x.id);
+              if (!ids.length) {
+                if (btn) btn.disabled = false;
+                return toast("Aucun contact avec numéro dans cette sélection");
+              }
+              r = await api("waha/bulk", "POST", { ids, text: txt });
+            }
+            if (btn) btn.disabled = false;
+            if (r && r.error) return toast("Erreur : " + r.error);
+            if (r && r.sent !== undefined) toast(r.sent + " envoyé(s) · " + (r.failed || 0) + " échec(s) · " + (r.skipped || 0) + " ignoré(s)");
+            else toast("Message envoyé");
+            V.waSoRender();
+          } catch (e0) {
+            if (btn) btn.disabled = false;
+            toast("Erreur : " + (e0.message || e0));
+          }
+        },
+        waRuleForm() {
+          form(
+            "Nouvelle règle WhatsApp automatique",
+            [
+              ["name", "Nom de la règle"],
+              ["kind", "Déclencheur", "select", [["contract", "X jours avant l'échéance d'un contrat"], ["payment", "X jours avant la date d'un paiement"], ["contact_new", "À la création d'un contact"]]],
+              ["days", "X jours avant (0 = le jour même)", "number"],
+              ["hour", "Heure d'envoi (0-23)", "number"],
+              ["wdays", "Jours autorisés (1 = lundi … 7 = dimanche)"],
+              ["template", "Message — variables {prenom} {nom} {echeance} {montant} {contrat}", "area"],
+            ],
+            (b) => api("wa/rules", "POST", b),
+            { days: 7, hour: 9, wdays: "1,2,3,4,5", template: "Bonjour {prenom}, votre {contrat} arrive à échéance le {echeance} ({montant}). Répondez à ce message pour le renouveler. — " + (CFG.company || "notre équipe") },
+          );
+        },
+        async waRuleToggle(id, act) {
+          await api("wa/rules/" + id, "PUT", { active: act });
+          toast(act ? "Règle activée" : "Règle désactivée");
+          route();
+        },
+        async waRuleDel(id) {
+          if (!confirm("Supprimer cette règle ? Les messages en attente de cette règle sont annulés (les envoyés restent dans le journal).")) return;
+          await api("wa/rules/" + id, "DELETE");
+          toast("Règle supprimée");
+          route();
+        },
+        async waResume() {
+          await api("wa/resume", "POST", {});
+          toast("File WhatsApp reprise");
+          route();
+        },
+        async waRunNow() {
+          const r = await api("wa/queue/run", "POST", {}).catch(() => ({ error: "serveur injoignable" }));
+          if (r.error) return toast("Erreur : " + r.error);
+          toast((r.sent || 0) + " envoyé(s), " + (r.failed || 0) + " échec(s), " + (r.ignored || 0) + " ignoré(s)" + (r.capped ? ", " + r.capped + " au-delà du plafond" : ""));
+          route();
         },
         async mcFiles(inp) {
           const f2 = Array.from((inp && inp.files) || []);
