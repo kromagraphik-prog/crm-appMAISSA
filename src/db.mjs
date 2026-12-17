@@ -61,8 +61,9 @@ CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role
 CREATE TABLE IF NOT EXISTS templates(id ${ID}, name TEXT, kind TEXT DEFAULT 'autre', channel TEXT DEFAULT 'both', subject TEXT, body TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS segments(id ${ID}, name TEXT, filt TEXT DEFAULT '{}', creator TEXT, created ${TS});
 CREATE TABLE IF NOT EXISTS reminders(id ${ID}, kind TEXT, ref_id INTEGER, contact_id INTEGER, days INTEGER, channel TEXT, sent ${TS}, status TEXT DEFAULT 'envoyé', error TEXT, who TEXT);
-CREATE TABLE IF NOT EXISTS push_subs(id ${ID}, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, user TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, user TEXT, title TEXT, body TEXT, created ${TS});
+-- v5.26.1 : colonne « user » renommée « uname » — « user » est un mot réservé PostgreSQL (erreur « syntax error at or near user »)
+CREATE TABLE IF NOT EXISTS push_subs(id ${ID}, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, uname TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, uname TEXT, title TEXT, body TEXT, created ${TS});
 -- v5.26 : dossiers de documents, agenda de rendez-vous, WhatsApp envoi-seul (règles + file d'attente)
 -- docs est créée ICI (avec toutes ses colonnes) : elle doit exister avant la boucle d'ALTER ci-dessous,
 -- sinon une base neuve perdait contact_id/folder_id (la table était créée après les ALTER).
@@ -80,6 +81,19 @@ if (pool) {
   db = new DatabaseSync(dataDir + '/crm.db');
   db.exec('PRAGMA busy_timeout=5000');
   db.exec(DDL_COMMON('sq', 'TEXT DEFAULT CURRENT_TIMESTAMP', 'INTEGER PRIMARY KEY', 'REAL'));
+}
+// v5.26.1 : migration sûre — les bases créées avant le correctif ont encore la colonne « user » (mot réservé PostgreSQL).
+// Si elle existe, on la renomme « uname » sans perdre les abonnements et la file de notifications.
+for (const [t2] of [['push_subs'], ['push_queue']]) {
+  try {
+    if (pool) {
+      const ex0 = await pool.query("SELECT 1 FROM information_schema.columns WHERE table_name=$1 AND column_name='user'", [t2]);
+      if (ex0 && ex0.rowCount > 0) await pool.query('ALTER TABLE ' + t2 + ' RENAME COLUMN "user" TO uname');
+    } else {
+      const cols0 = db.prepare('PRAGMA table_info(' + t2 + ')').all();
+      if (cols0.some(c0 => c0.name === 'user')) db.exec('ALTER TABLE ' + t2 + ' RENAME COLUMN user TO uname');
+    }
+  } catch {}
 }
 try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
 try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
