@@ -8576,6 +8576,11 @@ td.ced input {
             if (p0 !== "granted") return toast("Autorisation refusée — activez les notifications dans les réglages du navigateur");
             const reg = await navigator.serviceWorker.register("/sw.js");
             const k = await api("push/key");
+            // v5.30.2 : clés VAPID changées côté serveur → l'ancien abonnement (signé avec l'ancienne
+            // clé) ne correspond plus ; on le supprime du serveur puis du navigateur, sinon subscribe()
+            // échoue avec « Provided applicationServerKey does not match the key in the existing subscription ».
+            const old = await reg.pushManager.getSubscription();
+            if (old) { try { await api("push/unsubscribe", "POST", { endpoint: old.endpoint }); } catch {} try { await old.unsubscribe(); } catch {} }
             let sub;
             try {
               sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: V.urlB64(k.key) });

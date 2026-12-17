@@ -6,6 +6,17 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.30.2 (17 décembre 2026) — Clés VAPID d'environnement réellement utilisées
+
+- **Symptôme** : « Clés VAPID invalides » au test alors que `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` formaient une paire valide dans le conteneur ; et côté navigateur « Provided applicationServerKey does not match the key in the existing subscription ».
+- **Cause** : la clé privée d'environnement est un **scalaire base64url brut de 32 octets**, mais `sendPush` faisait `JSON.parse(priv)` (format JSON JWK de l'ancien déploiement) → échec systématique, message générique. Le navigateur, lui, gardait l'abonnement créé avec l'ancienne clé publique (de la base) et refusait de ré-abonner avec la nouvelle.
+- **`vapidOf` (server.mjs)** : priorité absolue aux variables d'environnement (`push_pub`/`push_priv` ignorés dès qu'une privée d'env existe) ; conversion du scalaire en JWK `{kty:'EC', crv:'P-256', d, x, y}` (x = octets 1-32, y = 33-64 de la publique après 0x04) ; publique dérivée de `d` si la publique d'env est absente ; JSON JWK accepté pour compatibilité ; cohérence privée/publique contrôlée et journalisée (non bloquante).
+- **`sendPush`** : consomme le JWK objet normalisé, plus de `JSON.parse` ; en cas d'échec, la **raison exacte** (quelle clé, pourquoi, octets reçus) va dans les `errors` du test et dans `sys_log` (source `push`). `/api/push/key` répond 500 avec la même raison si les variables sont mal formées.
+- **`index.html pushOn`** : avant `subscribe()`, suppression de l'ancien abonnement côté serveur (`push/unsubscribe`) puis du navigateur (`old.unsubscribe()`) — plus d'erreur « applicationServerKey does not match » après rotation des clés.
+- **Tests** : 48 au total, 46 réussis, 0 échec. Deux serveurs enfants lancés avec les variables d'environnement (ports 3993/3994) : clé publiée = exactement `VAPID_PUBLIC_KEY` (base ignorée), envoi signé accepté par le mock (201, aucune erreur VAPID) ; clé privée mal formée → raison précise exposée (« VAPID_PRIVATE_KEY (environnement) invalide : attendu un scalaire base64url de 32 octets, reçu N octet(s) »).
+
+---
+
 ## VERSION v5.30.1 (17 décembre 2026) — Notifications push : envoi corrigé, diagnostics clairs
 
 - **Cause du bug** : envoi d'un POST sans payload au service push — Apple (web.push.apple.com) refuse toute requête sans corps chiffré (Google/FCM aussi), donc 0 envoi réussi ; et l'interface du bouton « Tester » confondait « 0 envoyé » avec « aucun appareil abonné ».

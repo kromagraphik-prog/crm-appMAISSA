@@ -1,5 +1,13 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.30.2 — Clés VAPID d'environnement réellement utilisées (17 décembre 2026)**
+>
+> **« Clés VAPID invalides » malgré des variables correctes** : la clé privée d'environnement est un scalaire base64url brut de 32 octets, mais le serveur tentait un `JSON.parse` (format JWK JSON) → échec systématique. Et « Provided applicationServerKey does not match » : le navigateur gardait l'ancien abonnement signé avec les clés de la base. Corrections :
+> - **`vapidOf`** : les variables `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` ont **priorité absolue** — `push_pub`/`push_priv` de la base sont ignorés dès qu'une clé privée d'environnement existe. La clé privée scalaire est convertie en JWK `{kty:'EC', crv:'P-256', d, x, y}` avec x = octets 1-32 et y = 33-64 de la clé publique (après l'octet 0x04) ; publique dérivée de `d` si `VAPID_PUBLIC_KEY` est absente ; l'ancien format JSON JWK reste accepté. Cohérence de la paire vérifiée (journalisée, non bloquante).
+> - **`sendPush`** : plus de `JSON.parse` aveugle — utilise le JWK objet normalisé ; en cas d'échec, la **raison exacte** (quelle clé, pourquoi, nombre d'octets reçus) est affichée dans le test et journalisée dans `sys_log`.
+> - **`index.html pushOn`** : avant `subscribe()`, l'ancien abonnement est supprimé (serveur puis navigateur) — plus d'erreur « applicationServerKey does not match » après un changement de clés.
+> - **Tests** : 48 tests, 46 réussis, 0 échec (2 ignorés = PostgreSQL réel indisponible, comme avant) — deux serveurs enfants lancés avec les variables d'environnement : la clé publiée est exactement `VAPID_PUBLIC_KEY`, l'envoi est signé et accepté (mock 201), et une clé mal formée donne la raison précise (quelle clé, 32 octets attendus) au lieu du message générique.
+
 > **v5.30.1 — Notifications push : envoi corrigé, diagnostics clairs (17 décembre 2026)**
 >
 > **Pourquoi « Aucun appareil abonné » s'affichait alors que l'appareil était enregistré** : le serveur envoyait un POST **sans payload** au service push — Apple (web.push.apple.com) refuse toute requête sans corps chiffré, Google (FCM) aussi — donc 0 envoi réussi, et l'interface confondait « 0 envoyé » avec « 0 appareil ». Deux corrections :

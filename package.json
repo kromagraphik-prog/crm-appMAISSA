@@ -1,6 +1,6 @@
 {
   "name": "crm-n8n",
-  "version": "5.30.1",
+  "version": "5.30.2",
   "description": "CRM v5.30 : WhatsApp sans chat (envoi + derniers messages reçus), tableau de bord KPI personnalisable, notes vocales réparées (écoute/téléchargement/iOS), modèles de messages simplifiés, Web Push complet (VAPID env, préférences par utilisateur, échéances J-7/J-3/J, sw.js sans cache API + purge à la déconnexion)",
   "private": true,
   "type": "module",

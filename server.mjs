@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.30.1';
+const VERSION = '5.30.2';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -725,10 +725,51 @@ const pushEncrypt = (payload, p256dh, auth) => {
   return Buffer.concat([header, c.update(Buffer.concat([payload, Buffer.from([2])])), c.final(), c.getAuthTag()]);
 };
 const VAPID_SUBJECT = () => env.VAPID_SUBJECT || 'mailto:crm@local';
+// v5.30.2 : les variables d'environnement VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY ont PRIORITÉ ABSOLUE —
+// push_pub/push_priv de la base sont ignorés dès qu'une clé privée d'environnement existe (sinon le
+// navigateur s'abonne avec une clé et les envois sont signés avec une autre → 403 partout).
+// La clé privée d'environnement est un scalaire base64url BRUT de 32 octets (pas un JSON) : on construit
+// le JWK { kty:'EC', crv:'P-256', d, x, y } avec x = octets 1..32 et y = 33..64 de la clé publique
+// (0x04 || x || y). Un JSON JWK (ancien déploiement) reste accepté. Raisons d'échec précises et journalisées.
+const jwkOf = (dBuf, pubBuf) => ({ kty: 'EC', crv: 'P-256', d: dBuf.toString('base64url'), x: pubBuf.slice(1, 33).toString('base64url'), y: pubBuf.slice(33, 65).toString('base64url') });
 const vapidOf = async () => {
-  // v5.28 : les clés peuvent venir des variables Coolify VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY
-  // (prioritaires) ; sinon générées une fois et stockées. VAPID_SUBJECT personnalise l'expéditeur.
-  let pub = env.VAPID_PUBLIC_KEY || (await getSetting('push_pub')), priv = env.VAPID_PRIVATE_KEY || (await getSetting('push_priv'));
+  const ep = String(env.VAPID_PUBLIC_KEY || '').trim(), ed = String(env.VAPID_PRIVATE_KEY || '').trim();
+  if (ed) {
+    if (ed.startsWith('{')) { // JSON JWK (déploiements anciens) : d obligatoire, x/y optionnels
+      let j0 = null;
+      try { j0 = JSON.parse(ed); } catch {}
+      const d0 = j0 && j0.d ? b64uD(j0.d) : null;
+      if (!d0 || d0.length !== 32) throw new Error('VAPID_PRIVATE_KEY (environnement) invalide : JSON sans d exploitable (attendu : scalaire base64url de 32 octets ou JWK {"kty":"EC","crv":"P-256","d":...})');
+      if (j0.x && j0.y) return { pub: Buffer.concat([Buffer.from([4]), b64uD(j0.x), b64uD(j0.y)]).toString('base64url'), jwk: j0, fromEnv: true };
+      const c0 = crypto.createECDH('prime256v1'); c0.setPrivateKey(d0); // JWK sans x/y : publique dérivée de d
+      const pb0 = c0.getPublicKey();
+      return { pub: pb0.toString('base64url'), jwk: jwkOf(d0, pb0), fromEnv: true };
+    }
+    const d1 = b64uD(ed);
+    if (d1.length !== 32) throw new Error('VAPID_PRIVATE_KEY (environnement) invalide : attendu un scalaire base64url de 32 octets, reçu ' + d1.length + ' octet(s)');
+    let pb1 = null;
+    if (ep) {
+      pb1 = b64uD(ep);
+      if (pb1.length !== 65 || pb1[0] !== 4) throw new Error('VAPID_PUBLIC_KEY (environnement) invalide : attendu 65 octets commençant par 0x04 (P-256 non compressée), reçu ' + pb1.length + ' octet(s)');
+      const c1 = crypto.createECDH('prime256v1'); c1.setPrivateKey(d1); // cohérence privée/publique : journalisée, non bloquante
+      if (!c1.getPublicKey().equals(pb1)) {
+        const w = "la clé privée VAPID_PRIVATE_KEY ne correspond pas à VAPID_PUBLIC_KEY — le service push refusera les envois (403) ; corrigez la paire dans les variables d'environnement";
+        try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'push', 'paire VAPID incohérente', w]); } catch {}
+        console.error('[push] ' + w);
+      }
+    } else {
+      const c2 = crypto.createECDH('prime256v1'); c2.setPrivateKey(d1); // privée seule : publique dérivée
+      pb1 = c2.getPublicKey();
+    }
+    return { pub: pb1.toString('base64url'), jwk: jwkOf(d1, pb1), fromEnv: true };
+  }
+  if (ep) {
+    const w = 'VAPID_PUBLIC_KEY est définie sans VAPID_PRIVATE_KEY : signature impossible — clés stockées en base utilisées';
+    try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'push', 'VAPID_PRIVATE_KEY absente', w]); } catch {}
+    console.error('[push] ' + w);
+  }
+  // aucune clé privée d'environnement : clés générées une fois et stockées en base
+  let pub = await getSetting('push_pub'), priv = await getSetting('push_priv');
   if (!pub || !priv) {
     const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
     priv = JSON.stringify(await crypto.subtle.exportKey('jwk', kp.privateKey));
@@ -736,7 +777,7 @@ const vapidOf = async () => {
     await run("INSERT INTO settings(key,value) VALUES('push_pub',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", pub);
     await run("INSERT INTO settings(key,value) VALUES('push_priv',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", priv);
   }
-  return { pub, priv };
+  return { pub, jwk: JSON.parse(priv), fromEnv: false };
 };
 // ===== v5.27 : Assistant IA (OpenRouter) — génération du texte des emails et messages WhatsApp =====
 // v5.28 : préférences de notifications d'un utilisateur (toutes activées par défaut)
@@ -812,17 +853,16 @@ const sendPush = async (title, body, toUser, url, kind) => {
   await run('INSERT INTO push_queue(uname,title,body,url,created) VALUES(?,?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), String(url || '').slice(0, 120), tsStr(new Date()));
   const mx = await one('SELECT MAX(id) m FROM push_queue');
   if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
-  const { pub, priv } = await vapidOf();
-  let kp = null;
+  let pub, kp;
   try {
-    let jwk;
-    if (typeof priv === 'string' && priv.trim().startsWith('{')) jwk = JSON.parse(priv);
-    else if (typeof priv === 'string') { // v5.30.2 : clé brute base64url (variables Coolify) → JWK
-      const pb = Buffer.from(String(pub).trim().replace(/-/g, '+').replace(/_/g, '/'), 'base64');
-      jwk = { kty: 'EC', crv: 'P-256', d: priv.trim(), x: b64u(pb.subarray(1, 33)), y: b64u(pb.subarray(33, 65)) };
-    } else jwk = priv;
-    kp = crypto.createPrivateKey({ key: jwk, format: 'jwk' });
-  } catch { return { sent: 0, total: subs.length, errors: ['Clés VAPID invalides — réinitialisez les réglages push_pub/push_priv ou vérifiez VAPID_PUBLIC_KEY/VAPID_PRIVATE_KEY.'] }; } // v5.28 : JWK stockée en JSON string
+    const v0 = await vapidOf();
+    pub = v0.pub;
+    kp = crypto.createPrivateKey({ key: v0.jwk, format: 'jwk' }); // v5.30.2 : JWK objet normalisé par vapidOf (env ou base)
+  } catch (e0) {
+    const why = String((e0 && e0.message) || e0).slice(0, 200); // raison exacte : quelle clé, pourquoi
+    try { await run('INSERT INTO sys_log(level,source,msg,detail) VALUES(?,?,?,?)', ['err', 'push', 'clés VAPID inutilisables', why]); } catch {}
+    return { sent: 0, total: subs.length, errors: [why] };
+  }
   // v5.30.1 : payload chiffré {title, body, url} — Apple (web.push.apple.com) et Google (FCM) refusent
   // un POST sans corps chiffré ; le service worker déchiffre event.data.json() directement.
   const payload = Buffer.from(JSON.stringify({ title: String(title || '').slice(0, 120), body: String(body || '').slice(0, 220), url: String(url || '/').slice(0, 120) }), 'utf8');
@@ -834,7 +874,7 @@ const sendPush = async (title, body, toUser, url, kind) => {
       const h = b64uS(JSON.stringify({ typ: 'JWT', alg: 'ES256' })), pl = b64uS(JSON.stringify({ aud, exp: Math.floor(Date.now() / 1000) + 43200, sub: VAPID_SUBJECT() }));
       const sig = crypto.sign('sha256', Buffer.from(h + '.' + pl), { key: kp, dsaEncoding: 'ieee-p1363' }).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       const enc = pushEncrypt(payload, s0.p256dh, s0.auth);
-      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + '.' + sig + ', k=' + String(pub).trim(), /* v5.30.2 : signature ajoutée (elle manquait → 403 invalid JWT) */ TTL: '120', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', 'Content-Length': String(enc.length) }, body: enc });
+      const r0 = await fetch(s0.endpoint, { method: 'POST', headers: { Authorization: 'vapid t=' + h + '.' + pl + ', k=' + pub, TTL: '120', 'Content-Type': 'application/octet-stream', 'Content-Encoding': 'aes128gcm', 'Content-Length': String(enc.length) }, body: enc });
       if (r0.status === 404 || r0.status === 410) { await run('DELETE FROM push_subs WHERE id=?', s0.id); errors.push('appareil périmé, abonnement supprimé (HTTP ' + r0.status + ')'); }
       else if (r0.ok) sent++;
       else {
@@ -2679,7 +2719,7 @@ http.createServer(async (req, res) => {
       await notify({ contact_id: row.contact_id, source: 'system', type: 'devis', severity: 'warning', title: 'Devis refusé : ' + (row.number || '#' + row.id), message: (row.contact_name || 'Le client') + ' a refusé le devis — recontactez-le pour ajuster la proposition.', meta: { invoice_id: row.id }, dedupe: 'signref:' + row.id });
       return send(200, { ok: 1, status: 'refusé' });
     }
-    if (p === '/api/push/key' && req.method === 'GET') return send(200, { key: (await vapidOf()).pub });
+    if (p === '/api/push/key' && req.method === 'GET') { try { return send(200, { key: (await vapidOf()).pub }); } catch (e0) { return send(500, { error: String((e0 && e0.message) || e0).slice(0, 200) }); } } // v5.30.2 : raison explicite si les clés d'env sont mal formées
     if (p === '/api/push/latest' && req.method === 'GET') {
       // appelé par le service worker (cookie de session) : dernier titre/texte à afficher
       const au0 = await authOf(req, q);
