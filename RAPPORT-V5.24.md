@@ -6,6 +6,15 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## CORRECTIF v5.26.1 (17 décembre 2026) — PostgreSQL « syntax error at or near "user" »
+
+- **Cause** : `user` est un mot réservé PostgreSQL ; les tables `push_subs` et `push_queue` (notifications push, v5.24) avaient une colonne `user` — la création du schéma plantait sur PostgreSQL (SQLite, lui, accepte ce nom, d'où des tests verts jusqu'ici).
+- **Correctif** : colonne renommée `uname` dans `src/db.mjs` (DDL) et dans les 4 requêtes de `server.mjs` (`INSERT INTO push_queue`, `INSERT INTO push_subs`, `SELECT … FROM push_queue WHERE uname=?` de `/api/push/latest`, filtre JS `s0.uname === toUser` de `sendPush`). Balayage automatique de tout le schéma (34 tables ; DDL, INSERT, SET, WHERE, ORDER BY) contre la liste des mots réservés PostgreSQL : aucun autre identifiant réservé.
+- **Migration sûre** (les deux moteurs) : au démarrage, si `user` existe encore dans `push_subs`/`push_queue`, `ALTER TABLE … RENAME COLUMN "user" TO uname` (PG, détecté via `information_schema.columns`) ou `ALTER TABLE … RENAME COLUMN user TO uname` (SQLite, détecté via `PRAGMA table_info`) — aucune donnée perdue, idempotent.
+- **Tests PostgreSQL réels** (`tests/pg.integration.test.mjs`, ajoutés à `npm test`, 42 au total) : serveur démarré contre un vrai PostgreSQL (moteurs : `POSTGRES_TEST_URL` > docker `postgres:16` > paquet `embedded-postgres`, binaires réels ; saut propre si aucun disponible). Base **vide** : 34 tables créées, zéro colonne `user`, création contact + RDV + abonnement push (stocké avec `uname`) + `push/latest` + règles WhatsApp. Base **v5.23 remplie** : schéma et données d'époque (colonne `user`, sans `optout_wa`/`custom_data`/`docs.contact_id`/`docs.folder_id`/`invoices.sign_*`/`alerts.dedupe`, sans les tables v5.24+) → migration vérifiée : renommage sans perte (uname = ancienne valeur), colonnes récentes ajoutées, tables récentes créées, anciens contacts/contrats lisibles via l'API, nouveaux écritures OK sur les tables migrées.
+
+---
+
 ## FONCTIONS NOUVELLES v5.26.0 (17 décembre 2026)
 
 1. **Dossiers de documents** — table `doc_folders` + `docs.folder_id` ; routes `/api/docs/folders` (créer/lister/supprimer — suppression sans toucher aux fichiers) ; interface : barre de dossiers au-dessus de la liste, téléversement rangé dans le dossier ouvert, bouton « déplacer » sur chaque document, recherche + filtre combinés.

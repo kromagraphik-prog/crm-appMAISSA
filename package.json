@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.26.0",
-  "description": "CRM v5.26 : dossiers de documents, agenda de RDV (chatbot inclus), WhatsApp envoi-seul WA_SEND_ONLY avec règles automatiques (file, plafond, disjoncteur) et désinscription",
+  "version": "5.26.1",
+  "description": "CRM v5.26.1 : correctif PostgreSQL (colonne « user » renommée « uname » dans push_subs/push_queue + migration sûre + tests PG réels) ; v5.26 : dossiers documents, agenda RDV chatbot, WhatsApp envoi-seul avec règles automatiques et désinscription",
   "private": true,
   "type": "module",
   "main": "server.mjs",
@@ -18,5 +18,8 @@
   "engines": {
     "node": ">=22"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "embedded-postgres": "^17.12.0-beta.19"
+  }
 }

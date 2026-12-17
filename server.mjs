@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.26.0';
+const VERSION = '5.26.1';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -708,9 +708,9 @@ const vapidOf = async () => {
   return { pub, priv };
 };
 const sendPush = async (title, body, toUser) => {
-  const subs = (await all('SELECT * FROM push_subs')).filter(s0 => !toUser || s0.user === toUser);
+  const subs = (await all('SELECT * FROM push_subs')).filter(s0 => !toUser || s0.uname === toUser);
   if (!subs.length) return 0;
-  await run('INSERT INTO push_queue(user,title,body,created) VALUES(?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), tsStr(new Date()));
+  await run('INSERT INTO push_queue(uname,title,body,created) VALUES(?,?,?,?)', toUser || '', String(title || '').slice(0, 120), String(body || '').slice(0, 220), tsStr(new Date()));
   const mx = await one('SELECT MAX(id) m FROM push_queue');
   if (mx && mx.m > 200) await run('DELETE FROM push_queue WHERE id <= ?', mx.m - 200);
   const { pub, priv } = await vapidOf();
@@ -2033,7 +2033,7 @@ http.createServer(async (req, res) => {
       // appelé par le service worker (cookie de session) : dernier titre/texte à afficher
       const au0 = await authOf(req, q);
       if (!au0) return send(200, {});
-      const row = (await all('SELECT title,body FROM push_queue WHERE user=? ORDER BY id DESC LIMIT 1', au0.user || ''))[0] || (await all('SELECT title,body FROM push_queue ORDER BY id DESC LIMIT 1'))[0] || {};
+      const row = (await all('SELECT title,body FROM push_queue WHERE uname=? ORDER BY id DESC LIMIT 1', au0.user || ''))[0] || (await all('SELECT title,body FROM push_queue ORDER BY id DESC LIMIT 1'))[0] || {};
       return send(200, { title: row.title || '', body: row.body || '' });
     }
 
@@ -2328,7 +2328,7 @@ http.createServer(async (req, res) => {
         const k = (b && b.keys) || {};
         if (!/^https?:\/\//.test(ep)) return send(400, { error: 'Abonnement push invalide.' });
         await run('DELETE FROM push_subs WHERE endpoint=?', ep);
-        await run('INSERT INTO push_subs(endpoint,p256dh,auth,user,created) VALUES(?,?,?,?,?)', ep, String(k.p256dh || '').slice(0, 200), String(k.auth || '').slice(0, 200), a.user || '', tsStr(new Date()));
+        await run('INSERT INTO push_subs(endpoint,p256dh,auth,uname,created) VALUES(?,?,?,?,?)', ep, String(k.p256dh || '').slice(0, 200), String(k.auth || '').slice(0, 200), a.user || '', tsStr(new Date()));
         return send(200, { ok: 1 });
       }
       if (req.method === 'POST' && id === 'test') return send(200, { ok: 1, subs: await sendPush('Notification de test', 'Les notifications du CRM sont actives sur cet appareil.', a.user || null) });
