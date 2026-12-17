@@ -1,5 +1,11 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.29.0 — Fiche contact allégée + serveur MCP étendu (17 décembre 2026)**
+>
+> ① **Fiche contact** : le mini-dashboard « En bref » (tâches, alertes, contrats, paiements) est **remonté en tête de fiche** — il était repoussé en bas par la grande carte d'identité. Les textes d'explication sont supprimés ou raccourcis (Rendez-vous, Devis & Factures, Chronologie, documents, désinscription WhatsApp).
+>
+> ② **Serveur MCP** : **19 nouveaux outils** (43 au total, les existants inchangés) — `list_invoices`, `get_invoice`, `create_invoice` (lignes + TVA, numéro et total automatiques), `update_invoice`, `send_invoice_email` (PDF en pièce jointe), `get_invoice_pdf_url`, `create_contract`, `update_contract`, `create_payment`, `update_payment` (statut « payé » → date du jour), `send_whatsapp`, `send_whatsapp_bulk` (dossier ou liste d'ids, plafond `WA_DAILY_MAX`, pause `WA_BULK_MS`, **confirm: true obligatoire**), `list_templates`, `create_template`, `send_template` (variables remplacées, email et/ou WhatsApp), `list_segments`, `list_reminders`, `create_reminder_rule` (**confirm: true**), `get_dashboard` (CA du mois, primes à encaisser, contrats ≤ 30 j…). Règles : permissions alignées sur les routes HTTP, erreurs claires en français, **chaque écriture tracée dans audit_log avec « via MCP »**, plafond quotidien d'envois WhatsApp appliqué (comptage `wa_msgs` du jour), `capabilities.tools.listChanged: true`, `serverInfo.version` = 5.29.0. Les helpers `invoiceNum`/`invoicePdf` passent au niveau module (partagés HTTP + MCP).
+
 > **v5.28.0 — WhatsApp sans chat, dashboard KPI personnalisable, notes vocales réparées, modèles simplifiés, Web Push complet (17 décembre 2026)**
 >
 > ① **WhatsApp sans discussion** : l'onglet WhatsApp n'est plus un chat — écran d'**envoi** (contact, dossier ou tous + bouton ✨ IA) et carte **« Derniers messages reçus »** (un dernier message par contact, via `GET /api/waha/lastin`, avec lien vers la fiche). Le bouton « WhatsApp » d'une fiche pré-remplit le destinataire de l'envoi (`waGo` → `window._SO_PRE`), plus aucune conversation ouverte. Les règles automatiques restent accessibles dans l'écran d'envois.

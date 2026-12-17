@@ -6,6 +6,21 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.29.0 (17 décembre 2026) — Fiche contact allégée + serveur MCP étendu
+
+- **Fiche contact** : le mini-dashboard « En bref » (tâches, alertes, contrats, paiements) passe **avant** la carte d'identité — il était décalé en bas de page par la grande carte d'identité (constat mesuré : 849 px → 191 px). Suppression/réduction des textes d'explication : sous-titres des cartes Rendez-vous, Devis & Factures et Chronologie supprimés ; documents (« Notes vocales et fichiers de ce client. »), désinscription WhatsApp et vide vocal raccourcis.
+- **Serveur MCP (`MCP_TOOLS` + `mcpCall`)** — les 24 outils existants sont inchangés, **19 nouveaux** (43 au total) :
+  - **Devis & factures** : `list_invoices`, `get_invoice`, `create_invoice` (items `desc/qty/price`, TVA en %, numéro `DEV-/FAC-AAAA-NNNN` et total calculés comme la route HTTP), `update_invoice` (recalcul total), `send_invoice_email` (PDF via `rawAtts`, statut brouillon → envoyé), `get_invoice_pdf_url` ;
+  - **Contrats & paiements** : `create_contract`, `update_contract`, `create_payment`, `update_payment` (statut « payé » → `paid_at` = jour) ;
+  - **WhatsApp** : `send_whatsapp` (un contact), `send_whatsapp_bulk` (folder_id ou ids ≤ 500, personnalisation `{prenom}` via `persTxt`, pause `WA_BULK_MS`, **plafond quotidien `WA_DAILY_MAX`** vérifié avant chaque envoi, **confirm: true exigé**) ;
+  - **Modèles & segments** : `list_templates`, `create_template`, `send_template` (variables remplacées, envoi email et/ou WhatsApp selon le canal) ; `list_segments` ;
+  - **Rappels & tableau de bord** : `list_reminders`, `create_reminder_rule` (configuration des rappels d'échéances, **confirm: true exigé** — réservé admin côté HTTP), `get_dashboard` (CA du mois, primes à encaisser, contrats ≤ 30 j, retards, taux de renouvellement).
+  - **Règles appliquées** : permissions alignées sur les routes HTTP équivalentes ; erreurs claires en français ; chaque écriture est tracée dans `audit_log` avec la mention **« via MCP »** ; `capabilities.tools.listChanged: true` ; `serverInfo.version` incrémentée (5.29.0).
+  - Refactor : `invoiceNum`/`invoicePdf` hissés au niveau module (partagés par les routes HTTP et le MCP, comportement inchangé).
+- **Tests** : 45/45 (`npm test`). Nouveau test MCP de bout en bout : `initialize` (listChanged + version), `tools/list` (43 outils, anciens conservés), `tools/call` sur toute la chaîne factures/contrats/paiements, confirm obligatoire, erreurs en français, préférences rappels, dashboard, audit « via MCP » vérifié via l'historique du contact.
+
+---
+
 ## VERSION v5.28.0 (17 décembre 2026) — WhatsApp sans chat, dashboard personnalisable, notes vocales, modèles simplifiés, Web Push
 
 - **WhatsApp sans discussion** (demande explicite : « pas de chat, seulement envoi de messages ou réception du dernier message ») : l'onglet affiche l'écran d'envois (destinataire unique, dossier ou tous les contacts + assistant IA) et une carte « **Derniers messages reçus** » — le dernier message reçu par contact (`wa_msgs dir='in'`, rapprochement automatique avec la fiche client via normalisation du numéro, endpoint `GET /api/waha/lastin`). Le bouton « WhatsApp » d'une fiche pré-remplit le destinataire au lieu d'ouvrir une conversation ; l'ancien écran de chat n'est plus atteignable.

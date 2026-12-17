@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.28.0';
+const VERSION = '5.29.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -1609,6 +1609,30 @@ const readJson = async req => { let s = ''; for await (const c of req) s += c; t
 
 // ---------- MCP CRM (Model Context Protocol) : vos agents IA lisent et modifient le CRM ----------
 // Endpoint : POST /mcp?token=API_KEY  (JSON-RPC 2.0, transport « streamable HTTP » sans état)
+// v5.29 : numérotation et PDF des devis/factures — au niveau module pour les routes HTTP ET le serveur MCP
+const invoiceNum = async type0 => {
+  const y = new Date().getUTCFullYear();
+  const pref = (type0 === 'facture' ? 'FAC' : 'DEV') + '-' + y + '-';
+  const rows0 = await all('SELECT number FROM invoices WHERE number LIKE ?', pref + '%');
+  let mx = 0;
+  for (const r0 of rows0) { const m0 = /-(\d+)$/.exec(String(r0.number || '')); if (m0) mx = Math.max(mx, parseInt(m0[1], 10) || 0); }
+  return pref + String(mx + 1).padStart(4, '0');
+};
+const invoicePdf = async iid => {
+  const inv = await one('SELECT * FROM invoices WHERE id=?', iid);
+  if (!inv) return null;
+  const c0 = inv.contact_id ? await one('SELECT * FROM contacts WHERE id=?', inv.contact_id) : null;
+  const S0 = Object.fromEntries((await all("SELECT key,value FROM settings WHERE key IN ('company','logo','company_email','company_phone','company_address')")).map(x => [x.key, x.value]));
+  let its = [];
+  try { its = JSON.parse(inv.items || '[]'); } catch {}
+  return buildInvoicePdf({
+    type: inv.type, number: inv.number, date: inv.created,
+    company: { name: S0.company || env.COMPANY || 'Mon entreprise', logo: S0.logo || LOGO, email: S0.company_email || '', phone: S0.company_phone || '', address: S0.company_address || '' },
+    client: c0 ? { name: c0.name || 'Client', company: c0.company || '', email: c0.email || '', phone: c0.phone || '' } : { name: 'Client' },
+    items: its, tva: inv.tva, total: inv.total, currency: 'DA',
+    terms: (await getSetting('invoice_terms')) || ''
+  });
+};
 const MCP_TOOLS = [
   ['list_contacts', 'Lister ou rechercher les contacts du CRM (nom, prénom, email, téléphone, WhatsApp, profile, entreprise, formation, statut, commentaire) — filtre possible par dossier', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (nom, email, téléphone, formation…)' }, folder_id: { type: 'integer', description: 'ne montrer que les contacts de ce dossier' }, limit: { type: 'integer', description: 'nombre max de résultats (défaut 20)' } } }],
   ['get_contact', 'Lire la fiche complète d\'un contact : infos, tâches, alertes, contrats', { type: 'object', properties: { id: { type: 'integer', description: 'id du contact' } }, required: ['id'] }],
@@ -1634,6 +1658,25 @@ const MCP_TOOLS = [
   ['delete_email', 'Supprimer un email de la boîte Email du CRM — il n\'est plus jamais réimporté ni réalerté (v4.9)', { type: 'object', properties: { id: { type: 'integer', description: 'id de l\'email' } }, required: ['id'] }],
   ['send_email', 'Envoyer un email depuis le CRM via la boîte connectée (SMTP) — la signature de l\'entreprise est ajoutée automatiquement et l\'email apparaît dans l\'onglet « Envoyés » (v5.0)', { type: 'object', properties: { to: { type: 'string', description: 'adresse du destinataire (plusieurs adresses séparées par des virgules possibles)' }, subject: { type: 'string' }, body: { type: 'string', description: 'texte du message' }, sig: { type: 'boolean', description: 'ajouter la signature (défaut true)' } }, required: ['to', 'subject', 'body'] }],
   ['list_sent_emails', 'Lister les emails envoyés depuis le CRM (destinataire, sujet, aperçu, date) — onglet « Envoyés » (v5.0)', { type: 'object', properties: { q: { type: 'string', description: 'recherche libre (destinataire, sujet, contenu…)' }, limit: { type: 'integer' } } }],
+  ['list_invoices', 'Lister les devis et factures (filtres : contact_id, type devis|facture, status brouillon|envoyé|payé|annulé)', { type: 'object', properties: { contact_id: { type: 'integer' }, type: { type: 'string', description: 'devis ou facture' }, status: { type: 'string' }, limit: { type: 'integer' } } }],
+  ['get_invoice', 'Lire un devis ou une facture : lignes, TVA, total, statut, signature du client', { type: 'object', properties: { id: { type: 'integer', description: 'id du devis/facture' } }, required: ['id'] }],
+  ['create_invoice', 'Créer un devis ou une facture pour un contact : items (lignes desc/qty/price), TVA en %, numéro généré automatiquement, total calculé', { type: 'object', properties: { contact_id: { type: 'integer' }, type: { type: 'string', description: 'devis (défaut) ou facture' }, items: { type: 'array', items: { type: 'object', properties: { desc: { type: 'string' }, qty: { type: 'number' }, price: { type: 'number' } } }, description: 'lignes du devis/facture' }, tva: { type: 'number', description: 'TVA en % (défaut 19)' }, status: { type: 'string' } }, required: ['contact_id', 'items'] }],
+  ['update_invoice', 'Modifier un devis ou une facture : lignes, TVA, statut (brouillon, envoyé, payé, annulé) — le total est recalculé', { type: 'object', properties: { id: { type: 'integer' }, items: { type: 'array', items: { type: 'object' } }, tva: { type: 'number' }, status: { type: 'string' }, note: { type: 'string' } }, required: ['id'] }],
+  ['send_invoice_email', 'Envoyer un devis ou une facture en PDF par email au client (utilise son adresse, ou paramètre to) — le statut passe à « envoyé »', { type: 'object', properties: { id: { type: 'integer' }, to: { type: 'string', description: 'email destinataire (sinon celui du client)' } }, required: ['id'] }],
+  ['get_invoice_pdf_url', 'Renvoie l\'URL de téléchargement du PDF d\'un devis ou d\'une facture', { type: 'object', properties: { id: { type: 'integer' } }, required: ['id'] }],
+  ['create_contract', 'Créer un contrat pour un contact : name, premium (prime), expiry (AAAA-MM-JJ), status (défaut actif)', { type: 'object', properties: { contact_id: { type: 'integer' }, name: { type: 'string' }, premium: { type: 'number' }, expiry: { type: 'string' }, start: { type: 'string' }, status: { type: 'string' } }, required: ['contact_id', 'name'] }],
+  ['update_contract', 'Modifier un contrat : name, premium, expiry, start, status (actif, expiré, résilié…)', { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, premium: { type: 'number' }, expiry: { type: 'string' }, status: { type: 'string' } }, required: ['id'] }],
+  ['create_payment', 'Créer un paiement (prime) pour un contact : label, amount, due (AAAA-MM-JJ)', { type: 'object', properties: { contact_id: { type: 'integer' }, label: { type: 'string' }, amount: { type: 'number' }, due: { type: 'string' } }, required: ['contact_id', 'label', 'amount'] }],
+  ['update_payment', 'Modifier un paiement : label, amount, due, status — status « payé » enregistre la date de paiement du jour', { type: 'object', properties: { id: { type: 'integer' }, label: { type: 'string' }, amount: { type: 'number' }, due: { type: 'string' }, status: { type: 'string', description: 'à payer, payé, annulé' } }, required: ['id'] }],
+  ['send_whatsapp', 'Envoyer un message WhatsApp à un contact (par son id) — le texte est enregistré dans l\'historique et la fiche', { type: 'object', properties: { contact_id: { type: 'integer' }, message: { type: 'string' } }, required: ['contact_id', 'message'] }],
+  ['send_whatsapp_bulk', 'Envoyer un message WhatsApp en groupé à un dossier entier (folder_id) ou à une liste de contacts (ids) — PLAFOND QUOTIDIEN respecté, pause entre chaque envoi — exige confirm: true', { type: 'object', properties: { folder_id: { type: 'integer', description: 'tous les contacts du dossier' }, ids: { type: 'array', items: { type: 'integer' }, description: 'liste d\'ids de contacts (max 500)' }, message: { type: 'string' }, confirm: { type: 'boolean', description: 'obligatoire : true pour confirmer l\'envoi groupé' } }, required: ['message', 'confirm'] }],
+  ['list_templates', 'Lister les modèles de messages (nom, type, canal, sujet)', { type: 'object', properties: {} }],
+  ['create_template', 'Créer un modèle de message : name, body avec variables {prenom} {nom} {echeance} {montant} {contrat} {entreprise}, kind (relance, bienvenue, renouvellement, autre), canal (email, whatsapp, both)', { type: 'object', properties: { name: { type: 'string' }, body: { type: 'string' }, kind: { type: 'string' }, channel: { type: 'string' }, subject: { type: 'string' } }, required: ['name', 'body'] }],
+  ['send_template', 'Envoyer un modèle de message à un contact : les variables sont remplacées, envoi par email et/ou WhatsApp selon le canal du modèle', { type: 'object', properties: { template_id: { type: 'integer' }, contact_id: { type: 'integer' }, channel: { type: 'string', description: 'email ou whatsapp (sinon celui du modèle)' } }, required: ['template_id', 'contact_id'] }],
+  ['list_segments', 'Lister les segments de contacts sauvegardés (filtres enregistrés)', { type: 'object', properties: {} }],
+  ['list_reminders', 'État des rappels automatiques d\'échéances : activation, jours (30/15/7…), canaux (email/WhatsApp), derniers envois', { type: 'object', properties: {} }],
+  ['create_reminder_rule', 'Créer ou modifier la règle de rappels automatiques d\'échéances (contrats et paiements) : on, days (ex. 30,15,7), channels (email, whatsapp), msg_contract, msg_payment — réservé à l\'administrateur, exige confirm: true', { type: 'object', properties: { on: { type: 'boolean' }, days: { type: 'array', items: { type: 'integer' } }, channels: { type: 'array', items: { type: 'string' } }, msg_contract: { type: 'string' }, msg_payment: { type: 'string' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['confirm'] }],
+  ['get_dashboard', 'Chiffres clés du tableau de bord : CA encaissé ce mois, primes à encaisser, contrats qui expirent (≤ 30 j), paiements en retard, contacts, tâches du jour, taux de renouvellement', { type: 'object', properties: {} }],
 ];
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
@@ -1646,6 +1689,10 @@ const mcpCall = async (name, a = {}) => {
     const exf = await one('SELECT id FROM folders WHERE lower(name)=lower(?)', fn.slice(0, 80));
     return exf ? exf.id : (await insert('folders', { name: fn.slice(0, 80) })).id;
   };
+  // v5.29 : contrôles partagés par les nouveaux outils (plafond WhatsApp, config, format factures)
+  const waTodayCount = async () => (await one("SELECT COUNT(*) n FROM wa_msgs WHERE dir='out' AND status='ok' AND created >= ?", todayStr())).n;
+  const waReady = () => !!WAHA_URL || (WA_CHANNEL === 'cloud' && !!WA_CLOUD_TOKEN && !!WA_CLOUD_PHONE_ID);
+  const invTrim = x => x && { id: x.id, contact_id: x.contact_id, type: x.type, number: x.number, status: x.status, tva: x.tva, total: x.total, created: x.created, items: (() => { try { return JSON.parse(x.items || '[]'); } catch { return []; } })() };
   switch (name) {
     case 'cal_slots': {
       const d0 = String(a.date || '').slice(0, 10);
@@ -1797,6 +1844,243 @@ const mcpCall = async (name, a = {}) => {
       const flt = rows.filter(x => !s2 || [x.to_addr, x.subject, x.preview].some(v => String(v || '').toLowerCase().includes(s2)));
       return { count: flt.length, sent: flt };
     }
+    // ===== v5.29 : devis & factures =====
+    case 'list_invoices': {
+      const w2 = [], p2 = [];
+      if (a.contact_id) { w2.push('contact_id=?'); p2.push(parseInt(a.contact_id) || 0); }
+      if (a.type) { w2.push('type=?'); p2.push(a.type === 'facture' ? 'facture' : 'devis'); }
+      if (a.status) { w2.push('status=?'); p2.push(String(a.status)); }
+      const rows = await all('SELECT * FROM invoices' + (w2.length ? ' WHERE ' + w2.join(' AND ') : '') + ' ORDER BY id DESC LIMIT ?', ...p2, lim);
+      return { count: rows.length, invoices: rows.map(invTrim) };
+    }
+    case 'get_invoice': {
+      const x = await one('SELECT * FROM invoices WHERE id=?', a.id);
+      if (!x) return { error: 'Devis ou facture introuvable (id ' + a.id + ').' };
+      const c0 = x.contact_id ? await one('SELECT id,name,email,phone FROM contacts WHERE id=?', x.contact_id) : null;
+      return { invoice: invTrim(x), client: c0, sign_status: x.sign_status || null };
+    }
+    case 'create_invoice': {
+      const c0 = await one('SELECT id FROM contacts WHERE id=?', a.contact_id);
+      if (!c0) return { error: 'Contact introuvable — donnez un contact_id valide.' };
+      const its = Array.isArray(a.items) ? a.items.slice(0, 100) : [];
+      if (!its.length) return { error: 'Au moins une ligne est requise (items : desc, qty, price).' };
+      const type0 = a.type === 'facture' ? 'facture' : 'devis';
+      const tva = Math.max(0, Math.min(100, +a.tva || 19));
+      let tot = 0; for (const it0 of its) tot += (+it0.qty || 0) * (+it0.price || 0);
+      const num0 = await invoiceNum(type0);
+      const d = await insert('invoices', { contact_id: parseInt(a.contact_id) || null, type: type0, number: num0, items: JSON.stringify(its), tva, total: Math.round(tot * (1 + tva / 100) * 100) / 100, status: ['brouillon', 'envoyé', 'payé', 'annulé'].includes(a.status) ? a.status : 'brouillon' });
+      await audit(d.contact_id, 'invoices', d.id, 'création', 'via MCP : ' + (type0 === 'facture' ? 'Facture ' : 'Devis ') + num0);
+      emit('invoice.created', d);
+      return { ok: 1, invoice: invTrim(d) };
+    }
+    case 'update_invoice': {
+      const cur = await one('SELECT * FROM invoices WHERE id=?', a.id);
+      if (!cur) return { error: 'Devis ou facture introuvable (id ' + a.id + ').' };
+      const b = {};
+      if (a.status !== undefined) { if (!['brouillon', 'envoyé', 'payé', 'annulé'].includes(a.status)) return { error: 'Statut invalide : brouillon, envoyé, payé ou annulé.' }; b.status = a.status; }
+      if (a.note !== undefined) b.note = String(a.note).slice(0, 2000);
+      let its = null;
+      try { its = a.items !== undefined ? (Array.isArray(a.items) ? a.items : JSON.parse(a.items)) : null; } catch { return { error: 'items doit être un tableau de lignes (desc, qty, price).' }; }
+      if (its) b.items = JSON.stringify(its.slice(0, 100));
+      if (its || a.tva !== undefined) {
+        const arr = its || (() => { try { return JSON.parse(cur.items || '[]'); } catch { return []; } })();
+        const tva0 = a.tva !== undefined ? Math.max(0, Math.min(100, +a.tva || 0)) : (+cur.tva || 0);
+        let tot = 0; for (const it0 of arr) tot += (+it0.qty || 0) * (+it0.price || 0);
+        b.tva = tva0;
+        b.total = Math.round(tot * (1 + tva0 / 100) * 100) / 100;
+      }
+      const d = await update('invoices', a.id, b);
+      await audit(cur.contact_id, 'invoices', a.id, 'modification', 'via MCP : ' + (cur.number || ''));
+      emit('invoice.updated', d);
+      return { ok: 1, invoice: invTrim(d) };
+    }
+    case 'send_invoice_email': {
+      const x = await one('SELECT * FROM invoices WHERE id=?', a.id);
+      if (!x) return { error: 'Devis ou facture introuvable (id ' + a.id + ').' };
+      const c0 = x.contact_id ? await one('SELECT * FROM contacts WHERE id=?', x.contact_id) : null;
+      const em = String(a.to || (c0 && c0.email) || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return { error: 'Aucune adresse email valide — complétez la fiche du client ou passez le paramètre to.' };
+      const buf0 = await invoicePdf(x.id);
+      if (!buf0) return { error: 'Génération du PDF impossible.' };
+      const doc0 = x.type === 'facture' ? 'Facture' : 'Devis';
+      const r2 = await mailSend({ to: em, subject: doc0 + ' ' + (x.number || ''), body: 'Bonjour' + (c0 && c0.name ? ' ' + c0.name : '') + ',\n\nVeuillez trouver en pièce jointe notre ' + doc0.toLowerCase() + ' ' + (x.number || '') + '.\n\nCordialement,', rawAtts: [{ filename: doc0.toLowerCase() + '-' + (x.number || x.id) + '.pdf', type: 'application/pdf', data: buf0 }] });
+      if (r2.error) return { error: 'Envoi impossible : ' + r2.error };
+      if (x.status === 'brouillon') await run('UPDATE invoices SET status=? WHERE id=?', 'envoyé', x.id);
+      if (c0) await act(c0.id, 'Email', 'via MCP : ' + doc0 + ' ' + (x.number || '') + ' envoyé à ' + em);
+      await audit(x.contact_id, 'invoices', x.id, 'envoi email', 'via MCP : à ' + em);
+      return { ok: 1, to: em };
+    }
+    case 'get_invoice_pdf_url': {
+      const x = await one('SELECT id,type,number FROM invoices WHERE id=?', a.id);
+      if (!x) return { error: 'Devis ou facture introuvable (id ' + a.id + ').' };
+      const base = String(env.PUBLIC_URL || '').replace(/\/+$/, '');
+      return { url: base + '/api/invoices/' + x.id + '/pdf', file: (x.type === 'facture' ? 'facture-' : 'devis-') + (x.number || x.id) + '.pdf', note: 'téléchargeable avec la clé API (Authorization: Bearer) ou une session CRM' };
+    }
+    // ===== v5.29 : contrats & paiements =====
+    case 'create_contract': {
+      const c0 = await one('SELECT id FROM contacts WHERE id=?', a.contact_id);
+      if (!c0) return { error: 'Contact introuvable — donnez un contact_id valide.' };
+      if (!String(a.name || '').trim()) return { error: 'Le nom du contrat est requis.' };
+      const d = await insert('contracts', { contact_id: parseInt(a.contact_id) || null, name: String(a.name).slice(0, 120), premium: +a.premium || 0, expiry: a.expiry || null, start: a.start || null, status: String(a.status || 'actif').slice(0, 30) });
+      await audit(d.contact_id, 'contracts', d.id, 'création', 'via MCP : ' + d.name);
+      emit('contracts.created', d);
+      return { ok: 1, contract: d };
+    }
+    case 'update_contract': {
+      const cur = await one('SELECT * FROM contracts WHERE id=?', a.id);
+      if (!cur) return { error: 'Contrat introuvable (id ' + a.id + ').' };
+      const b = {};
+      if (a.name !== undefined) b.name = String(a.name).slice(0, 120);
+      if (a.status !== undefined) b.status = String(a.status).slice(0, 30);
+      if (a.expiry !== undefined) b.expiry = a.expiry || null;
+      if (a.start !== undefined) b.start = a.start || null;
+      if (a.premium !== undefined) b.premium = +a.premium || 0;
+      const d = await update('contracts', a.id, b);
+      await audit(cur.contact_id, 'contracts', a.id, 'modification', 'via MCP : ' + (d.name || ''));
+      emit('contracts.updated', d);
+      return { ok: 1, contract: d };
+    }
+    case 'create_payment': {
+      const c0 = await one('SELECT id FROM contacts WHERE id=?', a.contact_id);
+      if (!c0) return { error: 'Contact introuvable — donnez un contact_id valide.' };
+      if (!(+a.amount > 0)) return { error: 'Le montant (amount) doit être supérieur à 0.' };
+      const d = await insert('payments', { contact_id: parseInt(a.contact_id) || null, label: String(a.label).slice(0, 160), amount: +a.amount, due: a.due || todayStr(), status: 'à payer' });
+      await audit(d.contact_id, 'payments', d.id, 'création', 'via MCP : ' + d.label);
+      emit('payments.created', d);
+      return { ok: 1, payment: d };
+    }
+    case 'update_payment': {
+      const cur = await one('SELECT * FROM payments WHERE id=?', a.id);
+      if (!cur) return { error: 'Paiement introuvable (id ' + a.id + ').' };
+      const b = {};
+      if (a.label !== undefined) b.label = String(a.label).slice(0, 160);
+      if (a.amount !== undefined) b.amount = +a.amount || cur.amount;
+      if (a.due !== undefined) b.due = a.due || cur.due;
+      if (a.status !== undefined) {
+        if (!['à payer', 'payé', 'annulé'].includes(a.status)) return { error: 'Statut invalide : à payer, payé ou annulé.' };
+        b.status = a.status;
+        if (a.status === 'payé' && !cur.paid_at) b.paid_at = todayStr(); // marquer comme payé → date du jour
+      }
+      const d = await update('payments', a.id, b);
+      await audit(cur.contact_id, 'payments', a.id, 'modification', 'via MCP : ' + (d.label || '') + (b.status ? ' → ' + b.status : ''));
+      return { ok: 1, payment: d };
+    }
+    // ===== v5.29 : WhatsApp (unitaire + groupé, plafond quotidien) =====
+    case 'send_whatsapp': {
+      const c = await one('SELECT * FROM contacts WHERE id=?', a.contact_id);
+      if (!c) return { error: 'Contact introuvable — donnez un contact_id valide.' };
+      const msg = String(a.message || '').trim().slice(0, 4000);
+      if (!msg) return { error: 'Le message est requis.' };
+      if (!waReady()) return { error: "WhatsApp non configuré — ajoutez WAHA_URL (ou le canal cloud avec WA_CLOUD_TOKEN et WA_CLOUD_PHONE_ID) dans les variables du serveur." };
+      const chat = wahaChatId(c.whatsapp || c.phone || '');
+      if (!chat) return { error: "Ce contact n'a pas de numéro WhatsApp valide." };
+      if ((await waTodayCount()) >= WA_DAILY_MAX) return { error: "Plafond quotidien d'envois WhatsApp atteint (" + WA_DAILY_MAX + "/jour) — le message attendra demain, ou augmentez WA_DAILY_MAX." };
+      const r2 = await waSendText(chat, msg, 'Agent IA (MCP)');
+      if (!r2 || !r2.ok) return { error: 'Envoi impossible : ' + ((r2 && (r2.error || r2.detail)) || 'WAHA injoignable') };
+      await act(c.id, 'whatsapp', 'Message WhatsApp envoyé via MCP : ' + msg.slice(0, 100));
+      await audit(c.id, 'contacts', c.id, 'whatsapp', 'via MCP : envoi à ' + chat);
+      return { ok: 1, chat, to: c.name || '' };
+    }
+    case 'send_whatsapp_bulk': {
+      if (a.confirm !== true) return { error: 'Envoi groupé non confirmé — renvoyez l\'appel avec confirm: true.' };
+      const msg = String(a.message || '').trim().slice(0, 4000);
+      if (!msg) return { error: 'Le message est requis.' };
+      if (!waReady()) return { error: "WhatsApp non configuré — ajoutez WAHA_URL (ou le canal cloud) dans les variables du serveur." };
+      let ids = (Array.isArray(a.ids) ? a.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 500);
+      if (a.folder_id && !ids.length) {
+        const f0 = parseInt(a.folder_id) || 0;
+        if (!f0) return { error: 'folder_id invalide.' };
+        ids = (await all('SELECT id FROM contacts WHERE folder_id=? ORDER BY id', f0)).map(x => x.id);
+      }
+      if (!ids.length) return { error: 'Aucun destinataire — passez ids (liste de contacts) ou folder_id (dossier).' };
+      let sent = 0, failed = 0, skipped = 0, capped = 0;
+      const res = [];
+      for (const cid of ids) {
+        const c = await one('SELECT id,name,phone,whatsapp,optout_wa FROM contacts WHERE id=?', cid);
+        if (!c) { skipped++; res.push({ id: cid, error: 'introuvable' }); continue; }
+        const chat = wahaChatId(c.whatsapp || c.phone || '');
+        if (!chat) { skipped++; res.push({ id: cid, name: c.name, error: 'pas de numéro WhatsApp valide' }); continue; }
+        if (c.optout_wa) { skipped++; res.push({ id: cid, name: c.name, error: 'désinscrit WhatsApp' }); continue; }
+        if ((await waTodayCount()) >= WA_DAILY_MAX) { capped++; continue; }
+        const r2 = await waSendText(chat, persTxt(msg, c), 'Agent IA (MCP)');
+        if (r2 && r2.ok) { sent++; res.push({ id: cid, name: c.name, ok: 1 }); await act(c.id, 'whatsapp', 'Message WhatsApp groupé envoyé via MCP : ' + msg.slice(0, 100)); }
+        else { failed++; res.push({ id: cid, name: c.name, error: (r2 && (r2.error || r2.detail)) || 'WAHA injoignable' }); }
+        await new Promise(z0 => setTimeout(z0, WA_BULK_MS)); // pause anti-blocage, comme l'envoi groupé manuel
+      }
+      await audit(null, 'contacts', null, 'whatsapp', 'via MCP : envoi groupé — ' + sent + ' envoyé(s), ' + failed + ' échec(s), ' + skipped + ' ignoré(s), ' + capped + ' reportés (plafond)');
+      return { ok: 1, sent, failed, skipped, capped, quota_max: WA_DAILY_MAX, results: res.slice(0, 200) };
+    }
+    // ===== v5.29 : modèles & segments =====
+    case 'list_templates': {
+      const rows = await all('SELECT id,name,kind,channel,subject FROM templates ORDER BY kind,id');
+      return { count: rows.length, templates: rows };
+    }
+    case 'create_template': {
+      const nm = String(a.name || '').trim().slice(0, 80);
+      if (!nm || !String(a.body || '').trim()) return { error: 'Le nom et le texte du modèle sont requis.' };
+      const ins = await insert('templates', { name: nm, kind: ['relance', 'bienvenue', 'renouvellement', 'autre'].includes(a.kind) ? a.kind : 'autre', channel: ['email', 'whatsapp', 'both'].includes(a.channel) ? a.channel : 'both', subject: String(a.subject || '').slice(0, 200), body: String(a.body).slice(0, 4000), created: tsStr(new Date()) });
+      await audit(null, 'templates', ins.id, 'création', 'via MCP : ' + nm);
+      return { ok: 1, template: { id: ins.id, name: nm } };
+    }
+    case 'send_template': {
+      const t0 = await one('SELECT * FROM templates WHERE id=?', a.template_id);
+      if (!t0) return { error: 'Modèle introuvable (id ' + a.template_id + ').' };
+      const c = await one('SELECT * FROM contacts WHERE id=?', a.contact_id);
+      if (!c) return { error: 'Contact introuvable — donnez un contact_id valide.' };
+      const v = { prenom: String(c.prenom || String(c.name || '').split(' ')[0] || 'client').trim(), nom: c.name || '', echeance: a.echeance || '', montant: a.montant || '', contrat: a.contrat || '', entreprise: c.company || '' };
+      const txt = tplRender(t0.body, v);
+      const chan = a.channel === 'email' || a.channel === 'whatsapp' ? a.channel : (t0.channel || 'both');
+      const out = {};
+      if ((chan === 'email' || chan === 'both') && String(c.email || '').trim()) {
+        const r2 = await mailSend({ to: c.email, subject: tplRender(t0.subject || 'Message de votre conseiller', v), body: txt });
+        out.email = r2.error ? 'erreur : ' + r2.error : 'envoyé';
+      }
+      const chat = wahaChatId(c.whatsapp || c.phone || '');
+      if ((chan === 'whatsapp' || chan === 'both') && chat) {
+        if (!waReady()) out.whatsapp = 'erreur : WhatsApp non configuré';
+        else if ((await waTodayCount()) >= WA_DAILY_MAX) out.whatsapp = 'erreur : plafond quotidien atteint';
+        else { const r2 = await waSendText(chat, txt, 'Agent IA (MCP)'); out.whatsapp = r2 && r2.ok ? 'envoyé' : 'erreur : ' + ((r2 && (r2.error || r2.detail)) || 'injoignable'); }
+      }
+      if (!Object.keys(out).length) return { error: 'Aucun canal disponible : vérifiez l\'email ou le numéro WhatsApp du contact (canal du modèle : ' + chan + ').' };
+      await act(c.id, 'système', 'Modèle « ' + t0.name + ' » envoyé via MCP : ' + JSON.stringify(out));
+      await audit(c.id, 'contacts', c.id, 'message', 'via MCP : modèle « ' + t0.name + ' » — ' + JSON.stringify(out));
+      return { ok: 1, contact: c.name || '', channel: chan, text: txt, results: out };
+    }
+    case 'list_segments': {
+      const rows = await all('SELECT id,name,creator,created FROM segments ORDER BY id');
+      return { count: rows.length, segments: rows };
+    }
+    // ===== v5.29 : rappels automatiques & tableau de bord =====
+    case 'list_reminders': {
+      const S0 = Object.fromEntries((await all("SELECT key,value FROM settings WHERE key IN ('remind_on','remind_days','remind_channels','remind_msg_contract','remind_msg_payment')")).map(x => [x.key, x.value]));
+      const hist = await all("SELECT sent,kind,days,channel,status,who FROM reminders WHERE channel != 'push' ORDER BY id DESC LIMIT 10");
+      return { on: S0.remind_on !== '0', days: String(S0.remind_days || '30,15,7').split(',').map(x => parseInt(x, 10) || 0).filter(n0 => n0 > 0 && n0 <= 90), channels: String(S0.remind_channels || 'email,whatsapp').split(',').map(x => x.trim()).filter(x0 => ['email', 'whatsapp'].includes(x0)), msg_contract: S0.remind_msg_contract || '', msg_payment: S0.remind_msg_payment || '', derniers_envois: hist };
+    }
+    case 'create_reminder_rule': {
+      if (a.confirm !== true) return { error: 'Modification des rappels réservée à l\'administrateur — renvoyez l\'appel avec confirm: true.' };
+      const setK = async (k, v) => { await run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v)); };
+      if (a.on !== undefined) await setK('remind_on', a.on ? '1' : '0');
+      if (a.days !== undefined) await setK('remind_days', (Array.isArray(a.days) ? a.days.join(',') : String(a.days)).split(',').map(x => parseInt(x, 10) || 0).filter(n0 => n0 > 0 && n0 <= 90).join(','));
+      if (a.channels !== undefined) await setK('remind_channels', (Array.isArray(a.channels) ? a.channels : String(a.channels).split(',')).map(x => String(x).trim()).filter(x0 => ['email', 'whatsapp'].includes(x0)).join(','));
+      if (a.msg_contract !== undefined) await setK('remind_msg_contract', String(a.msg_contract).slice(0, 2000));
+      if (a.msg_payment !== undefined) await setK('remind_msg_payment', String(a.msg_payment).slice(0, 2000));
+      await audit(null, 'settings', null, 'modification', 'via MCP : règle de rappels automatiques mise à jour');
+      return { ok: 1 };
+    }
+    case 'get_dashboard': {
+      const T9 = todayStr(), ym = T9.slice(0, 7), until30 = addDays(30);
+      const [tc, td, ex30, pl, ca, enc, renT, renR] = await Promise.all([
+        one('SELECT COUNT(*) n FROM contacts'),
+        one('SELECT COUNT(*) n FROM tasks WHERE done=0 AND due IS NOT NULL AND due<=?', T9),
+        one("SELECT COUNT(*) n FROM contracts WHERE status='actif' AND expiry IS NOT NULL AND expiry<=?", until30),
+        one("SELECT COUNT(*) n FROM payments WHERE status NOT IN ('payé','annulé') AND due IS NOT NULL AND due<?", T9),
+        one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status='payé' AND paid_at LIKE ?", ym + '%'),
+        one("SELECT COALESCE(SUM(amount),0) s FROM payments WHERE status NOT IN ('payé','annulé')"),
+        one('SELECT COUNT(*) n FROM contracts WHERE expiry IS NOT NULL AND expiry<=? AND expiry>=?', T9, addDays(-180)),
+        one('SELECT COUNT(*) n FROM contracts c1 WHERE c1.expiry IS NOT NULL AND c1.expiry<=? AND c1.expiry>=? AND EXISTS(SELECT 1 FROM contracts c2 WHERE c2.contact_id=c1.contact_id AND c2.id!=c1.id AND c2.expiry IS NOT NULL AND c2.expiry>=?)', T9, addDays(-180), T9),
+      ]);
+      return { contacts: tc.n, taches_du_jour: td.n, alertes_non_lues: await unreadCount(), ca_mois: ca.s || 0, primes_a_encaisser: enc.s || 0, contrats_expirant_30j: ex30.n, paiements_en_retard: pl.n, taux_renouvellement_6mois: renT.n ? Math.round((renR.n / renT.n) * 100) + ' %' : null };
+    }
     default: return { error: 'Outil inconnu : ' + name };
   }
 };
@@ -1806,7 +2090,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: VERSION } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: { listChanged: true } }, serverInfo: { name: 'CRM MCP', version: VERSION } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -3288,29 +3572,6 @@ http.createServer(async (req, res) => {
     }
 
     // ----- v5.24 : devis & factures — PDF professionnel (« Télécharger PDF ») + envoi par email -----
-    const invoiceNum = async type0 => {
-      const y = new Date().getUTCFullYear();
-      const pref = (type0 === 'facture' ? 'FAC' : 'DEV') + '-' + y + '-';
-      const rows0 = await all('SELECT number FROM invoices WHERE number LIKE ?', pref + '%');
-      let mx = 0;
-      for (const r0 of rows0) { const m0 = /-(\d+)$/.exec(String(r0.number || '')); if (m0) mx = Math.max(mx, parseInt(m0[1], 10) || 0); }
-      return pref + String(mx + 1).padStart(4, '0');
-    };
-    const invoicePdf = async iid => {
-      const inv = await one('SELECT * FROM invoices WHERE id=?', iid);
-      if (!inv) return null;
-      const c0 = inv.contact_id ? await one('SELECT * FROM contacts WHERE id=?', inv.contact_id) : null;
-      const S0 = Object.fromEntries((await all("SELECT key,value FROM settings WHERE key IN ('company','logo','company_email','company_phone','company_address')")).map(x => [x.key, x.value]));
-      let its = [];
-      try { its = JSON.parse(inv.items || '[]'); } catch {}
-      return buildInvoicePdf({
-        type: inv.type, number: inv.number, date: inv.created,
-        company: { name: S0.company || env.COMPANY || 'Mon entreprise', logo: S0.logo || LOGO, email: S0.company_email || '', phone: S0.company_phone || '', address: S0.company_address || '' },
-        client: c0 ? { name: c0.name || 'Client', company: c0.company || '', email: c0.email || '', phone: c0.phone || '' } : { name: 'Client' },
-        items: its, tva: inv.tva, total: inv.total, currency: 'DA',
-        terms: (await getSetting('invoice_terms')) || ''
-      });
-    };
     const fmtDA = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' DA';
     if (r === 'invoices' && req.method === 'POST' && !id) {
       const type0 = b.type === 'facture' ? 'facture' : 'devis';
