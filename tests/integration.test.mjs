@@ -18,7 +18,9 @@ const KEY = 'test-api-key-5.24';
 
 // ---- mock WAHA : répond aux appels du CRM (statut session + envoi texte) ----
 const sentToMock = [];
+const mockHits = {}; // v5.26 : compteur d'appels par chemin — prouve que le mode envoi seul ne lit rien
 const mock = http.createServer((req, res) => {
+  mockHits[req.url] = (mockHits[req.url] || 0) + 1;
   let body = '';
   req.on('data', (c) => (body += c));
   req.on('end', () => {
@@ -335,4 +337,151 @@ test('v5.25 stats : CA du mois, primes à encaisser, expirations 30 j, par comme
   assert.ok(s.json.par_commercial.length >= 1, 'au moins la ligne admin');
   // le contrat J-30 créé ci-dessus doit apparaître dans les expirations ≤ 30 j
   assert.ok(s.json.contrats_expirant_30j >= 1);
+});
+
+// ===== v5.26 : WhatsApp envoi-seul + planificateur (serveurs enfants dédiés) =====
+const { spawn } = await import('node:child_process');
+const ROOT = new URL('..', import.meta.url).pathname;
+
+const bootChild = async (env0, port) => {
+  const D0 = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-ch-'));
+  const ch = spawn(process.execPath, ['server.mjs'], {
+    cwd: ROOT,
+    env: { ...process.env, DATA_DIR: D0, PORT: String(port), ADMIN_PASS: PASS, API_KEY: 'child-key-526', INDEX_FILE: path.join(ROOT, 'index.html'), ...env0 },
+    stdio: 'ignore',
+  });
+  const B0 = 'http://127.0.0.1:' + port;
+  const H0 = { 'content-type': 'application/json', authorization: 'Bearer child-key-526' };
+  let up0 = 0;
+  for (let i = 0; i < 60 && !up0; i++) {
+    try { const h = await fetch(B0 + '/health'); if (h.ok) up0 = 1; } catch {}
+    if (!up0) await new Promise((r) => setTimeout(r, 500));
+  }
+  return { ch, B0, H0, D0, up: up0 };
+};
+const jf = async (r) => { const t = await r.text(); try { return JSON.parse(t); } catch { return {}; } };
+
+test('v5.26 WA_SEND_ONLY=1 : aucune lecture WAHA, webhook ignoré, désinscription, déduplication + plafond quotidien', async () => {
+  const c1 = await bootChild({ WA_SEND_ONLY: '1', WA_DAILY_MAX: '2', WAHA_URL: 'http://127.0.0.1:' + MOCK_PORT, WA_BULK_MS: '100' }, 3996);
+  try {
+    assert.ok(c1.up, 'serveur enfant (envoi seul) démarré');
+    const cfg1 = await jf(await fetch(c1.B0 + '/api/config', { headers: c1.H0 }));
+    assert.equal(cfg1.waSendOnly, true, 'config expose waSendOnly');
+    const st1 = await jf(await fetch(c1.B0 + '/api/waha/status', { headers: c1.H0 }));
+    assert.equal(st1.send_only, true, 'statut expose send_only');
+    // 1) chats + history : zéro lecture WAHA
+    const hits0 = mockHits['/api/sessions'] || 0;
+    const ch1 = await jf(await fetch(c1.B0 + '/api/waha/chats', { headers: c1.H0 }));
+    assert.ok(Array.isArray(ch1.chats), 'liste des conversations servie en local');
+    const hi1 = await jf(await fetch(c1.B0 + '/api/waha/history?chat=213555000999', { headers: c1.H0 }));
+    assert.ok(Array.isArray(hi1.msgs), 'historique local servi');
+    assert.equal((mockHits['/api/sessions'] || 0), hits0, 'aucun appel WAHA de lecture (mode envoi seul)');
+    // 2) webhook WAHA : accepté mais aucun message reçu stocké ni notification
+    const whk = await fetch(cfg1.wahaHookUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ event: 'message', payload: { from: '213555000888@c.us', body: 'coucou' } }) });
+    assert.equal(whk.status, 200);
+    const stb = await jf(await fetch(c1.B0 + '/api/waha/status', { headers: c1.H0 }));
+    assert.equal(stb.hook.received, 0, 'aucun message entrant stocké en mode envoi seul');
+    const al0 = await jf(await fetch(c1.B0 + '/api/alerts', { headers: c1.H0 }));
+    assert.ok(!(al0 || []).some((x) => String(x.title || '').includes('WhatsApp —')), 'aucune notification créée pour un message reçu');
+    // 3) désinscription : le groupé ignore le contact optout
+    const cA = await jf(await fetch(c1.B0 + '/api/contacts', { method: 'POST', headers: c1.H0, body: JSON.stringify({ name: 'OptOut A', whatsapp: '213555111222', optout_wa: 1 }) }));
+    const cB = await jf(await fetch(c1.B0 + '/api/contacts', { method: 'POST', headers: c1.H0, body: JSON.stringify({ name: 'Actif B', whatsapp: '213555333444' }) }));
+    sentToMock.length = 0;
+    const bulk = await jf(await fetch(c1.B0 + '/api/waha/bulk', { method: 'POST', headers: c1.H0, body: JSON.stringify({ ids: [cA.id, cB.id], text: 'Salut {prenom}' }) }));
+    assert.equal(bulk.skipped, 1, 'contact désinscrit ignoré');
+    assert.equal(bulk.sent, 1, 'un seul envoi réel');
+    assert.ok(String((bulk.results || []).find((x) => x.id === cA.id)?.error || '').includes('désinscrit'), 'raison « ignoré : désinscrit »');
+    // envoi unitaire vers un désinscrit → refus explicite
+    const one0 = await jf(await fetch(c1.B0 + '/api/waha/send', { method: 'POST', headers: c1.H0, body: JSON.stringify({ chat: '213555111222', text: 'encore lui' }) }));
+    assert.ok(String(one0.error || '').includes('désinscrit'), 'envoi unitaire refusé pour un désinscrit');
+    // 4) file : déduplication + plafond quotidien (WA_DAILY_MAX=2, règle J-30 contrats, heure 0 = déjà due)
+    const d30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+    await fetch(c1.B0 + '/api/contracts', { method: 'POST', headers: c1.H0, body: JSON.stringify({ contact_id: cB.id, name: 'Contrat File A', expiry: d30, status: 'actif' }) });
+    await fetch(c1.B0 + '/api/contracts', { method: 'POST', headers: c1.H0, body: JSON.stringify({ contact_id: cB.id, name: 'Contrat File B', expiry: d30, status: 'actif' }) });
+    const rule = await jf(await fetch(c1.B0 + '/api/wa/rules', { method: 'POST', headers: c1.H0, body: JSON.stringify({ name: 'J-30 contrats', kind: 'contract', days: 30, hour: 0, wdays: '1,2,3,4,5,6,7', template: 'Bonjour {prenom}, votre contrat {contrat} arrive à échéance le {echeance} ({montant}).' }) }));
+    assert.ok(rule.id > 0, 'règle créée');
+    sentToMock.length = 0;
+    const run1 = await jf(await fetch(c1.B0 + '/api/wa/queue/run', { method: 'POST', headers: c1.H0, body: '{}' }));
+    assert.equal(run1.queued, 2, '2 messages mis en file (2 contrats à J-30)');
+    assert.equal(run1.sent, 2, '2 messages envoyés par le worker');
+    assert.ok(sentToMock[0] && /Contrat File/.test(sentToMock[0].text), 'le message rend les variables {contrat}');
+    // déduplication : re-scan → rien de nouveau
+    const run2 = await jf(await fetch(c1.B0 + '/api/wa/queue/run', { method: 'POST', headers: c1.H0, body: '{}' }));
+    assert.equal(run2.queued, 0, 'déduplication : jamais deux messages pour la même règle et le même contrat');
+    assert.equal(run2.sent, 0);
+    // plafond : un 3e contrat → mis en file mais retenu par le plafond du jour
+    await fetch(c1.B0 + '/api/contracts', { method: 'POST', headers: c1.H0, body: JSON.stringify({ contact_id: cB.id, name: 'Contrat File C', expiry: d30, status: 'actif' }) });
+    const run3 = await jf(await fetch(c1.B0 + '/api/wa/queue/run', { method: 'POST', headers: c1.H0, body: '{}' }));
+    assert.equal(run3.queued, 1, '3e message mis en file');
+    assert.equal(run3.sent, 0, 'plafond atteint : rien ne part');
+    assert.equal(run3.capped, 1, 'message retenu par le plafond quotidien');
+    const q1 = await jf(await fetch(c1.B0 + '/api/wa/queue', { headers: c1.H0 }));
+    assert.equal(q1.sent_today, 2, 'compteur du jour = 2/2');
+    assert.ok(q1.queue.some((x) => x.status === 'en attente'), 'le message retenu attend demain');
+  } finally { try { c1.ch.kill(); } catch {} }
+});
+
+test('v5.26 disjoncteur : 5 échecs consécutifs → file en pause + alerte journal, reprise manuelle', async () => {
+  const dead = 4999; // aucun serveur ici → chaque envoi échoue
+  const c2 = await bootChild({ WA_DAILY_MAX: '50', WAHA_URL: 'http://127.0.0.1:' + dead, WA_BULK_MS: '20' }, 3997);
+  try {
+    assert.ok(c2.up, 'serveur enfant (disjoncteur) démarré');
+    for (let i = 1; i <= 6; i++) {
+      await fetch(c2.B0 + '/api/contacts', { method: 'POST', headers: c2.H0, body: JSON.stringify({ name: 'Contact Break ' + i, whatsapp: '21355510000' + i }) });
+    }
+    await fetch(c2.B0 + '/api/wa/rules', { method: 'POST', headers: c2.H0, body: JSON.stringify({ name: 'Bienvenue new', kind: 'contact_new', days: 0, hour: 0, wdays: '1,2,3,4,5,6,7', template: 'Bienvenue {prenom} !' }) });
+    const run = await jf(await fetch(c2.B0 + '/api/wa/queue/run', { method: 'POST', headers: c2.H0, body: '{}' }));
+    assert.equal(run.queued, 6, '6 messages mis en file');
+    assert.equal(run.failed, 5, '5 échecs consécutifs (WAHA mort)');
+    const rules = await jf(await fetch(c2.B0 + '/api/wa/rules', { headers: c2.H0 }));
+    assert.equal(rules.paused, true, 'disjoncteur : file en pause');
+    const q2 = await jf(await fetch(c2.B0 + '/api/wa/queue', { headers: c2.H0 }));
+    assert.equal(q2.paused, true);
+    assert.ok(q2.queue.filter((x) => x.status === 'échec').length >= 5, 'échecs tracés avec la raison');
+    // l'alerte « disjoncteur » est dans le journal + les alertes
+    const logs = await jf(await fetch(c2.B0 + '/api/logs', { headers: c2.H0 }));
+    const arr = Array.isArray(logs) ? logs : logs.items || [];
+    assert.ok(JSON.stringify(arr).includes('disjoncteur'), 'erreur tracée dans le Journal des erreurs');
+    const als = await jf(await fetch(c2.B0 + '/api/alerts', { headers: c2.H0 }));
+    assert.ok((als || []).some((x) => String(x.title || '').includes('disjoncteur')), 'alerte critique créée');
+    // reprise manuelle
+    const rs = await jf(await fetch(c2.B0 + '/api/wa/resume', { method: 'POST', headers: c2.H0, body: '{}' }));
+    assert.equal(rs.ok, 1);
+    const rules2 = await jf(await fetch(c2.B0 + '/api/wa/rules', { headers: c2.H0 }));
+    assert.equal(rules2.paused, false, 'file reprise après réarmement');
+  } finally { try { c2.ch.kill(); } catch {} }
+});
+
+test('v5.26 agenda : créneaux libres, RDV manuel, chatbot (hook slots/book) et MCP cal', async () => {
+  // créneaux du jour : journée de semaine ouverte 9h-17h
+  const d0 = new Date(Date.now() + 864e5);
+  const dow = (d0.getDay() + 6) % 7 + 1;
+  const ds = d0.toISOString().slice(0, 10);
+  const slots = await jf(await fetch(BASE + '/api/cal/slots?date=' + ds, { headers: { authorization: 'Bearer ' + KEY } }));
+  assert.ok(Array.isArray(slots.slots), 'liste de créneaux');
+  if (dow <= 5) assert.ok(slots.slots.includes('09:00'), 'créneau 09:00 ouvert un jour de semaine');
+  // RDV manuel
+  const ap = await jf(await fetch(BASE + '/api/appointments', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + KEY }, body: JSON.stringify({ start: ds + ' 10:00', title: 'RDV test v526', duration: 30 }) }));
+  assert.ok(ap.id > 0, 'RDV créé');
+  const slots2 = await jf(await fetch(BASE + '/api/cal/slots?date=' + ds, { headers: { authorization: 'Bearer ' + KEY } }));
+  assert.ok(!slots2.slots.includes('10:00'), 'le créneau pris n\'est plus proposé');
+  // hook chatbot : slots + book (contact créé à la volée) + refus de créneau pris
+  const cfgc = await jf(await fetch(BASE + '/api/config', { headers: { authorization: 'Bearer ' + KEY } }));
+  assert.ok(cfgc.calHookUrl && cfgc.calHookUrl.includes('/api/hooks/cal/'), 'lien webhook agenda exposé');
+  const sl = await jf(await fetch(cfgc.calHookUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'slots', date: ds }) }));
+  assert.ok(Array.isArray(sl.slots), 'hook slots répond');
+  const bk = await jf(await fetch(cfgc.calHookUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'book', date: ds, time: '11:00', name: 'Client Chatbot', phone: '213555777888', title: 'Devis assurance' }) }));
+  assert.equal(bk.ok, 1, 'chatbot réserve un RDV');
+  assert.ok(bk.contact && bk.contact.id > 0, 'contact créé/rattaché');
+  const bk2 = await jf(await fetch(cfgc.calHookUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'book', date: ds, time: '10:00', name: 'Autre', title: 'x' }) }));
+  assert.equal(bk2.ok, 0, 'créneau déjà pris refusé au chatbot avec créneaux alternatifs');
+  assert.ok(Array.isArray(bk2.slots), 'alternatives proposées');
+  // MCP : cal_slots + cal_book
+  const mc = await jf(await fetch(BASE + '/mcp?token=' + encodeURIComponent(KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'cal_slots', arguments: { date: ds } } }) }));
+  assert.ok(JSON.stringify(mc).includes('slots'), 'outil MCP cal_slots disponible');
+  // statut du RDV du chatbot visible + alerte
+  const aps = await jf(await fetch(BASE + '/api/appointments', { headers: { authorization: 'Bearer ' + KEY } }));
+  assert.ok((aps || []).some((x) => x.source === 'chatbot' && String(x.start).slice(0, 10) === ds), 'RDV chatbot visible dans l\'agenda');
+  const als = await jf(await fetch(BASE + '/api/alerts', { headers: { authorization: 'Bearer ' + KEY } }));
+  assert.ok((als || []).some((x) => String(x.title || '').includes('RDV pris par le chatbot')), 'alerte RDV chatbot créée');
 });
