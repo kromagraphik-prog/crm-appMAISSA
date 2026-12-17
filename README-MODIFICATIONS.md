@@ -1,5 +1,9 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.30.0 — Assistant IA : contrôle total du CRM via MCP (17 décembre 2026)**
+>
+> Le serveur MCP passe à **72 outils** (les 53 précédents inchangés) avec **29 nouveaux** qui donnent à l'assistant IA le même pouvoir que l'interface : **suppressions** (`delete_contact`, `delete_task`, `delete_contract`, `delete_payment`, `delete_invoice`, `delete_folder`, `delete_template`, `delete_segment`, `delete_appointment`, `delete_doc` — toutes avec **confirm: true obligatoire**), **rendez-vous** (`list_appointments`, `update_appointment` — statut prévu|fait|annulé|absent, replanification), **alertes** (`update_alert` — lue/résolue), **documents** (`list_docs`, `delete_doc`), **WhatsApp automatique** (`list_wa_rules`, `create_wa_rule`, `update_wa_rule`, `delete_wa_rule`, `list_wa_queue`, `run_wa_queue`, `set_wa_paused`), **gestion des utilisateurs** (`list_users`, `create_user`, `update_user`, `delete_user` — réservé admin, confirm obligatoire, dernier admin protégé), **réglages** (`get_settings` sans aucun secret, `update_settings` sur liste blanche avec confirm), **historique complet** (`get_contact_history`) et **recherche globale** (`search_all` : contacts, contrats, devis/factures, paiements). Chaque action reste tracée dans `audit_log` avec « via MCP », les erreurs sont claires en français, `serverInfo.version` = 5.30.0.
+
 > **v5.29.0 — Fiche contact allégée + serveur MCP étendu (17 décembre 2026)**
 >
 > ① **Fiche contact** : le mini-dashboard « En bref » (tâches, alertes, contrats, paiements) est **remonté en tête de fiche** — il était repoussé en bas par la grande carte d'identité. Les textes d'explication sont supprimés ou raccourcis (Rendez-vous, Devis & Factures, Chronologie, documents, désinscription WhatsApp).

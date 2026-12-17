@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.29.0';
+const VERSION = '5.30.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -1677,7 +1677,42 @@ const MCP_TOOLS = [
   ['list_reminders', 'État des rappels automatiques d\'échéances : activation, jours (30/15/7…), canaux (email/WhatsApp), derniers envois', { type: 'object', properties: {} }],
   ['create_reminder_rule', 'Créer ou modifier la règle de rappels automatiques d\'échéances (contrats et paiements) : on, days (ex. 30,15,7), channels (email, whatsapp), msg_contract, msg_payment — réservé à l\'administrateur, exige confirm: true', { type: 'object', properties: { on: { type: 'boolean' }, days: { type: 'array', items: { type: 'integer' } }, channels: { type: 'array', items: { type: 'string' } }, msg_contract: { type: 'string' }, msg_payment: { type: 'string' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['confirm'] }],
   ['get_dashboard', 'Chiffres clés du tableau de bord : CA encaissé ce mois, primes à encaisser, contrats qui expirent (≤ 30 j), paiements en retard, contacts, tâches du jour, taux de renouvellement', { type: 'object', properties: {} }],
+  // ----- v5.30 : contrôle total — suppressions (confirm obligatoire) -----
+  ['delete_contact', 'Supprimer DÉFINITIVEMENT un contact et le retirer de toutes les listes — action irréversible, exige confirm: true', { type: 'object', properties: { id: { type: 'integer', description: 'id du contact' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_task', 'Supprimer une tâche — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_contract', 'Supprimer un contrat — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_payment', 'Supprimer un paiement — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_invoice', 'Supprimer un devis ou une facture — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_folder', 'Supprimer un dossier de classement — les contacts repassent « sans dossier » — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_template', 'Supprimer un modèle de message — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_segment', 'Supprimer un segment de contacts — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_appointment', 'Supprimer un rendez-vous de l\'agenda — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_doc', 'Supprimer un document ou une note vocale du client (fichier et fiche) — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  // ----- v5.30 : rendez-vous, alertes, documents -----
+  ['list_appointments', 'Lister les rendez-vous de l\'agenda (filtre optionnel from/to en AAAA-MM-JJ)', { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' }, limit: { type: 'integer' } } }],
+  ['update_appointment', 'Modifier un rendez-vous : status (prévu, fait, annulé, absent), start (AAAA-MM-JJ HH:MM), title, note, duration (minutes)', { type: 'object', properties: { id: { type: 'integer' }, status: { type: 'string' }, start: { type: 'string' }, title: { type: 'string' }, note: { type: 'string' }, duration: { type: 'integer' } }, required: ['id'] }],
+  ['update_alert', 'Marquer une alerte comme lue (read) ou résolue (resolved)', { type: 'object', properties: { id: { type: 'integer' }, status: { type: 'string', description: 'read ou resolved' } }, required: ['id', 'status'] }],
+  ['list_docs', 'Lister les documents et notes vocales des clients (filtre optionnel par contact)', { type: 'object', properties: { contact_id: { type: 'integer' }, limit: { type: 'integer' } } }],
+  // ----- v5.30 : WhatsApp automatique — règles, file, pause -----
+  ['list_wa_rules', 'Lister les règles de messages WhatsApp automatiques (relances contrats, paiements, nouveaux contacts) avec l\'état du plafond et de la pause', { type: 'object', properties: {} }],
+  ['create_wa_rule', 'Créer une règle WhatsApp automatique : name, kind (contract, payment ou contact_new), days (déclenchement à J-days), hour (0-23), wdays (jours autorisés 1-7), template avec {prenom} {nom} {echeance} {montant} {contrat}', { type: 'object', properties: { name: { type: 'string' }, kind: { type: 'string', description: 'contract, payment ou contact_new' }, days: { type: 'integer' }, hour: { type: 'integer' }, wdays: { type: 'string' }, template: { type: 'string' }, active: { type: 'boolean' } }, required: ['name', 'kind', 'template'] }],
+  ['update_wa_rule', 'Modifier une règle WhatsApp automatique : champs, ou active true/false pour l\'activer ou la suspendre', { type: 'object', properties: { id: { type: 'integer' }, name: { type: 'string' }, kind: { type: 'string' }, days: { type: 'integer' }, hour: { type: 'integer' }, wdays: { type: 'string' }, template: { type: 'string' }, active: { type: 'boolean' } }, required: ['id'] }],
+  ['delete_wa_rule', 'Supprimer une règle WhatsApp automatique et les envois en attente qu\'elle a planifiés — exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['list_wa_queue', 'Voir la file d\'attente des messages WhatsApp automatiques (statut, envoyés aujourd\'hui, plafond du jour, pause)', { type: 'object', properties: { limit: { type: 'integer' } } }],
+  ['run_wa_queue', 'Traiter immédiatement la file WhatsApp : planifie les règles dues puis envoie dans la limite du plafond quotidien', { type: 'object', properties: {} }],
+  ['set_wa_paused', 'Mettre les envois WhatsApp automatiques en pause (paused: true) ou les reprendre (paused: false)', { type: 'object', properties: { paused: { type: 'boolean' } }, required: ['paused'] }],
+  // ----- v5.30 : utilisateurs (admin) -----
+  ['list_users', 'Lister les utilisateurs du CRM (identifiant, nom affiché, rôle, accès, actif)', { type: 'object', properties: {} }],
+  ['create_user', 'Créer un utilisateur : username, pass (4 caractères min), dname (nom affiché), role (admin ou user), perms — réservé administrateur, exige confirm: true', { type: 'object', properties: { username: { type: 'string' }, pass: { type: 'string' }, dname: { type: 'string' }, role: { type: 'string' }, perms: { type: 'array', items: { type: 'string' } }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['username', 'pass', 'confirm'] }],
+  ['update_user', 'Modifier un utilisateur : nom affiché, mot de passe, rôle, activation, accès par rubriques — réservé administrateur, exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, dname: { type: 'string' }, pass: { type: 'string' }, role: { type: 'string' }, active: { type: 'boolean' }, perms: { type: 'array', items: { type: 'string' } }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  ['delete_user', 'Supprimer un compte utilisateur — impossible pour le dernier administrateur actif — réservé administrateur, exige confirm: true', { type: 'object', properties: { id: { type: 'integer' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['id', 'confirm'] }],
+  // ----- v5.30 : réglages, historique, recherche -----
+  ['get_settings', 'Lire les réglages du CRM (entreprise, consignes du chatbot, assistant IA, factures, WhatsApp) — les mots de passe et clés ne sont jamais renvoyés', { type: 'object', properties: {} }],
+  ['update_settings', 'Modifier les réglages : settings { bot_consignes, bot_webhook_url, company_email, company_phone, company_address, invoice_terms, lang, ai_or_key, ai_or_model, ai_or_url } — réservé administrateur, exige confirm: true', { type: 'object', properties: { settings: { type: 'object', description: 'clés/valeurs à modifier' }, confirm: { type: 'boolean', description: 'obligatoire : true' } }, required: ['settings', 'confirm'] }],
+  ['get_contact_history', 'Historique complet d\'un contact : activités, tâches, contrats, paiements, alertes', { type: 'object', properties: { id: { type: 'integer', description: 'id du contact' } }, required: ['id'] }],
+  ['search_all', 'Recherche globale dans tout le CRM : contacts, contrats, devis/factures, paiements (un mot-clé q)', { type: 'object', properties: { q: { type: 'string', description: 'texte à chercher' } }, required: ['q'] }],
 ];
+
 const mcpCall = async (name, a = {}) => {
   const lim = Math.min(200, Math.max(1, parseInt(a.limit, 10) || 20));
   const trim = c => c && { id: c.id, name: c.name, prenom: c.prenom, email: c.email, phone: c.phone, whatsapp: c.whatsapp, profile: c.profile, vous_etes: c.vous_etes, company: c.company, formation: c.formation, statut: c.statut, commentaire: c.commentaire, date_inscription: c.date_inscription, envois: c.envois, folder_id: c.folder_id, source: c.source, created: c.created };
@@ -2080,6 +2115,206 @@ const mcpCall = async (name, a = {}) => {
         one('SELECT COUNT(*) n FROM contracts c1 WHERE c1.expiry IS NOT NULL AND c1.expiry<=? AND c1.expiry>=? AND EXISTS(SELECT 1 FROM contracts c2 WHERE c2.contact_id=c1.contact_id AND c2.id!=c1.id AND c2.expiry IS NOT NULL AND c2.expiry>=?)', T9, addDays(-180), T9),
       ]);
       return { contacts: tc.n, taches_du_jour: td.n, alertes_non_lues: await unreadCount(), ca_mois: ca.s || 0, primes_a_encaisser: enc.s || 0, contrats_expirant_30j: ex30.n, paiements_en_retard: pl.n, taux_renouvellement_6mois: renT.n ? Math.round((renR.n / renT.n) * 100) + ' %' : null };
+    }
+    // ===== v5.30 : contrôle total — suppressions (confirm obligatoire, tracées) =====
+    case 'delete_contact': case 'delete_task': case 'delete_contract': case 'delete_payment': case 'delete_invoice': case 'delete_folder': case 'delete_template': case 'delete_segment': {
+      if (a.confirm !== true) return { error: 'Suppression non confirmée — renvoyez l\'appel avec confirm: true.' };
+      const tbl = { delete_contact: 'contacts', delete_task: 'tasks', delete_contract: 'contracts', delete_payment: 'payments', delete_invoice: 'invoices', delete_folder: 'folders', delete_template: 'templates', delete_segment: 'segments' }[name];
+      const old = await one('SELECT * FROM ' + tbl + ' WHERE id=?', a.id);
+      if (!old) return { error: 'Élément introuvable (id ' + a.id + ').' };
+      if (name === 'delete_folder') await run('UPDATE contacts SET folder_id=NULL WHERE folder_id=?', a.id);
+      await run('DELETE FROM ' + tbl + ' WHERE id=?', a.id);
+      await audit(old.contact_id || (name === 'delete_contact' ? old.id : null), tbl, a.id, 'suppression', 'via MCP : ' + (old.name || old.title || old.label || old.number || ''));
+      emit(tbl + '.deleted', { id: a.id });
+      return { ok: 1, deleted: a.id };
+    }
+    case 'delete_appointment': {
+      if (a.confirm !== true) return { error: 'Suppression non confirmée — renvoyez l\'appel avec confirm: true.' };
+      const old = await one('SELECT * FROM appointments WHERE id=?', a.id);
+      if (!old) return { error: 'Rendez-vous introuvable (id ' + a.id + ').' };
+      await run('DELETE FROM appointments WHERE id=?', a.id);
+      await audit(old.contact_id, 'appointments', a.id, 'suppression', 'via MCP : ' + (old.title || ''));
+      return { ok: 1 };
+    }
+    case 'delete_doc': {
+      if (a.confirm !== true) return { error: 'Suppression non confirmée — renvoyez l\'appel avec confirm: true.' };
+      const drow = await one('SELECT * FROM docs WHERE id=?', a.id);
+      if (!drow) return { error: 'Document introuvable (id ' + a.id + ').' };
+      try { fs.unlinkSync(DOCS_DIR + '/' + drow.id); } catch {}
+      await run('DELETE FROM docs WHERE id=?', a.id);
+      await audit(drow.contact_id || null, 'docs', a.id, 'suppression', 'via MCP : ' + (drow.name || ''));
+      return { ok: 1 };
+    }
+    // ===== v5.30 : rendez-vous, alertes, documents =====
+    case 'list_appointments': {
+      const from = String(a.from || '').slice(0, 10), to = String(a.to || '').slice(0, 10);
+      const rows = from && to
+        ? await all('SELECT t.*, c.name contact_name FROM appointments t LEFT JOIN contacts c ON c.id=t.contact_id WHERE t.start >= ? AND t.start < ? ORDER BY t.start', from, to)
+        : await all('SELECT t.*, c.name contact_name FROM appointments t LEFT JOIN contacts c ON c.id=t.contact_id ORDER BY t.start DESC LIMIT ?', lim);
+      return { count: rows.length, appointments: rows };
+    }
+    case 'update_appointment': {
+      const row = await one('SELECT * FROM appointments WHERE id=?', a.id);
+      if (!row) return { error: 'Rendez-vous introuvable (id ' + a.id + ').' };
+      if (a.status !== undefined && !['prévu', 'fait', 'annulé', 'absent'].includes(a.status)) return { error: 'Statut invalide : prévu, fait, annulé ou absent.' };
+      const st = a.status !== undefined ? a.status : row.status;
+      const st0 = a.start ? String(a.start).slice(0, 16).replace('T', ' ') : row.start;
+      if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(st0)) return { error: 'Date invalide — format attendu AAAA-MM-JJ HH:MM.' };
+      await run('UPDATE appointments SET status=?, start=?, title=?, note=?, duration=? WHERE id=?', st, st0, a.title !== undefined ? String(a.title).slice(0, 200) : row.title, a.note !== undefined ? String(a.note).slice(0, 2000) : row.note, a.duration !== undefined ? Math.min(480, Math.max(5, parseInt(a.duration, 10) || row.duration)) : row.duration, a.id);
+      await audit(row.contact_id, 'appointments', a.id, 'modification', 'via MCP : ' + (st !== row.status ? 'statut ' + st : '') + ' · ' + st0);
+      return { ok: 1, appointment: await one('SELECT * FROM appointments WHERE id=?', a.id) };
+    }
+    case 'update_alert': {
+      const row = await one('SELECT * FROM alerts WHERE id=?', a.id);
+      if (!row) return { error: 'Alerte introuvable (id ' + a.id + ').' };
+      if (!['read', 'resolved'].includes(a.status)) return { error: 'Statut invalide : read (lue) ou resolved (résolue).' };
+      await run('UPDATE alerts SET status=? WHERE id=?', a.status, a.id);
+      await audit(row.contact_id || null, 'alerts', a.id, 'modification', 'via MCP : statut ' + a.status);
+      return { ok: 1 };
+    }
+    case 'list_docs': {
+      const rows = a.contact_id
+        ? await all('SELECT id,name,mime,size,uploaded_by,created,contact_id,folder_id FROM docs WHERE contact_id=? ORDER BY id DESC LIMIT ?', parseInt(a.contact_id) || 0, lim)
+        : await all('SELECT id,name,mime,size,uploaded_by,created,contact_id,folder_id FROM docs ORDER BY id DESC LIMIT ?', lim);
+      return { count: rows.length, docs: rows };
+    }
+    // ===== v5.30 : WhatsApp automatique — règles, file, pause =====
+    case 'list_wa_rules': {
+      const rows = await all("SELECT r.*, (SELECT COUNT(*) FROM wa_queue q WHERE q.rule_id=r.id AND q.status='envoyé') sent, (SELECT COUNT(*) FROM wa_queue q WHERE q.rule_id=r.id AND q.status='en attente') pending FROM wa_rules r ORDER BY r.id");
+      return { rules: rows, daily_max: WA_DAILY_MAX, bulk_ms: WA_BULK_MS, paused: (await getSetting('wa_paused')) === '1' };
+    }
+    case 'create_wa_rule': {
+      const nm = String(a.name || '').trim().slice(0, 80);
+      const kind = ['contract', 'payment', 'contact_new'].includes(a.kind) ? a.kind : null;
+      if (!nm || !kind || !String(a.template || '').trim()) return { error: 'Nom, type de règle (contract, payment ou contact_new) et modèle de message requis.' };
+      const h0r = parseInt(a.hour, 10);
+      const ins = await insert('wa_rules', { name: nm, kind, days: Math.min(365, Math.max(0, parseInt(a.days, 10) || 0)), hour: isNaN(h0r) ? 9 : Math.min(23, Math.max(0, h0r)), wdays: String(a.wdays || '1,2,3,4,5').slice(0, 20), template: String(a.template).slice(0, 2000), active: a.active === false ? 0 : 1, created: tsStr(new Date()) });
+      await audit(null, 'wa_rules', ins.id, 'création', 'via MCP : ' + nm);
+      return { ok: 1, rule: ins };
+    }
+    case 'update_wa_rule': {
+      const row = await one('SELECT * FROM wa_rules WHERE id=?', a.id);
+      if (!row) return { error: 'Règle introuvable (id ' + a.id + ').' };
+      if (a.active !== undefined) {
+        await run('UPDATE wa_rules SET active=? WHERE id=?', a.active ? 1 : 0, a.id);
+        await audit(null, 'wa_rules', a.id, 'modification', 'via MCP : règle ' + (a.active ? 'activée' : 'suspendue'));
+        return { ok: 1, active: !!a.active };
+      }
+      const h0u = a.hour !== undefined ? parseInt(a.hour, 10) : NaN;
+      await run('UPDATE wa_rules SET name=?, kind=?, days=?, hour=?, wdays=?, template=? WHERE id=?', String(a.name || row.name).slice(0, 80) || row.name, ['contract', 'payment', 'contact_new'].includes(a.kind) ? a.kind : row.kind, a.days !== undefined ? Math.min(365, Math.max(0, parseInt(a.days, 10) || 0)) : row.days, isNaN(h0u) ? row.hour : Math.min(23, Math.max(0, h0u)), a.wdays !== undefined ? String(a.wdays).slice(0, 20) : row.wdays, a.template !== undefined ? String(a.template).slice(0, 2000) : row.template, a.id);
+      await audit(null, 'wa_rules', a.id, 'modification', 'via MCP : ' + row.name);
+      return { ok: 1 };
+    }
+    case 'delete_wa_rule': {
+      if (a.confirm !== true) return { error: 'Suppression non confirmée — renvoyez l\'appel avec confirm: true.' };
+      const row = await one('SELECT * FROM wa_rules WHERE id=?', a.id);
+      if (!row) return { error: 'Règle introuvable (id ' + a.id + ').' };
+      await run('DELETE FROM wa_rules WHERE id=?', a.id);
+      await run("DELETE FROM wa_queue WHERE rule_id=? AND status IN ('en attente', 'ignoré')", a.id);
+      await audit(null, 'wa_rules', a.id, 'suppression', 'via MCP : ' + row.name);
+      return { ok: 1 };
+    }
+    case 'list_wa_queue': {
+      const rows = await all('SELECT q.*, r.name rule_name, c.name contact_name FROM wa_queue q LEFT JOIN wa_rules r ON r.id=q.rule_id LEFT JOIN contacts c ON c.id=q.contact_id ORDER BY q.id DESC LIMIT ?', lim);
+      const sent0 = (await one("SELECT COUNT(*) n FROM wa_queue WHERE status='envoyé' AND sent_at LIKE ?", todayStr() + '%')).n;
+      return { queue: rows, sent_today: sent0, daily_max: WA_DAILY_MAX, paused: (await getSetting('wa_paused')) === '1' };
+    }
+    case 'run_wa_queue': {
+      const sc = await waScanRules();
+      const wk = await waWorker();
+      await audit(null, 'wa_queue', null, 'exécution', 'via MCP : file traitée — ' + (sc || 0) + ' message(s) planifié(s)');
+      return { ok: 1, queued: sc, ...wk, daily_max: WA_DAILY_MAX };
+    }
+    case 'set_wa_paused': {
+      const on = a.paused !== false; // défaut : mettre en pause
+      await setSetting('wa_paused', on ? '1' : '0');
+      await audit(null, 'settings', null, 'modification', 'via MCP : envois automatiques ' + (on ? 'en pause' : 'repris'));
+      return { ok: 1, paused: on };
+    }
+    // ===== v5.30 : utilisateurs (admin, confirm obligatoire) =====
+    case 'list_users': {
+      const rows = await all('SELECT id,username,dname,role,perms,active,created,last_login FROM users ORDER BY id');
+      return { count: rows.length, users: rows.map(u => ({ ...u, perms: permsOf(u) })) };
+    }
+    case 'create_user': {
+      if (a.confirm !== true) return { error: 'Création d\'utilisateur réservée à l\'administrateur — renvoyez l\'appel avec confirm: true.' };
+      const un = String(a.username || '').trim();
+      if (!un || /\s/.test(un)) return { error: 'Identifiant invalide (non vide, sans espaces).' };
+      if (String(a.pass || '').length < 4) return { error: 'Mot de passe : 4 caractères minimum.' };
+      if (await one('SELECT id FROM users WHERE lower(username)=lower(?)', un)) return { error: 'Cet identifiant existe déjà.' };
+      const role = a.role === 'admin' ? 'admin' : 'user';
+      const perms = role === 'admin' ? '["all"]' : JSON.stringify(a.perms === undefined ? DEF_PERMS : normPerms(a.perms));
+      const ins = await run('INSERT INTO users(username,dname,pass,role,perms,active,created) VALUES(?,?,?,?,?,1,?)', un, String(a.dname || '').trim().slice(0, 80) || null, hashPass(a.pass), role, perms, tsStr(new Date()));
+      await audit(null, 'users', ins.lastInsertRowid, 'création', 'via MCP : ' + un);
+      return { ok: 1, id: ins.lastInsertRowid };
+    }
+    case 'update_user': {
+      if (a.confirm !== true) return { error: 'Modification d\'utilisateur réservée à l\'administrateur — renvoyez l\'appel avec confirm: true.' };
+      const tgt = await one('SELECT * FROM users WHERE id=?', a.id);
+      if (!tgt) return { error: 'Utilisateur introuvable (id ' + a.id + ').' };
+      const lastAdmin = (await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1")).n <= 1 && tgt.role === 'admin' && tgt.active == 1;
+      if (a.dname !== undefined) await run('UPDATE users SET dname=? WHERE id=?', String(a.dname).trim().slice(0, 80) || null, a.id);
+      if (a.pass) { if (String(a.pass).length < 4) return { error: 'Mot de passe : 4 caractères minimum.' }; await run('UPDATE users SET pass=? WHERE id=?', hashPass(a.pass), a.id); }
+      if (a.role !== undefined && ['admin', 'user'].includes(a.role) && a.role !== tgt.role) {
+        if (lastAdmin && a.role !== 'admin') return { error: "Impossible : c'est le dernier administrateur actif." };
+        await run('UPDATE users SET role=?,perms=? WHERE id=?', a.role, a.role === 'admin' ? '["all"]' : JSON.stringify(DEF_PERMS), a.id);
+      }
+      if (a.active !== undefined) {
+        if (!a.active && lastAdmin) return { error: "Impossible : c'est le dernier administrateur actif." };
+        await run('UPDATE users SET active=? WHERE id=?', a.active ? 1 : 0, a.id);
+      }
+      if (a.perms !== undefined && tgt.role !== 'admin') await run('UPDATE users SET perms=? WHERE id=?', JSON.stringify(normPerms(a.perms)), a.id);
+      await audit(null, 'users', a.id, 'modification', 'via MCP : ' + tgt.username);
+      return { ok: 1 };
+    }
+    case 'delete_user': {
+      if (a.confirm !== true) return { error: 'Suppression d\'utilisateur réservée à l\'administrateur — renvoyez l\'appel avec confirm: true.' };
+      const tgt = await one('SELECT * FROM users WHERE id=?', a.id);
+      if (!tgt) return { error: 'Utilisateur introuvable (id ' + a.id + ').' };
+      if ((await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1")).n <= 1 && tgt.role === 'admin' && tgt.active == 1) return { error: "Impossible : c'est le dernier administrateur actif." };
+      await run('DELETE FROM users WHERE id=?', a.id);
+      await audit(null, 'users', a.id, 'suppression', 'via MCP : ' + tgt.username);
+      return { ok: 1 };
+    }
+    // ===== v5.30 : réglages, historique, recherche globale =====
+    case 'get_settings': {
+      const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
+      for (const k of ['mail_pass', 'smtp_pass', 'ai_or_key', 'api_key_generated', 'admin_pass_generated', 'auth_secret', 'contact_hook_token', 'alert_hook_token']) delete o[k]; // secrets jamais renvoyés
+      const smtp = await smtpCfg();
+      return { settings: o, whatsapp: { daily_max: WA_DAILY_MAX, bulk_ms: WA_BULK_MS, configure: waReady(), paused: (await getSetting('wa_paused')) === '1' }, smtp_configure: !!(smtp && smtp.host) };
+    }
+    case 'update_settings': {
+      if (a.confirm !== true) return { error: 'Modification des réglages réservée à l\'administrateur — renvoyez l\'appel avec confirm: true.' };
+      const ALLOWED = ['bot_consignes', 'bot_webhook_url', 'company_email', 'company_phone', 'company_address', 'invoice_terms', 'lang', 'ai_or_key', 'ai_or_model', 'ai_or_url'];
+      let n0 = 0;
+      for (const [k, v] of Object.entries(a.settings && typeof a.settings === 'object' ? a.settings : {})) if (ALLOWED.includes(k)) { await setSetting(k, String(v ?? '').slice(0, 30000)); n0++; }
+      if (!n0) return { error: 'Aucun réglage modifiable fourni — clés autorisées : ' + ALLOWED.join(', ') + '.' };
+      await audit(null, 'settings', null, 'modification', 'via MCP : ' + n0 + ' réglage(s) modifié(s)');
+      return { ok: 1, updated: n0 };
+    }
+    case 'get_contact_history': {
+      const H0 = await one('SELECT * FROM contacts WHERE id=?', a.id);
+      if (!H0) return { error: 'Contact introuvable (id ' + a.id + ').' };
+      const [ac0, tk0, ct0, pp0, al0] = await Promise.all([
+        all('SELECT id,type,text,created FROM activities WHERE contact_id=? ORDER BY id DESC LIMIT 100', a.id),
+        all('SELECT id,title,due,done,created FROM tasks WHERE contact_id=? ORDER BY id DESC LIMIT 50', a.id),
+        all('SELECT id,name,status,premium,expiry FROM contracts WHERE contact_id=? ORDER BY id DESC LIMIT 50', a.id),
+        all('SELECT id,label,amount,due,status,paid_at FROM payments WHERE contact_id=? ORDER BY id DESC LIMIT 50', a.id),
+        all('SELECT id,title,severity,status,created FROM alerts WHERE contact_id=? ORDER BY id DESC LIMIT 50', a.id),
+      ]);
+      return { contact: { id: H0.id, name: H0.name, prenom: H0.prenom, statut: H0.statut }, activities: ac0, tasks: tk0, contracts: ct0, payments: pp0, alerts: al0 };
+    }
+    case 'search_all': {
+      const s2 = String(a.q || '').trim();
+      if (!s2) return { error: 'Donnez un texte à chercher (q).' };
+      const like = '%' + s2 + '%';
+      const [cs0, ck0, iv0, pp0] = await Promise.all([
+        all('SELECT id,name,prenom,email,phone,statut FROM contacts WHERE name LIKE ? OR prenom LIKE ? OR email LIKE ? OR phone LIKE ? OR company LIKE ? OR commentaire LIKE ? ORDER BY id DESC LIMIT 10', ...Array(6).fill(like)),
+        all('SELECT id,name,status,premium,expiry,contact_id FROM contracts WHERE name LIKE ? OR status LIKE ? ORDER BY id DESC LIMIT 10', like, like),
+        all('SELECT id,type,number,status,total,contact_id FROM invoices WHERE number LIKE ? OR status LIKE ? ORDER BY id DESC LIMIT 10', like, like),
+        all('SELECT id,label,amount,due,status,contact_id FROM payments WHERE label LIKE ? OR status LIKE ? ORDER BY id DESC LIMIT 10', like, like),
+      ]);
+      return { q: s2, contacts: cs0, contracts: ck0, invoices: iv0, payments: pp0 };
     }
     default: return { error: 'Outil inconnu : ' + name };
   }

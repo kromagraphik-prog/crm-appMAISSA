@@ -6,6 +6,20 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.30.0 (17 décembre 2026) — Assistant IA : contrôle total du CRM via MCP
+
+- Le serveur MCP couvre désormais **toutes** les opérations du CRM : **72 outils** (53 précédents inchangés + **29 nouveaux**).
+- **Suppressions (10 outils, tous avec `confirm: true` obligatoire et audit « via MCP »)** : contacts, tâches, contrats, paiements, devis/factures, dossiers de classement (les contacts repassent « sans dossier »), modèles, segments, rendez-vous, documents (fichier disque supprimé comme la route HTTP).
+- **Agenda** : `list_appointments` (filtre from/to), `update_appointment` (statut prévu|fait|annulé|absent, replanification, durée) — même validation `AAAA-MM-JJ HH:MM` que la route HTTP.
+- **Alertes** : `update_alert` (read/resolved). **Documents** : `list_docs` (par contact ou global).
+- **WhatsApp automatique** : `list_wa_rules`, `create_wa_rule` (kind contract|payment|contact_new, days, hour, wdays, template avec variables), `update_wa_rule` (dont activation/suspension), `delete_wa_rule` (confirm, nettoie la file en attente), `list_wa_queue` (plafond du jour, pause), `run_wa_queue` (planification + envoi dans la limite du plafond), `set_wa_paused` (pause/reprise des envois auto).
+- **Utilisateurs (admin)** : `list_users`, `create_user`, `update_user`, `delete_user` — confirm: true exigé, protection du **dernier administrateur actif**, perms normalisées via `normPerms`.
+- **Réglages** : `get_settings` (mots de passe, clé OpenRouter, tokens et secrets jamais renvoyés ; état WhatsApp/SMTP), `update_settings` (liste blanche identique à la route HTTP : consignes chatbot, coordonnées entreprise, conditions de facture, assistant IA… — confirm: true).
+- **Lecture** : `get_contact_history` (activités, tâches, contrats, paiements, alertes), `search_all` (recherche mot-clé sur contacts, contrats, devis/factures, paiements).
+- **Tests** : 46 tests, 44 réussis, 0 échec (2 ignorés = PostgreSQL réel indisponible dans l'environnement, comme avant). Nouveau test de bout en bout : confirm obligatoire sur chaque suppression, cycle utilisateur créer→désactiver, réglages sans secrets puis modifiés avec confirm, cycle règle WhatsApp créer→suspendre→supprimer, pause + exécution de la file, alerte résolue, historique, recherche globale, suppression de contact vérifiée.
+
+---
+
 ## VERSION v5.29.0 (17 décembre 2026) — Fiche contact allégée + serveur MCP étendu
 
 - **Fiche contact** : le mini-dashboard « En bref » (tâches, alertes, contrats, paiements) passe **avant** la carte d'identité — il était décalé en bas de page par la grande carte d'identité (constat mesuré : 849 px → 191 px). Suppression/réduction des textes d'explication : sous-titres des cartes Rendez-vous, Devis & Factures et Chronologie supprimés ; documents (« Notes vocales et fichiers de ce client. »), désinscription WhatsApp et vide vocal raccourcis.
