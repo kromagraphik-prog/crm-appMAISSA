@@ -46,6 +46,11 @@ const mock = http.createServer((req, res) => {
       res.writeHead(200, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ choices: [{ message: { content } }] }));
     }
+    if (req.url && req.url.startsWith('/push-endpoint')) { // v5.28 : faux service de push
+      const code0 = parseInt(new URL(req.url, 'http://x').searchParams.get('code'), 10) || 201;
+      res.writeHead(code0, { 'content-type': 'application/json' });
+      return res.end('{}');
+    }
     res.writeHead(404); res.end('{}');
   });
 });
@@ -62,6 +67,11 @@ before(async () => {
   process.env.WAHA_URL = 'http://127.0.0.1:' + MOCK_PORT;
   process.env.WA_BULK_MS = '30';
   process.env.MAIL_POLL = '3600';
+  // v5.28 : vraies clés VAPID (ECDSA P-256) pour tester le push de bout en bout
+  const kp0 = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+  process.env.VAPID_PUBLIC_KEY = Buffer.from(new Uint8Array(await crypto.subtle.exportKey('raw', kp0.publicKey))).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  process.env.VAPID_PRIVATE_KEY = JSON.stringify(await crypto.subtle.exportKey('jwk', kp0.privateKey));
+  process.env.VAPID_SUBJECT = 'mailto:test@example.com';
   await import('../server.mjs'); // démarre le CRM (écoute sur PORT)
   await new Promise((r) => setTimeout(r, 800));
 });
@@ -524,4 +534,56 @@ test('Assistant IA (OpenRouter) : 401 sans auth, 400 sans clé, email généré 
   const g3 = await req('/api/ai/generate', 'POST', { kind: 'email', note: 'sans contact' }, { headers: { cookie: adminCookie }, origin: BASE });
   assert.equal(g3.status, 200);
   assert.match(g3.json.subject, /NOCONTACT/, 'sans contact_id le prompt ne contient pas de prénom');
+});
+
+test('Push v5.28 : clé publique, abonnement, test (mock 201), latest avec url, 410 nettoyé, désabonnement, préférences ; prefs dashboard ; derniers messages reçus', async () => {
+  const h = { headers: { cookie: adminCookie }, origin: BASE };
+  const hc = { headers: { cookie: adminCookie } };
+  const k = await req('/api/push/key', 'GET', null, hc);
+  assert.equal(k.status, 200);
+  assert.match(k.json.key || '', /^[A-Za-z0-9_-]{40,}$/, 'clé publique VAPID base64url');
+  const ep0 = 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=201';
+  const sub0 = await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: { p256dh: 'BPayloadExampleAAAAAAAAAAAAAAAAAAAAAA', auth: 'AuthExample' } }, h);
+  assert.equal(sub0.status, 200);
+  const t0 = await req('/api/push/test', 'POST', null, h);
+  assert.equal(t0.status, 200);
+  assert.equal(t0.json.subs, 1, 'le push part vers le mock (201) : 1 appareil notifié');
+  const lat = await req('/api/push/latest', 'GET', null, hc);
+  assert.equal(lat.status, 200);
+  assert.equal(lat.json.title, 'Notification de test');
+  assert.ok('url' in lat.json, 'latest expose aussi la page à ouvrir');
+  // préférences : l'utilisateur choisit ce qu'il veut recevoir
+  const pf = await req('/api/push/prefs', 'POST', { echeances: 0, taches: 1, alertes: 1, envois: 0 }, h);
+  assert.equal(pf.status, 200);
+  assert.equal(pf.json.prefs.echeances, 0);
+  const pf2 = await req('/api/push/prefs', 'GET', null, hc);
+  assert.equal(pf2.json.echeances, 0);
+  assert.equal(pf2.json.alertes, 1);
+  assert.equal(pf2.json.taches, 1);
+  await req('/api/push/unsubscribe', 'POST', { endpoint: ep0 }, h); // on repart de zéro pour le test 410
+  // 410 du service de push → abonnement expiré supprimé automatiquement
+  const ep2 = 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=410';
+  await req('/api/push/subscribe', 'POST', { endpoint: ep2, keys: { p256dh: 'x', auth: 'y' } }, h);
+  const t2 = await req('/api/push/test', 'POST', null, h);
+  assert.equal(t2.json.subs, 0, '410 → aucun succès');
+  const t3 = await req('/api/push/test', 'POST', null, h);
+  assert.equal(t3.json.subs, 0, 'abonnement 410 nettoyé (plus rien à envoyer)');
+  // désabonnement explicite
+  await req('/api/push/subscribe', 'POST', { endpoint: ep0, keys: { p256dh: 'a', auth: 'b' } }, h);
+  const un0 = await req('/api/push/unsubscribe', 'POST', { endpoint: ep0 }, h);
+  assert.equal(un0.status, 200);
+  const t4 = await req('/api/push/test', 'POST', null, h);
+  assert.equal(t4.json.subs, 0, 'après désabonnement : 0 appareil');
+  // prefs du tableau de bord personnalisable
+  const dk0 = await req('/api/prefs/dash', 'POST', { kpis: ['ca', 'primes', 'retards'] }, h);
+  assert.equal(dk0.status, 200);
+  assert.deepEqual(dk0.json.kpis, ['ca', 'primes', 'retards']);
+  const dk1 = await req('/api/prefs/dash', 'GET', null, hc);
+  assert.deepEqual(dk1.json.kpis, ['ca', 'primes', 'retards']);
+  const dk2 = await req('/api/prefs/dash', 'POST', { kpis: ['contacts<script>', '', 'ok_2', 'x'.repeat(30), 'CA-mois'] }, h);
+  assert.deepEqual(dk2.json.kpis, ['ok_2'], 'ids invalides rejetés (caractères, longueur > 20, vide)');
+  // derniers messages reçus (structure tableau)
+  const li0 = await req('/api/waha/lastin', 'GET', null, hc);
+  assert.equal(li0.status, 200);
+  assert.ok(Array.isArray(li0.json));
 });
