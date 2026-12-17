@@ -63,7 +63,7 @@ CREATE TABLE IF NOT EXISTS segments(id ${ID}, name TEXT, filt TEXT DEFAULT '{}',
 CREATE TABLE IF NOT EXISTS reminders(id ${ID}, kind TEXT, ref_id INTEGER, contact_id INTEGER, days INTEGER, channel TEXT, sent ${TS}, status TEXT DEFAULT 'envoyé', error TEXT, who TEXT);
 -- v5.26.1 : colonne « user » renommée « uname » — « user » est un mot réservé PostgreSQL (erreur « syntax error at or near user »)
 CREATE TABLE IF NOT EXISTS push_subs(id ${ID}, endpoint TEXT UNIQUE, p256dh TEXT, auth TEXT, uname TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, uname TEXT, title TEXT, body TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS push_queue(id ${ID}, uname TEXT, title TEXT, body TEXT, url TEXT, created ${TS});
 -- v5.26 : dossiers de documents, agenda de rendez-vous, WhatsApp envoi-seul (règles + file d'attente)
 -- docs est créée ICI (avec toutes ses colonnes) : elle doit exister avant la boucle d'ALTER ci-dessous,
 -- sinon une base neuve perdait contact_id/folder_id (la table était créée après les ALTER).
@@ -84,6 +84,7 @@ if (pool) {
 }
 // v5.26.1 : migration sûre — les bases créées avant le correctif ont encore la colonne « user » (mot réservé PostgreSQL).
 // Si elle existe, on la renomme « uname » sans perdre les abonnements et la file de notifications.
+try { if (pool) await pool.query('ALTER TABLE push_queue ADD COLUMN IF NOT EXISTS url TEXT'); else db.exec('ALTER TABLE push_queue ADD COLUMN url TEXT'); } catch {}
 for (const [t2] of [['push_subs'], ['push_queue']]) {
   try {
     if (pool) {
