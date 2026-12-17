@@ -603,7 +603,7 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   };
   // initialize : listChanged + version incrémentée
   const init = await mcp('initialize', {});
-  assert.ok(['5.29.0', '5.30.0', '5.30.1'].includes(init.serverInfo.version), 'version MCP incrémentée');
+  assert.ok(['5.29.0', '5.30.0', '5.30.1', '5.30.2'].includes(init.serverInfo.version), 'version MCP incrémentée');
   assert.equal(init.capabilities.tools.listChanged, true);
   // tools/list : les 24 anciens + 19 nouveaux
   const tools = await mcp('tools/list', {});
@@ -686,7 +686,7 @@ test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisat
     return (await r.json()).result;
   };
   const init = await mcp('initialize', {});
-  assert.equal(init.serverInfo.version, '5.30.1');
+  assert.equal(init.serverInfo.version, '5.30.2');
   const names = (await mcp('tools/list', {})).tools.map(t => t.name);
   const NEW = ['delete_contact', 'delete_task', 'delete_contract', 'delete_payment', 'delete_invoice', 'delete_folder', 'delete_template', 'delete_segment', 'delete_appointment', 'delete_doc', 'list_appointments', 'update_appointment', 'update_alert', 'list_docs', 'list_wa_rules', 'create_wa_rule', 'update_wa_rule', 'delete_wa_rule', 'list_wa_queue', 'run_wa_queue', 'set_wa_paused', 'list_users', 'create_user', 'update_user', 'delete_user', 'get_settings', 'update_settings', 'get_contact_history', 'search_all'];
   for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil v5.30 : ' + n);
@@ -817,4 +817,51 @@ test('Push v5.30.1 : payload chiffré aes128gcm (RFC 8291/8188) déchiffré comm
   assert.equal(t2.total, 2, 'abonnement périmé supprimé automatiquement');
   fake.close();
   await api2('push/unsubscribe', 'POST', { endpoint: FP + 'ok/1' });
+});
+
+test("Push v5.30.2 : VAPID_* d'environnement — scalaire base64url brut 32 o → JWK construit, clé publiée = pub env, envoi signé OK ; clé privée mal formée → raison exacte", async () => {
+  const { spawn } = await import('node:child_process');
+  const BASE2 = 'http://127.0.0.1:3993';
+  // paire « Coolify » exacte : publique 65 o (0x04…), privée = scalaire BRUT 32 o, les deux en base64url
+  const e0 = crypto.createECDH('prime256v1');
+  e0.generateKeys();
+  const PUB = e0.getPublicKey().toString('base64url');
+  const PRIV = e0.getPrivateKey().toString('base64url');
+  const DIR2 = fs.mkdtempSync(path.join(os.tmpdir(), 'crm-env-'));
+  const env2 = { ...process.env, PORT: '3993', DATA_DIR: DIR2, API_KEY: 'child-key', SECRET_KEY: 'child-secret-key-2', INDEX_FILE: new URL('../index.html', import.meta.url).pathname, WAHA_URL: 'http://127.0.0.1:' + MOCK_PORT, VAPID_PUBLIC_KEY: PUB, VAPID_PRIVATE_KEY: PRIV, VAPID_SUBJECT: 'mailto:child@example.com', MAIL_POLL: '3600' };
+  const waitUp = async (base) => { for (let i = 0; i < 30; i++) { try { const r = await fetch(base + '/health'); if (r.ok) return true; } catch {} await new Promise((r0) => setTimeout(r0, 200)); } return false; };
+  const c0 = spawn(process.execPath, ['server.mjs'], { env: env2, stdio: 'ignore' });
+  try {
+    assert.ok(await waitUp(BASE2), 'serveur enfant démarré');
+    // la clé publiée au navigateur est EXACTEMENT VAPID_PUBLIC_KEY d'environnement (DB push_pub ignorée)
+    const k0 = await (await fetch(BASE2 + '/api/push/key')).json();
+    assert.equal(k0.key, PUB, 'clé publiée = VAPID_PUBLIC_KEY d\'environnement');
+    // envoi réel : le serveur signe avec le JWK {d, x, y} construit depuis le scalaire + la pub env
+    const api2 = async (p, m, b) => { const r = await fetch(BASE2 + '/api/' + p, { method: m || 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer child-key' }, body: b ? JSON.stringify(b) : undefined }); return r.json(); };
+    const ua0 = crypto.createECDH('prime256v1');
+    ua0.generateKeys();
+    await api2('push/subscribe', 'POST', { endpoint: 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=201', keys: { p256dh: ua0.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
+    const t1 = await api2('push/test', 'POST');
+    assert.equal(t1.total, 1, '1 appareil abonné (enfant)');
+    assert.equal(t1.sent, 1, 'envoi accepté : clés VAPID env (scalaire brut) acceptées');
+    assert.ok(Array.isArray(t1.errors) && t1.errors.length === 0, 'aucune erreur VAPID côté serveur');
+  } finally { c0.kill(); await new Promise((r0) => setTimeout(r0, 300)); }
+  // serveur enfant avec clé privée MAL FORMÉE : raison exacte exposée, aucun « Clés VAPID invalides » générique
+  const BASE3 = 'http://127.0.0.1:3994';
+  const env3 = { ...env2, PORT: '3994', DATA_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'crm-env2-')), VAPID_PRIVATE_KEY: 'pas-une-cle' };
+  const c1 = spawn(process.execPath, ['server.mjs'], { env: env3, stdio: 'ignore' });
+  try {
+    assert.ok(await waitUp(BASE3), 'serveur enfant (clés invalides) démarré');
+    const api3 = async (p, m, b) => { const r = await fetch(BASE3 + '/api/' + p, { method: m || 'GET', headers: { 'content-type': 'application/json', authorization: 'Bearer child-key' }, body: b ? JSON.stringify(b) : undefined }); return { status: r.status, json: await r.json().catch(() => ({})) }; };
+    const ua1 = crypto.createECDH('prime256v1');
+    ua1.generateKeys();
+    await api3('push/subscribe', 'POST', { endpoint: 'http://127.0.0.1:' + MOCK_PORT + '/push-endpoint?code=201', keys: { p256dh: ua1.getPublicKey().toString('base64url'), auth: crypto.randomBytes(16).toString('base64url') } });
+    const kk = await api3('push/key', 'GET');
+    assert.equal(kk.status, 500, 'clé publiée refuse de mentir (500 explicite)');
+    assert.match(kk.json.error || '', /VAPID_PRIVATE_KEY \(environnement\) invalide : attendu un scalaire base64url de 32 octets/, 'raison exacte : quelle clé et pourquoi');
+    const t2 = await api3('push/test', 'POST');
+    assert.equal(t2.json.total, 1, 'l\'appareil reste compté comme abonné');
+    assert.equal(t2.json.sent, 0);
+    assert.match(t2.json.errors[0] || '', /VAPID_PRIVATE_KEY \(environnement\) invalide : attendu un scalaire base64url de 32 octets/, 'le test expose la raison exacte du refus');
+  } finally { c1.kill(); await new Promise((r0) => setTimeout(r0, 300)); }
 });
