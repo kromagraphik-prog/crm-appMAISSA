@@ -587,3 +587,87 @@ test('Push v5.28 : clé publique, abonnement, test (mock 201), latest avec url, 
   assert.equal(li0.status, 200);
   assert.ok(Array.isArray(li0.json));
 });
+
+test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures, contrats, paiements « payé », confirm obligatoire, erreurs claires en français, dashboard, rappels ; listChanged + version', async () => {
+  const mcp = async (method, params) => {
+    const r = await fetch(BASE.replace('/api', '') + '/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.API_KEY },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    assert.equal(r.status, 200, 'MCP répond 200');
+    return (await r.json()).result;
+  };
+  // initialize : listChanged + version incrémentée
+  const init = await mcp('initialize', {});
+  assert.equal(init.serverInfo.version, '5.29.0');
+  assert.equal(init.capabilities.tools.listChanged, true);
+  // tools/list : les 24 anciens + 19 nouveaux
+  const tools = await mcp('tools/list', {});
+  const names = tools.tools.map(t => t.name);
+  for (const n of ['list_contacts', 'send_email', 'cal_book']) assert.ok(names.includes(n), 'ancien outil conservé : ' + n);
+  const NEW = ['list_invoices', 'get_invoice', 'create_invoice', 'update_invoice', 'send_invoice_email', 'get_invoice_pdf_url', 'create_contract', 'update_contract', 'create_payment', 'update_payment', 'send_whatsapp', 'send_whatsapp_bulk', 'list_templates', 'create_template', 'send_template', 'list_segments', 'list_reminders', 'create_reminder_rule', 'get_dashboard'];
+  for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil : ' + n);
+  assert.ok(names.length >= 43, '43 outils au total');
+  const call = async (name, args) => JSON.parse((await mcp('tools/call', { name, arguments: args })).content[0].text);
+  // un contact de travail
+  const c0 = await call('create_contact', { name: 'Client MCP', email: 'mcp@example.com', phone: '0555001122' });
+  assert.equal(c0.ok, 1);
+  const cid = c0.contact.id;
+  // devis : numéro auto, TVA, total calculé (450 × 1,19 = 535,50)
+  const inv = await call('create_invoice', { contact_id: cid, type: 'devis', items: [{ desc: 'Contrat Auto', qty: 1, price: 450 }], tva: 19 });
+  assert.equal(inv.ok, 1);
+  assert.match(inv.invoice.number, /^DEV-\d{4}-\d{4}$/);
+  assert.equal(inv.invoice.total, 535.5);
+  // lecture + mise à jour du statut + url PDF
+  const g0 = await call('get_invoice', { id: inv.invoice.id });
+  assert.equal(g0.invoice.items[0].desc, 'Contrat Auto');
+  assert.equal(g0.client.id, cid);
+  const u0 = await call('update_invoice', { id: inv.invoice.id, status: 'envoyé', tva: 0 });
+  assert.equal(u0.invoice.status, 'envoyé');
+  assert.equal(u0.invoice.total, 450);
+  const p0 = await call('get_invoice_pdf_url', { id: inv.invoice.id });
+  assert.ok(p0.url.includes('/api/invoices/' + inv.invoice.id + '/pdf'));
+  // facture de test (l'envoi email exige un SMTP configuré → erreur claire attendue)
+  const f0 = await call('create_invoice', { contact_id: cid, type: 'facture', items: [{ desc: 'Prime', qty: 2, price: 100 }] });
+  const se = await call('send_invoice_email', { id: f0.invoice.id });
+  assert.ok(se.error || se.ok === 1, 'envoi : erreur claire ou succès');
+  // contrats et paiements
+  const ct = await call('create_contract', { contact_id: cid, name: 'Habitation Plus', premium: 300, expiry: '2027-06-30' });
+  assert.equal(ct.contract.status, 'actif');
+  const ctu = await call('update_contract', { id: ct.contract.id, premium: 320 });
+  assert.equal(ctu.contract.premium, 320);
+  const py = await call('create_payment', { contact_id: cid, label: 'Prime juin', amount: 320, due: '2026-12-30' });
+  assert.equal(py.payment.status, 'à payer');
+  const pyu = await call('update_payment', { id: py.payment.id, status: 'payé' });
+  assert.equal(pyu.payment.status, 'payé');
+  assert.ok(pyu.payment.paid_at, 'status payé → date de paiement enregistrée');
+  // confirm obligatoire (envoi groupé + règle de rappels) et erreurs claires en français
+  const b0 = await call('send_whatsapp_bulk', { ids: [cid], message: 'Bonjour !' });
+  assert.ok(b0.error.includes('confirm: true'), 'envoi groupé exige confirm');
+  const rr0 = await call('create_reminder_rule', { days: [30, 15, 7] });
+  assert.ok(rr0.error.includes('confirm: true'), 'règle de rappels exige confirm');
+  const w0 = await call('send_whatsapp', { contact_id: cid, message: 'Test MCP' });
+  // selon l'environnement : WhatsApp absent → erreur claire ; WAHA simulé → envoi réussi
+  assert.ok(w0.error ? w0.error.includes('WhatsApp') || w0.error.includes('Envoi impossible') : w0.ok === 1, 'envoi unitaire : erreur claire ou succès (WAHA simulé)');
+  // avec confirm : la règle s'enregistre et se relit via list_reminders
+  const rr1 = await call('create_reminder_rule', { on: true, days: [30, 15, 7], channels: ['email', 'whatsapp'], confirm: true });
+  assert.equal(rr1.ok, 1);
+  const lr = await call('list_reminders', {});
+  assert.deepEqual(lr.days, [30, 15, 7]);
+  // modèles, segments, dashboard
+  const t0 = await call('create_template', { name: 'Relance MCP', body: 'Bonjour {prenom}, votre contrat {contrat} arrive à échéance.', kind: 'relance' });
+  assert.equal(t0.ok, 1);
+  const tl = await call('list_templates', {});
+  assert.ok(tl.templates.some(t => t.name === 'Relance MCP'));
+  const sg = await call('list_segments', {});
+  assert.ok(Array.isArray(sg.segments));
+  const db = await call('get_dashboard', {});
+  assert.ok('ca_mois' in db && 'primes_a_encaisser' in db && 'contrats_expirant_30j' in db);
+  const li = await call('list_invoices', { contact_id: cid });
+  assert.ok(li.count >= 2);
+  // audit « via MCP » : la création du devis est tracée
+  const hist = await req('/api/contacts/' + cid + '/history', 'GET', null, { headers: { cookie: adminCookie } });
+  const acts = JSON.stringify(hist.json);
+  assert.ok(acts.includes('via MCP'), 'actions tracées avec « via MCP »');
+});
