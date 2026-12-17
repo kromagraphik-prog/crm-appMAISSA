@@ -5,6 +5,11 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <title>CRM</title>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/favicon-64.png" />
+    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+    <meta name="theme-color" content="#4f46e5" />
+    <link rel="apple-mobile-web-app-capable" content="yes" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400..800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -1880,7 +1885,21 @@
     <script>
       document.documentElement.dataset.theme = localStorage.t || (matchMedia("(prefers-color-scheme:dark)").matches ? "dark" : "light");
       if (localStorage.sbmin == "1") document.documentElement.dataset.sb = "1"; // barre latérale réduite dès le chargement
+      document.documentElement.lang = localStorage.lang || "fr";
+      document.documentElement.dir = (localStorage.lang || "fr") === "ar" ? "rtl" : "ltr"; // v5.24 : arabe droite-à-gauche
     </script>
+    <style id="v524">
+      /* ===== v5.24 : arabe droite-à-gauche (RTL) + ajustements d'affichage ===== */
+      [dir="rtl"] aside { border-right: 0; border-left: 1px solid var(--line); }
+      [dir="rtl"] .menu-btn { left: auto; right: 14px; }
+      [dir="rtl"] .top .act, [dir="rtl"] .hd .act { direction: ltr; }
+      [dir="rtl"] .wab { text-align: right; }
+      [dir="rtl"] .warow.me .wab { margin-left: 0; margin-right: auto; }
+      [dir="rtl"] .fxbtn, [dir="rtl"] .fxpanel { left: auto; }
+      [dir="rtl"] table { direction: rtl; }
+      [dir="rtl"] code, [dir="rtl"] .mono, [dir="rtl"] input, [dir="rtl"] textarea, [dir="rtl"] .hkurl { direction: ltr; unicode-bidi: embed; }
+      [dir="rtl"] .dgrid, [dir="rtl"] .kpis, [dir="rtl"] .g2, [dir="rtl"] .grid, [dir="rtl"] .chips { direction: rtl; }
+    </style>
     <style>
       /* ===== v2/v3 : animations & finitions ===== */
       body,
@@ -4435,7 +4454,7 @@ td.ced input {
           <span id="tgi"></span><span><em id="tgt">Mode sombre</em></span>
         </button>
         <button class="tg" onclick="V.logout()" title="Se déconnecter">
-          <span id="lgi"></span><span><em>Déconnexion</em></span>
+          <span id="lgi"></span><span><em id="lgtx">Déconnexion</em></span>
         </button>
       </div>
     </aside>
@@ -4623,10 +4642,10 @@ td.ced input {
       };
       const greet = () => {
         const h = new Date().getHours();
-        return (h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir") + ' <span class="gn">' + e(dnName() || "Compte") + "</span>";
+        return T(h < 5 ? "Bonne nuit" : h < 18 ? "Bonjour" : "Bonsoir") + ' <span class="gn">' + e(dnName() || "Compte") + "</span>";
       };
       const gsub = () =>
-        new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (ME.admin ? " · Espace administrateur" : " · Votre espace");
+        new Date().toLocaleDateString(LANG === "ar" ? "ar-DZ" : LANG === "en" ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }) + (ME.admin ? " · " + T("Espace administrateur") : " · " + T("Votre espace"));
       // v5.5 : met à jour la chip de compte de la barre latérale (nom affiché + rôle)
       const acctUpd = () => {
         try {
@@ -4640,6 +4659,81 @@ td.ced input {
       const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", set: "Paramètres" };
       const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+      // v5.24 : échappement UNIQUE pour les valeurs de la base injectées dans une chaîne JavaScript
+      // à l'intérieur d'un attribut HTML (onclick="V.f('…')") — double contexte : d'abord échappement
+      // JS (backslash + guillemet simple), puis échappement HTML. Empêche toute injection depuis une
+      // donnée de la base (session IA, id de conversation, identifiant n8n…) dans un gestionnaire onclick.
+      const jsq = (s) => e(String(s ?? "").replace(/\\/g, "\\\\").replace(/'/g, "\\'"));
+      // ===== v5.24 : multilingue — dictionnaire fr (défaut), en, ar (arabe + RTL). Sélecteur dans Paramètres.
+      // T(clé) : la clé est le texte français d'origine — absent du dictionnaire ou langue fr → inchangé.
+      const I18N = {
+        fr: {},
+        en: {
+          "Accueil": "Home", "Contacts": "Contacts", "Tâches": "Tasks", "Alertes": "Alerts", "Contrats": "Contracts",
+          "Paiements": "Payments", "Dashboard n8n": "n8n Dashboard", "Email": "Email", "Consignes du chatbot": "Chatbot instructions",
+          "Assistant IA": "AI Assistant", "Mémoire IA": "AI Memory", "Sites et apps": "Sites & apps", "Documents": "Documents",
+          "WhatsApp": "WhatsApp", "Utilisateurs": "Users", "Journal des erreurs": "Error log", "Paramètres": "Settings",
+          "Général": "General", "Vigilance": "Monitoring", "Automatisation": "Automation", "Outils": "Tools", "Administration": "Administration",
+          "Suivis n8n": "n8n trackers", "Créer un suivi": "Create a tracker", "Nouveau suivi": "New tracker",
+          "Menu": "Menu", "Nouveau": "New", "Actions": "Actions", "Actualiser": "Refresh", "Tout voir": "See all",
+          "Se déconnecter": "Log out", "Déconnexion": "Log out", "Mode sombre": "Dark mode", "Mode clair": "Light mode",
+          "Réduire le menu": "Collapse menu", "Déplier le menu": "Expand menu", "Devis & Factures": "Quotes & Invoices",
+          "Nouveau devis": "New quote", "Nouvelle facture": "New invoice", "Télécharger PDF": "Download PDF",
+          "Envoyer par email": "Send by email", "Bonjour": "Hello", "Bonsoir": "Good evening", "Bonne nuit": "Good night",
+          "Espace administrateur": "Administrator area", "Votre espace": "Your area", "Alertes et notifications": "Alerts & notifications",
+          "Contrats et assurances": "Contracts & insurance", "Automatisations n8n": "n8n automations",
+          "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "Everyone logs in with their own account — you decide what each person sees.",
+          "Langue de l'interface": "Interface language",
+          "WAHA n'est pas l'API officielle de WhatsApp": "WAHA is not WhatsApp's official API",
+        },
+        ar: {
+          "Accueil": "الرئيسية", "Contacts": "جهات الاتصال", "Tâches": "المهام", "Alertes": "التنبيهات", "Contrats": "العقود",
+          "Paiements": "المدفوعات", "Dashboard n8n": "لوحة n8n", "Email": "البريد الإلكتروني", "Consignes du chatbot": "تعليمات روبوت الدردشة",
+          "Assistant IA": "المساعد الذكي", "Mémoire IA": "ذاكرة الذكاء الاصطناعي", "Sites et apps": "المواقع والتطبيقات", "Documents": "المستندات",
+          "WhatsApp": "واتساب", "Utilisateurs": "المستخدمون", "Journal des erreurs": "سجل الأخطاء", "Paramètres": "الإعدادات",
+          "Général": "عام", "Vigilance": "المتابعة", "Automatisation": "الأتمتة", "Outils": "الأدوات", "Administration": "الإدارة",
+          "Suivis n8n": "متابعات n8n", "Créer un suivi": "إنشاء متابعة", "Nouveau suivi": "متابعة جديدة",
+          "Menu": "القائمة", "Nouveau": "جديد", "Actions": "إجراءات", "Actualiser": "تحديث", "Tout voir": "عرض الكل",
+          "Se déconnecter": "تسجيل الخروج", "Déconnexion": "تسجيل الخروج", "Mode sombre": "الوضع الداكن", "Mode clair": "الوضع الفاتح",
+          "Réduire le menu": "تصغير القائمة", "Déplier le menu": "توسيع القائمة", "Devis & Factures": "عروض الأسعار والفواتير",
+          "Nouveau devis": "عرض سعر جديد", "Nouvelle facture": "فاتورة جديدة", "Télécharger PDF": "تنزيل PDF",
+          "Envoyer par email": "إرسال بالبريد", "Bonjour": "صباح الخير", "Bonsoir": "مساء الخير", "Bonne nuit": "ليلة سعيدة",
+          "Espace administrateur": "فضاء المدير", "Votre espace": "فضاؤك", "Alertes et notifications": "التنبيهات والإشعارات",
+          "Contrats et assurances": "العقود والتأمينات", "Automatisations n8n": "أتمتة n8n",
+          "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "يسجّل كل شخص بحسابه الخاص — أنت تقرر ما يراه كل واحد.",
+          "Langue de l'interface": "لغة الواجهة",
+          "WAHA n'est pas l'API officielle de WhatsApp": "WAHA ليست واجهة واتساب الرسمية",
+        },
+      };
+      let LANG = "fr";
+      const T = (k) => (LANG !== "fr" && I18N[LANG] && I18N[LANG][k]) || k;
+      function applyLang() {
+        document.documentElement.lang = LANG;
+        document.documentElement.dir = LANG === "ar" ? "rtl" : "ltr";
+        try {
+          $("#setl").innerHTML = ic("set") + "<span>" + T("Paramètres") + "</span>";
+          $("#setl").title = T("Paramètres");
+          const lg = document.getElementById("lgtx");
+          if (lg) lg.textContent = T("Déconnexion");
+          const sb = document.getElementById("sbt2");
+          if (sb) sb.textContent = document.documentElement.dataset.sb == "1" ? T("Déplier le menu") : T("Réduire le menu");
+          const tg = document.getElementById("tgt");
+          if (tg) tg.textContent = document.documentElement.dataset.theme == "dark" ? T("Mode clair") : T("Mode sombre");
+          document.querySelectorAll("nav p.sec").forEach((el) => { if (I18N[LANG] && I18N[LANG][el.dataset.k || el.textContent]) el.textContent = T(el.dataset.k || el.textContent); });
+        } catch {}
+      }
+      async function setLang(l) {
+        LANG = I18N[l] ? l : "fr";
+        try { localStorage.lang = LANG; } catch {}
+        try { api("settings", "POST", { lang: LANG }); } catch {}
+        applyLang();
+        loadTabs();
+        route();
+      }
+      function langCard() {
+        const btn = (k, lb) => `<button class="${LANG === k ? "p" : "s"}" onclick="setLang('${k}')">${lb}</button>`;
+        return `<div class="card"><h3>${T("Langue de l'interface")}</h3><div class="sub">Français · English · العربية (droite-à-gauche)</div><div class="chips" style="margin-top:8px">${btn("fr", "Français")} ${btn("en", "English")} ${btn("ar", "العربية")}</div></div>`;
+      }
       const money = (v) => new Intl.NumberFormat("fr-DZ").format(Math.round(v || 0)) + " DA";
       const nb = (v) => new Intl.NumberFormat("fr-FR").format(Math.round((+v || 0) * 100) / 100);
       const today = () => new Date().toLocaleDateString("sv");
@@ -4857,11 +4951,11 @@ td.ced input {
         const L =
           NAVF.map(
             ([s, a]) =>
-              `<p class="sec">${s}</p>` +
+              `<p class="sec" data-k="${e(s)}">${T(s)}</p>` +
               a
                 .map(
                   ([h, i, l]) =>
-                    `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${l}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}${h == "mail" ? '<span class="navb mbadge" style="display:none"></span>' : ""}</a>`,
+                    `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${T(l)}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}${h == "mail" ? '<span class="navb mbadge" style="display:none"></span>' : ""}</a>`,
                 )
                 .join(""),
           ).join("") +
@@ -5012,14 +5106,14 @@ td.ced input {
           const ddAl = (rf) =>
             this.dd(
               "ddal",
-              "Menu",
+              T("Menu"),
               "list",
               [
                 { ic: "refresh", lb: "Actualiser", fn: rf ? "hardRoute()" : "pollN()" },
                 f == "unread" ? { ic: "check", lb: "Tout marquer comme lu", fn: "V.readAll()", cls: "p" } : null,
               ],
             );
-          M("Alertes et notifications", ddAl(false), SK);
+          M(T("Alertes et notifications"), ddAl(false), SK);
           const q = f == "unread" ? "?status=unread" : f == "resolved" ? "?status=resolved" : f == "critical" ? "?severity=critical" : "";
           const l = await api("alerts" + q);
           const N = ((await api("notifications")) || {}).count || 0;
@@ -5134,9 +5228,9 @@ td.ced input {
           );
         },
         async mail() {
-          M("Email", V.ddMail(), SK);
+          M(T("Email"), V.ddMail(), SK);
           const [st, l] = await Promise.all([api("emails/status"), api(this._mTabURL())]);
-          if (st.error) return M("Email", "", `<div class="card">${e(st.error)}</div>`);
+          if (st.error) return M(T("Email"), "", `<div class="card">${e(st.error)}</div>`);
           const sent = V._mTab() === "sent";
           const unread = (l && l.counts && l.counts.unread) || st.unread || 0;
           const list = sent ? (l && l.sent) || [] : (l && l.emails) || [];
@@ -5151,7 +5245,7 @@ td.ced input {
   ${V.mfilHTML()}
   <div id="mbulk"></div>
   <div id="mlist" class="mlist">${V.mlistHTML(list)}</div>`);
-          M("Email", V.ddMail(), body);
+          M(T("Email"), V.ddMail(), body);
           V.mbulkRender();
         },
         // barre de filtres : onglets Reçus/Envoyés + recherche + filtre lu/non lu en liste déroulante (v5.1)
@@ -6310,6 +6404,7 @@ td.ced input {
             return k == "contact-" + id || (em && k == em) || (t9(c.phone).length >= 9 && t9(k) == t9(c.phone));
           });
           window.CHS = chats;
+          const invs = await apiList("invoices?contact_id=" + id).catch(() => []); // v5.24 : devis & factures du client
           // v5.1 : les 5 actions de la fiche sont regroupées dans un seul menu déroulant « Actions »
           const A = `<a href="#contacts"><button>${ic("back")} Contacts</button></a>` + this.dd("ddcd", "Actions", "list", [
             { ic: "edit", lb: "Modifier la fiche", fn: `V.editC(${id})`, cls: "p" },
@@ -6342,6 +6437,9 @@ td.ced input {
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
+  <div class="card"><h3>${T("Devis & Factures")}</h3><div class="sub">PDF professionnel avec votre logo, vos coordonnées, la TVA et les conditions de paiement — téléchargeable et envoyer par email.</div>
+  ${invs.length ? invs.map((x) => `<div class="row"><span><b>${e(x.number || "")}</b> <span class="bd ${x.status === "payé" ? "ok" : x.status === "envoyé" ? "in" : ""}">${e(x.status || "brouillon")}</span><br><small class="mut">${x.type === "facture" ? "Facture" : "Devis"} · ${fd(x.created)} · ${money(x.total)} · TVA ${e(String(x.tva))} %</small></span><span style="display:inline-flex;gap:6px;flex-wrap:wrap"><a href="/api/invoices/${x.id}/pdf" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")} ${T("Télécharger PDF")}</button></a><button class="s" onclick="V.invEmail(${x.id})">${ic("send")} ${T("Envoyer par email")}</button><button class="s d" onclick="V.invForm(${id},'${e(x.type)}',${x.id})">${ic("edit")}</button><button class="g d s" onclick="del('invoices',${x.id})">${ic("trash")}</button></span></div>`).join("") : '<div class="mut">Aucun devis ni facture pour ce client — créez le premier ci-dessous.</div>'}
+  <div class="chips" style="margin-top:10px"><button class="p" onclick="V.invForm(${id},'devis')">${ic("plus")} ${T("Nouveau devis")}</button><button class="p" onclick="V.invForm(${id},'facture')">${ic("plus")} ${T("Nouvelle facture")}</button></div></div>
   <div><div class="tabs" id="ctabs">${[
     ["hist", "Historique complet"],
     ["tasks", "Tâches"],
@@ -6487,7 +6585,7 @@ td.ced input {
             F = { today: (x) => !x.done && (!x.due || x.due <= T), soon: (x) => !x.done && x.due > T, done: (x) => x.done };
           const late = t.filter((x) => !x.done && x.due && x.due < T).length;
           M(
-            "Tâches",
+            T("Tâches"),
             '<button class="p" onclick="V.newTask()">' + ic("plus") + " Programmer</button>",
             `<div class="tabs">${[
               ["today", `Aujourd'hui`],
@@ -6514,7 +6612,7 @@ td.ced input {
         async contracts() {
           const [l, c] = await Promise.all([apiList("contracts"), apiList("contacts")]);
           M(
-            "Contrats et assurances",
+            T("Contrats et assurances"),
             '<button class="p" onclick="V.newContract()">' + ic("plus") + " Nouveau contrat</button>",
             `<div class="card flush"><div class="tw"><table><thead><tr><th>Contrat</th><th>Client</th><th>Type</th><th>Assureur</th><th class="num">Prime</th><th>Échéance</th><th>Statut</th><th></th></tr></thead><tbody>${
               l
@@ -6572,7 +6670,7 @@ td.ced input {
           const [l, c] = await Promise.all([apiList("payments"), apiList("contacts")]);
           const T = today();
           M(
-            "Paiements",
+            T("Paiements"),
             '<button class="p" onclick="V.newPayment()">' + ic("plus") + " Nouveau paiement</button>",
             `<div class="card flush"><div class="tw"><table><thead><tr><th>Libellé</th><th>Client</th><th class="num">Montant</th><th>Échéance</th><th>Payé le</th><th>Méthode</th><th>Statut</th><th></th></tr></thead><tbody>${
               l
@@ -6631,7 +6729,7 @@ td.ced input {
             { ic: "refresh", lb: "Actualiser", fn: "hardRoute()" },
             { ic: "plus", lb: "Créer un suivi", fn: "trackerWizard()", cls: "p" },
           ], "p");
-          M("Automatisations n8n", refresh, SK);
+          M(T("Automatisations n8n"), refresh, SK);
           const [s, o] = await Promise.all([api("n8n/status"), api("n8n/overview")]);
           if (o.error || s.configured === false) {
             return M(
@@ -6668,7 +6766,7 @@ td.ced input {
               .filter((x) => (x.name + x.tags.join(" ")).toLowerCase().includes(q))
               .map(
                 (x) =>
-                  `<tr class="cl" onclick="location.hash='#wf/${x.id}'"><td class="wrap"><b>${e(x.name)}</b>${x.tags.map((t) => `<span class="tag" style="margin-left:6px">${e(t)}</span>`).join("")}</td><td><span class="dot ${x.active ? "ok" : ""}"></span>${x.active ? "Actif" : "Inactif"}</td><td class="num">${x.total}</td><td>${rate(x.success, x.total)}</td><td class="num ${x.error ? "late" : ""}">${x.error}</td><td>${x.last ? sbd(x.lastStatus) + ' <small class="mut">' + ago(x.last) + "</small>" : '<span class="mut">—</span>'}</td><td class="num">${dur(x.avgMs)}</td><td class="num" onclick="event.stopPropagation()"><button class="s" onclick="trackerWizard({workflow_id:'${e(x.id)}'})">${ic("plus")} Suivi</button></td></tr>`,
+                  `<tr class="cl" onclick="location.hash='#wf/${e(x.id)}'"><td class="wrap"><b>${e(x.name)}</b>${x.tags.map((t) => `<span class="tag" style="margin-left:6px">${e(t)}</span>`).join("")}</td><td><span class="dot ${x.active ? "ok" : ""}"></span>${x.active ? "Actif" : "Inactif"}</td><td class="num">${x.total}</td><td>${rate(x.success, x.total)}</td><td class="num ${x.error ? "late" : ""}">${x.error}</td><td>${x.last ? sbd(x.lastStatus) + ' <small class="mut">' + ago(x.last) + "</small>" : '<span class="mut">—</span>'}</td><td class="num">${dur(x.avgMs)}</td><td class="num" onclick="event.stopPropagation()"><button class="s" onclick="trackerWizard({workflow_id:'${jsq(x.id)}'})">${ic("plus")} Suivi</button></td></tr>`,
               )
               .join("") || '<tr><td colspan=8 class="empty">Aucun workflow.</td></tr>';
         },
@@ -6701,7 +6799,7 @@ td.ced input {
             `<a href="#n8n"><button>${ic("back")} Retour</button></a>` +
               this.dd("ddwf", "Menu", "list", [
                 { ic: "refresh", lb: "Actualiser", fn: "hardRoute()" },
-                { ic: "plus", lb: "Créer un suivi", fn: `trackerWizard({workflow_id:'${e(id)}'})`, cls: "p" },
+                { ic: "plus", lb: "Créer un suivi", fn: `trackerWizard({workflow_id:'${jsq(id)}'})`, cls: "p" },
               ], "p"),
             `<div class="kpis">${kpi("play", ex.length, "Exécutions analysées")}${kpi("check", ex.length ? pct(ok, ex.length) + " %" : "—", "Taux de succès", "ok")}${kpi("alert", er, "Erreurs", er ? "er" : "wa")}${kpi("clock", dur(av && Math.round(av)), "Durée moyenne", "in")}</div>
   <div class="card" id="wfout"><div class="hd" style="padding:14px 20px;border-bottom:1px solid var(--line)"><div><h3>Sortie du workflow (output)</h3><div class="sub" style="margin:0">Le résultat produit par la dernière exécution — la sortie finale du workflow</div></div><div class="act"><button class="s" onclick="V.outLoad('wfoutb',WFID)" title="Actualiser la sortie">${ic("refresh")}</button></div></div><div id="wfoutb" style="padding:16px 20px"></div></div>
@@ -6722,7 +6820,7 @@ td.ced input {
               .filter((x) => !f || (f == "error" ? ["error", "crashed", "failed"].includes(x.status) : x.status == f))
               .map(
                 (x) =>
-                  `<tr class="cl" onclick="V.exec('${e(x.id)}')"><td class="mono">${e(x.id)}</td><td>${sbd(x.status)}</td><td>${fd(x.startedAt)} <small class="mut">${ago(x.startedAt)}</small></td><td class="mut">${e(x.mode)}</td><td class="num">${dur(x.ms)}</td></tr>`,
+                  `<tr class="cl" onclick="V.exec('${jsq(x.id)}')"><td class="mono">${e(x.id)}</td><td>${sbd(x.status)}</td><td>${fd(x.startedAt)} <small class="mut">${ago(x.startedAt)}</small></td><td class="mut">${e(x.mode)}</td><td class="num">${dur(x.ms)}</td></tr>`,
               )
               .join("") || '<tr><td colspan=5 class="empty">Aucune exécution.</td></tr>';
         },
@@ -6803,7 +6901,7 @@ td.ced input {
               : '<div class="mut">Ce nœud n’a produit aucun élément.</div>';
           }
           dlg(
-            `<div class="hd"><div><h3>Exécution ${e(x.id)} ${sbd(x.status)}</h3><div class="sub" style="margin:0">${fd(x.startedAt)} · ${dur(x.ms)}</div></div><button onclick="cl()">Fermer</button></div>${x.error ? alertBox("Erreur d’exécution", e(x.error), "er") : ""}<label style="padding:14px 22px 4px">Nœuds</label><div class="chips" style="padding:0 22px 14px">${names.map((k) => `<button class="${k == node ? "on" : ""}" onclick="V.execR(this.dataset.n)" data-n="${e(k)}">${e(k)} <span class="mut">${x.nodes[k].count}</span></button>`).join("")}</div>${body}${node ? `<div class="fa"><button class="p" onclick="trackerWizard({workflow_id:'${e(x.workflowId)}',node:'${e(node)}'},1)">${ic("list")} Suivre ce nœud</button></div>` : ""}`,
+            `<div class="hd"><div><h3>Exécution ${e(x.id)} ${sbd(x.status)}</h3><div class="sub" style="margin:0">${fd(x.startedAt)} · ${dur(x.ms)}</div></div><button onclick="cl()">Fermer</button></div>${x.error ? alertBox("Erreur d’exécution", e(x.error), "er") : ""}<label style="padding:14px 22px 4px">Nœuds</label><div class="chips" style="padding:0 22px 14px">${names.map((k) => `<button class="${k == node ? "on" : ""}" onclick="V.execR(this.dataset.n)" data-n="${e(k)}">${e(k)} <span class="mut">${x.nodes[k].count}</span></button>`).join("")}</div>${body}${node ? `<div class="fa"><button class="p" onclick="trackerWizard({workflow_id:'${jsq(x.workflowId)}',node:'${jsq(node)}'},1)">${ic("list")} Suivre ce nœud</button></div>` : ""}`,
             1,
           );
         },
@@ -6941,7 +7039,7 @@ td.ced input {
           const [s, l] = await Promise.all([api("settings"), api("webhook_log")]);
           const cons = s.bot_consignes || "";
           M(
-            "Consignes du chatbot",
+            T("Consignes du chatbot"),
             `<button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button>`,
             `<div class="card"><h3>${ic("bot")} Consignes du chatbot</h3><div class="sub">Ton, formations, prix, réponses aux questions fréquentes — puis « Envoyer au chatbot ».</div>
   <textarea id="botc" rows="10" placeholder="Exemple : Tu es l'assistant de [nom de l'entreprise]. Tu réponds toujours en français, avec politesse et professionnalisme. Tu présentes nos formations : nom, durée, prix. Si un client veut s'inscrire, demande son nom, son email et son téléphone. Ne promets jamais de remise sans accord…">${e(cons)}</textarea>
@@ -6978,7 +7076,7 @@ td.ced input {
           const A = CFG.agents || [];
           if (!CFG.chat || !A.length)
             return M(
-              "Assistant IA",
+              T("Assistant IA"),
               "",
               `<div class="card">Ajoute dans Coolify <code>CHAT_WEBHOOK_URL</code> (webhook n8n), ou bien <code>LIBRECHAT_URL</code>, <code>LIBRECHAT_API_KEY</code> et <code>AGENTS</code> (Nom=agent_id;Nom2=agent_id2), puis redéploie.</div>`,
             );
@@ -7001,7 +7099,7 @@ td.ced input {
           const H = CH[a];
           window._MSG = H.map((x) => x.content);
           M(
-            "Assistant IA",
+            T("Assistant IA"),
             "",
             `<div class="aiwrap"><aside class="aiside"><button class="ainew" onclick="V.newSess()">${ic("plus")} Nouvelle conversation</button><div class="ailist" id="ailist"><div class="ailab">Conversations</div><div class="mut" style="padding:4px 10px;font-size:12px">Chargement…</div></div><div style="border-top:1px solid var(--line);padding:10px 14px"><small class="mut" style="font-size:11px;display:block;line-height:1.6">Les conversations sont enregistrées automatiquement dans le CRM.</small></div></aside><div class="aichat"><div class="aihead"><span class="aisel aiagent"><img src="${AI_LOGO}" alt="" draggable="false"><b>${AI_NM}</b><i class="aidot"></i></span><span class="ainote">L'assistant peut faire des erreurs — vérifiez les informations importantes.</span></div><div id="msgs2"><div class="aw" id="aw">${H.length ? H.map((m, i) => V.bub(m, i)).join("") : V.empty()}</div></div><div class="ainput"><form class="aib" onsubmit="V.send(event)"><textarea id="q" rows="1" placeholder="Écrivez votre message… Entrée pour envoyer · Maj+Entrée : nouvelle ligne" oninput="V.grow(this)" onkeydown="if(event.key=='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea><button class="snd" id="sb" disabled title="Envoyer">${ic("send")}</button></form></div></div></div>`,
           );
@@ -7043,7 +7141,7 @@ td.ced input {
                 ? list
                     .map(
                       (x) =>
-                        `<div class="aisess${String(x.session) == V.sess(CUR) ? " on" : ""}" onclick="V.openSess('${e(String(x.session))}')"><b>${e(String(x.preview || "").slice(0, 42) || "Sans titre")}</b><small>${x.n} message(s) · ${ago(x.last)}</small></div>`,
+                        `<div class="aisess${String(x.session) == V.sess(CUR) ? " on" : ""}" onclick="V.openSess('${jsq(String(x.session))}')"><b>${e(String(x.preview || "").slice(0, 42) || "Sans titre")}</b><small>${x.n} message(s) · ${ago(x.last)}</small></div>`,
                     )
                     .join("")
                 : '<div class="mut" style="padding:4px 10px;font-size:12px">Aucune conversation enregistrée.</div>');
@@ -7178,7 +7276,7 @@ td.ced input {
         async memoire() {
           const s = await api("chat/sessions");
           M(
-            "Mémoire IA",
+            T("Mémoire IA"),
             `<span class="bd nd">${Array.isArray(s) ? s.length : 0} conversation(s)</span>`,
             `<div class="card flush"><div class="tw"><table><thead><tr><th>Agent</th><th>Session</th><th class="num">Messages</th><th>Dernier</th><th>Aperçu</th><th></th></tr></thead><tbody>${(Array.isArray(s) ? s : []).map((x) => `<tr><td>${e(V.nm(x.agent))}</td><td class="mono">${e(x.session)}</td><td class="num">${x.n}</td><td>${fd(x.last)}</td><td class="wrap mut">${e(String(x.preview || "").slice(0, 70))}</td><td class="num"><button class="s" data-a="${e(x.agent)}" data-s="${e(x.session)}" onclick="V.memV(this.dataset.a,this.dataset.s)">Voir</button> <button class="g d s" data-a="${e(x.agent)}" data-s="${e(x.session)}" onclick="V.memD(this.dataset.a,this.dataset.s)">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=6 class="empty">Aucune conversation.</td></tr>'}</tbody></table></div></div>`,
           );
@@ -7206,7 +7304,7 @@ td.ced input {
         async sites() {
           const l = await api("links");
           M(
-            "Sites et apps",
+            T("Sites et apps"),
             `<button class="p" onclick="V.newLink()">${ic("plus")} Lien</button>`,
             `<div class="grid">${l.map((x) => `<div class="card"><h3><a href="${e(x.url)}" target="_blank" rel="noopener" style="color:var(--ac);text-decoration:none">${e(x.title)}</a></h3><div class="sub">${e(x.category)}</div><button class="s d" onclick="del('links',${x.id})">Retirer</button></div>`).join("") || '<div class="card">Ajoute tes sites, formulaires, n8n, Chatwoot, Odoo…</div>'}</div>`,
           );
@@ -7246,7 +7344,7 @@ td.ced input {
         },
         async users() {
           M(
-            "Utilisateurs",
+            T("Utilisateurs"),
             this.dd("ddusr", "Nouveau", "plus", [{ ic: "plus", lb: "Créer un utilisateur", fn: "V.usrNew()", cls: "p" }], "p"),
             SK,
             "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.",
@@ -7254,7 +7352,7 @@ td.ced input {
           const l = await apiList("users");
           window._USERS = l;
           M(
-            "Utilisateurs",
+            T("Utilisateurs"),
             this.dd("ddusr", "Nouveau", "plus", [{ ic: "plus", lb: "Créer un utilisateur", fn: "V.usrNew()", cls: "p" }], "p"),
             l.map((u) => this.usrRow(u)).join("") || alertBox("Aucun compte", '<p class="mut">Créez ici les comptes de votre équipe. Votre propre compte administrateur est toujours conservé.</p>'),
             "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.",
@@ -7345,9 +7443,10 @@ td.ced input {
           const nav = (id, lb) =>
             `<button onclick="document.getElementById('${id}').scrollIntoView({behavior:'smooth'})">${lb}</button>`;
           M(
-            "Paramètres",
+            T("Paramètres"),
             "",
             `${brandCards()}
+  ${langCard()}
   <div class="card"><h3>Toutes les connexions du CRM</h3><div class="sub">Un seul endroit pour tout relier : votre formulaire, vos alertes créées dans n8n, l'API CRM pour n8n, vos agents IA (MCP) et votre chatbot. Copiez l'adresse de la rubrique, collez-la dans n8n ou votre outil — c'est tout.</div><div class="chips" style="margin-top:8px">${nav("cx-a", "1 · Webhook Contact")}${nav("cx-b", "2 · Webhook Alertes (n8n)")}${nav("cx-c", "3 · API CRM")}${nav("cx-d", "4 · MCP agents IA")}${nav("cx-e", "5 · Chatbot")}${nav("cx-w", "6 · WhatsApp (WAHA)")}</div></div>
 
   <div class="card" id="cx-a"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>1 · Webhook Contact — connecter mon formulaire</h3><div class="sub" style="margin:0">Collez cette adresse dans le webhook de votre formulaire : chaque inscription crée le contact ici, rangé dans le bon dossier.</div></div><div class="act" style="display:flex;gap:8px"><button class="s" onclick="copyTxt(CFG.contactHookUrl,'Adresse copiée')">${ic("copy")} Copier</button><button class="s" title="Génère une nouvelle adresse — l'ancienne ne fonctionnera plus" onclick="V.hkRegen()">${ic("refresh")} Régénérer</button></div></div>
@@ -7392,6 +7491,7 @@ td.ced input {
 
   <div class="card" id="cx-w"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>6 · WhatsApp — votre conteneur WAHA</h3><div class="sub" style="margin:0">Le CRM envoie vos messages via votre conteneur <b>WAHA</b> déjà déployé et reçoit les réponses par webhook. Ouvrez l'onglet <b>WhatsApp</b> (menu Outils) pour discuter avec vos clients : historique par contact, notifications 🔔 et envoi depuis les fiches.</div></div><div class="act" style="display:flex;gap:8px"><a href="#wa" style="text-decoration:none"><button class="p">${ic("wa")} Ouvrir WhatsApp</button></a></div></div>
   <div style="padding:2px 20px 14px" id="cx-wstat">${SK}</div>
+  <div style="padding:0 20px 14px"><div class="alert wa">${ic("alert")}<div><b>⚠️ WAHA n'est pas l'API officielle de WhatsApp</b><span style="font-size:12.5px;color:var(--mu);display:block">WAHA pilote WhatsApp Web automatiquement : pratique et gratuit, mais <b>non officiel</b> — Meta peut bloquer le numéro utilisé. Recommandations anti-blocage : utilisez un numéro « réchauffé » (usage normal pendant 2 semaines avant vos premiers envois), restez sous <b>~50 messages/jour</b> au début, respectez <b>1 message toutes les 10 s minimum</b> (20–30 s si le numéro a moins de 2 semaines), écrivez d'abord à des contacts qui vous connaissent, variez le contenu des messages, et arrêtez tout si les réponses sont nulles ou si WhatsApp affiche un avertissement. Pour un usage professionnel à volume élevé, activez l'<b>API officielle WhatsApp Business Cloud</b> (Meta) : variables Coolify <code>WA_CHANNEL=cloud</code> + <code>WA_CLOUD_TOKEN</code> (jeton d'accès Meta) + <code>WA_CLOUD_PHONE_ID</code> (identifiant du numéro) puis redéployez — les envois passent alors par les serveurs de Meta, sans risque de blocage du numéro. Les deux canaux utilisent les mêmes conversations et le même historique dans le CRM.</span></div></div></div>
   <details class="doc"><summary>Branchement — 2 variables Coolify + 1 webhook</summary><div class="dc"><p><b>1. Dans Coolify (conteneur CRM)</b>, ajoutez :</p><p><code>WAHA_URL</code> = adresse interne de votre WAHA (ex. <code>http://waha:3000</code> — si WAHA est sur le même serveur Coolify, utilisez le nom du conteneur pour éviter le DNS public) · <code>WAHA_API_KEY</code> = clé définie dans WAHA (variable <code>WAHA_API_KEY</code> du conteneur WAHA), si définie · <code>WAHA_SESSION</code> = nom de la session (défaut <code>default</code>).</p><p><b>2. Redéployez le CRM</b> — l'onglet WhatsApp affiche l'état de la session (« connectée » = QR scanné dans le dashboard WAHA).</p><p><b>3. Pour recevoir les réponses</b> : dans WAHA, réglez <code>WHATSAPP_HOOK_URL</code> = l'adresse affichée par le bouton « Webhook réception » de l'onglet WhatsApp, et <code>WHATSAPP_HOOK_EVENTS</code> = <code>message</code>. Chaque message reçu crée une notification 🔔 et l'historique complet — si le numéro correspond à un client, l'activité apparaît sur sa fiche.</p><p class="mut">Détail technique : l'envoi utilise <code>POST {WAHA_URL}/api/sendText</code> avec les identifiants WhatsApp standard (<code>213xxxxxxx@c.us</code>) — le CRM normalise automatiquement les numéros des contacts.</p></div></details></div>
 
   <div class="card"><h3>Connexion n8n (tableau de bord)</h3><div class="sub">Lecture des workflows et exécutions via l'API publique n8n</div><p>${s && s.configured ? (s.ok ? '<span class="pill ok"><span class="dot ok"></span>Connecté</span>' : '<span class="pill er"><span class="dot er"></span>Erreur</span>') : '<span class="pill wa"><span class="dot wa"></span>Non configuré</span>'} <code>${e(s && s.base || "N8N_URL manquant")}</code></p>${s && s.error ? `<p class="late">${e(s.error)}</p>` : ""}<p class="mut">Variables Coolify : <code>N8N_URL</code> · <code>N8N_API_KEY</code>. Astuce vitesse : si n8n est sur le même serveur Coolify, utilisez l'URL interne Docker (ex. <code>http://n8n:5678</code>) pour éviter DNS public et TLS.</p></div>
@@ -7427,7 +7527,7 @@ td.ced input {
           const tot = (j && j.counts && j.counts.total) || rows.reduce((t, x) => t + (x.size || 0), 0);
           const mois = rows.filter((x) => new Date(x.created) > new Date(Date.now() - 30 * 864e5)).length;
           M(
-            "Documents",
+            T("Documents"),
             `<button class="p" onclick="V.docsPick()">${ic("up")} Téléverser</button>`,
             `<div class="kpis">
               <div class="kpi"><div class="ico">${ic("folder")}</div><div><b>${nb(rows.length)}</b><small>Document${rows.length > 1 ? "s" : ""} stocké${rows.length > 1 ? "s" : ""}</small></div></div>
@@ -7503,7 +7603,7 @@ td.ced input {
         async wa(chat) {
           clearInterval(window._WAPOLL);
           M(
-            "WhatsApp",
+            T("WhatsApp"),
             `<button class="p" onclick="V.waNew()">${ic("plus")} Nouvelle conversation</button><button class="s" title="Rafraîchir" onclick="route()">${ic("refresh")}</button>`,
             `<div class="wastat" id="wastat">${SK}</div><div class="wapage" id="wapage"><div class="walist" id="walist"><div class="sk" style="height:80px"></div></div><div class="waconv" id="waconv"><div class="waehint big">${ic("wa")}<b>Sélectionnez une conversation</b><span class="mut">ou commencez-en une avec « Nouvelle conversation ».</span></div></div></div>`,
           );
@@ -7572,7 +7672,7 @@ td.ced input {
             w.scrollTop = st;
             return;
           }
-          w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${e(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
+          w.innerHTML = chats.map((c) => `<div class="waitem${window._WACHAT === c.chat ? " on" : ""}" data-chat="${e(c.chat)}" onclick="location.hash='#wa/'+encodeURIComponent('${jsq(c.chat)}')"><div class="waav">${e(((c.name || "?").trim()[0] || "?").toUpperCase())}</div><div class="wamid"><div class="wanm">${e(c.name || c.chat.split("@")[0])}</div><div class="wapv">${e(c.preview || "Aucun message")}</div></div><div class="wameta"><span class="mut" style="font-size:11px">${c.last ? ago(c.last) : ""}</span>${c.n ? `<span class="wabdg">${nb(c.n)}</span>` : ""}</div></div>`).join("");
           w.scrollTop = st;
         },
         waOpen(chat) {
@@ -7875,7 +7975,7 @@ td.ced input {
         // ===== v5.17 : Journal des erreurs système (admin) =====
         async logs() {
           M(
-            "Journal des erreurs",
+            T("Journal des erreurs"),
             `<button class="s" onclick="route()">${ic("refresh")} Actualiser</button><button class="d" onclick="V.logsClear()" title="Effacer toutes les entrées">${ic("trash")} Vider</button>`,
             `<div id="logbody"><div class="sk" style="height:220px"></div></div>`,
           );
@@ -7932,6 +8032,94 @@ td.ced input {
           window._WAERR = null;
           toast("Journal vidé");
           V.logsRender();
+        },
+        // ===== v5.24 : devis & factures — formulaire avec éditeur de lignes, PDF et envoi par email =====
+        _invItems: [],
+        invForm(cid, type = "devis", editId = null) {
+          (async () => {
+            let inv = { type, tva: 19, status: "brouillon", items: [{ desc: "", qty: 1, price: "" }] };
+            if (editId) {
+              const x = await api("invoices/" + editId);
+              if (x && !x.error) {
+                inv = x;
+                try { inv.items = JSON.parse(x.items || "[]"); } catch { inv.items = []; }
+              }
+            }
+            V._invItems = Array.isArray(inv.items) && inv.items.length ? inv.items : [{ desc: "", qty: 1, price: "" }];
+            dlg(`<form id="invf"><div class="dhead"><div><h3>${editId ? "Modifier le document" : inv.type === "facture" ? "Nouvelle facture" : "Nouveau devis"}</h3><div class="sub">Le PDF professionnel (logo, coordonnées, TVA, total, conditions) est généré automatiquement.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <label>Type de document</label><select id="ivt"><option value="devis"${inv.type !== "facture" ? " selected" : ""}>Devis</option><option value="facture"${inv.type === "facture" ? " selected" : ""}>Facture</option></select>
+  <label>Statut</label><select id="ivs">${["brouillon", "envoyé", "payé", "annulé"].map((st) => `<option value="${st}"${st === (inv.status || "brouillon") ? " selected" : ""}>${st}</option>`).join("")}</select>
+  <label>TVA (%)</label><input id="ivv" type="number" min="0" max="100" step="0.5" value="${e(String(inv.tva ?? 19))}">
+  <label style="margin-top:8px">Lignes du document (désignation, quantité, prix unitaire)</label>
+  <div id="invitems"></div>
+  <button type="button" class="s" onclick="V.invAdd()">${ic("plus")} Ajouter une ligne</button>
+  </div><div class="fa"><button type="button" class="s" onclick="cl()">Annuler</button><button class="p">${ic("check")} Enregistrer</button></div></form>`, 1);
+            V.invRender();
+            $("#invf").onsubmit = async (ev) => {
+              ev.preventDefault();
+              const items0 = (V._invItems || []).filter((x) => String(x.desc || "").trim());
+              if (!items0.length) return toast("Ajoutez au moins une ligne avec une désignation");
+              const payload = { type: $("#ivt").value, status: $("#ivs").value, tva: +$("#ivv").value || 0, contact_id: cid || null, items: items0 };
+              const r = editId ? await api("invoices/" + editId, "PUT", payload) : await api("invoices", "POST", payload);
+              if (r && r.error) return toast("Erreur : " + r.error);
+              toast(editId ? "Document modifié" : "Document créé — " + (r.number || ""));
+              cl();
+              route();
+            };
+          })();
+        },
+        invRender() {
+          const w = document.getElementById("invitems");
+          if (!w) return;
+          w.innerHTML = (V._invItems || []).map((x, i) => `<div style="display:grid;grid-template-columns:1fr 70px 108px 34px;gap:8px;margin-bottom:8px"><input placeholder="Désignation" value="${e(x.desc || "")}" oninput="V._invItems[${i}].desc=this.value"><input type="number" min="0" step="1" placeholder="Qté" value="${e(String(x.qty ?? 1))}" oninput="V._invItems[${i}].qty=+this.value||0"><input type="number" min="0" step="0.01" placeholder="Prix" value="${e(String(x.price ?? ""))}" oninput="V._invItems[${i}].price=+this.value||0"><button type="button" class="g d s" title="Retirer cette ligne" onclick="V._invItems.splice(${i},1);V.invRender()">${ic("x")}</button></div>`).join("");
+        },
+        invAdd() { (V._invItems = V._invItems || []).push({ desc: "", qty: 1, price: "" }); V.invRender(); },
+        async invEmail(id) {
+          if (!confirm("Envoyer ce document en PDF par email au client ?")) return;
+          toast("Envoi en cours…");
+          const r = await api("invoices/" + id + "/email", "POST", {});
+          if (r && r.error) return toast("Échec : " + r.error);
+          toast("Document envoyé à " + (r.to || "le client"));
+          route();
+        },
+        // ===== v5.24 : assistant de première installation =====
+        setupWizard() {
+          dlg(`<form id="wzf"><div class="dhead"><div><h3>Bienvenue dans votre CRM — configuration en 2 minutes</h3><div class="sub">Personnalisez l'application, sécurisez votre compte administrateur, puis connectez email et WhatsApp pas à pas depuis Paramètres.</div></div><button type="button" class="g d s" title="Plus tard" onclick="sessionStorage.setupSkip='1';cl()">${ic("x")}</button></div><div class="dbody">
+  <label>Nom de l'entreprise (affiché dans toute l'application)</label><input id="wzc" placeholder="Ma société" value="${e(CFG.company || "")}" required>
+  <label style="margin-top:8px">Logo (optionnel — apparaît aussi sur les devis et factures)</label><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><label class="s" style="cursor:pointer;padding:8px 12px">${ic("up")} Choisir une image<input type="file" accept="image/png,image/jpeg,image/webp" hidden onchange="V.wzLogo(this.files[0])"></label><img id="wzlp" src="${e(CFG.logo || "")}" alt="" style="display:${CFG.logo ? "" : "none"};width:44px;height:44px;object-fit:contain;border:1px solid var(--line);border-radius:10px;background:var(--sf);padding:3px"></div>
+  <label style="margin-top:10px">Nouveau mot de passe administrateur <span class="mut" style="font-weight:400">(6 caractères minimum — remplace celui affiché une fois dans les logs)</span></label><input id="wzp" type="password" autocomplete="new-password" minlength="6" required>
+  <label>Confirmation du mot de passe</label><input id="wzp2" type="password" autocomplete="new-password" required>
+  <label style="margin-top:8px">Coordonnées de l'entreprise (affichées sur les devis et factures)</label><input id="wze" placeholder="Email — ex. contact@monentreprise.dz" value="${e(CFG.companyEmail || "")}"><input id="wzt" placeholder="Téléphone" value="${e(CFG.companyPhone || "")}" style="margin-top:8px"><textarea id="wza" rows="2" placeholder="Adresse complète" style="margin-top:8px">${e(CFG.companyAddress || "")}</textarea>
+  <div class="alert in" style="margin-top:12px">${ic("shield")}<div><b>Après l'enregistrement</b><span style="font-size:12.5px;color:var(--mu);display:block">Ouvrez Paramètres pour connecter pas à pas : 1 · Webhook Contact, Email (Réglages de la boîte), 6 · WhatsApp et le reste. Le fichier « n8n-envois-masse.json » est fourni pour les gros envois.</span></div></div>
+  </div><div class="fa"><button type="button" class="s" onclick="sessionStorage.setupSkip='1';cl()">Plus tard</button><button class="p">${ic("check")} Terminer la configuration</button></div></form>`, 1);
+          $("#wzf").onsubmit = async (ev) => {
+            ev.preventDefault();
+            if ($("#wzp").value !== $("#wzp2").value) return toast("Les deux mots de passe ne correspondent pas");
+            const r = await api("setup", "POST", { company: $("#wzc").value.trim(), logo: V._wzLogo || "", adminPass: $("#wzp").value, company_email: $("#wze").value.trim(), company_phone: $("#wzt").value.trim(), company_address: $("#wza").value.trim() });
+            if (r && r.error) return toast("Erreur : " + r.error);
+            cl();
+            toast("Configuration terminée — bienvenue !");
+            setTimeout(() => location.reload(), 700);
+          };
+        },
+        wzLogo(f0) {
+          if (!f0) return;
+          const r = new FileReader();
+          r.onload = () => {
+            const img = new Image();
+            img.onload = () => {
+              const c = document.createElement("canvas"), S = 180, sc = Math.min(1, S / Math.max(img.width, img.height));
+              c.width = Math.max(1, Math.round(img.width * sc));
+              c.height = Math.max(1, Math.round(img.height * sc));
+              c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+              const dt = c.toDataURL("image/png");
+              const im = document.getElementById("wzlp");
+              if (im) { im.src = dt; im.style.display = ""; }
+              V._wzLogo = dt;
+            };
+            img.src = r.result;
+          };
+          r.readAsDataURL(f0);
         },
       };
     </script>
@@ -8486,7 +8674,7 @@ td.ced input {
       function th() {
         const d = document.documentElement.dataset.theme == "dark";
         $("#tgi").innerHTML = ic(d ? "sun" : "moon");
-        $("#tgt").textContent = d ? "Mode clair" : "Mode sombre";
+        $("#tgt").textContent = d ? T("Mode clair") : T("Mode sombre");
       }
       addEventListener("hashchange", route);
       // ===== v4.2 : barre latérale réductible + menu mobile interactif =====
@@ -8494,7 +8682,7 @@ td.ced input {
         document.documentElement.dataset.sb = on ? "1" : "0";
         localStorage.sbmin = on ? "1" : "0";
         const t = $("#sbt2");
-        if (t) t.textContent = on ? "Déplier le menu" : "Réduire le menu";
+        if (t) t.textContent = on ? T("Déplier le menu") : T("Réduire le menu");
       };
       const sbM = (on) => {
         const a = document.querySelector("aside"),
@@ -8535,11 +8723,12 @@ td.ced input {
         },
         { passive: true },
       );
-      $("#setl").innerHTML = ic("set") + "<span>Paramètres</span>";
+      $("#setl").innerHTML = ic("set") + "<span>" + T("Paramètres") + "</span>";
       $("#setl").title = "Paramètres";
       $("#sbi").innerHTML = ic("back");
-      if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = "Déplier le menu"; }
+      if (document.documentElement.dataset.sb == "1") { const t = $("#sbt2"); if (t) t.textContent = T("Déplier le menu"); }
       $("#lgi").innerHTML = ic("out");
+      try { applyLang(); } catch {} // v5.24 : applique la langue mémorisée au chrome
       // v5.6 : thème clair par défaut (design minimaliste) — le bouton Mode sombre/clair reste disponible et chaque choix est mémorisé
       try {
         const t0 = localStorage.t;
@@ -8548,6 +8737,10 @@ td.ced input {
       } catch {}
       th();
       (async () => {
+        // v5.24 : service worker (PWA) — installe l'application sur téléphone, page hors-ligne
+        if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+          try { navigator.serviceWorker.register("/sw.js").catch(() => {}); } catch {}
+        }
         // v5.4 : l'identité (rôle + rubriques autorisées) est chargée AVANT le menu et la première page
         try {
           const me = await api("auth/me");
@@ -8557,6 +8750,9 @@ td.ced input {
         acctUpd();
         const c = await api("config").catch(() => ({}));
         CFG = c;
+        // v5.24 : assistant de première installation — nom d'entreprise, logo, nouveau mot de passe admin,
+        // coordonnées pour les devis/factures ; les connexions email/WhatsApp se font pas à pas dans Paramètres.
+        if (c.setupPending && ME.admin && !sessionStorage.setupSkip) setTimeout(() => { try { V.setupWizard(); } catch {} }, 500);
         if (c.n8n && can("n8n")) api("n8n/workflows").catch(() => {}); // préchauffe : la fenêtre « Nouveau suivi » s'ouvre instantanément
         $("#co").textContent = c.company || "CRM";
         $("#lg").innerHTML = c.logo ? `<img src="${e(c.logo)}" alt="logo">` : (c.company || "C").trim()[0].toUpperCase();

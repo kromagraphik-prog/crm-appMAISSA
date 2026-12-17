@@ -1,0 +1,134 @@
+# RAPPORT v5.24 — Sécurité, qualité, fonctions pour vendre
+
+**Date : 16 décembre 2026 · Version : 5.24.0 (construite sur 5.23.0) · Toutes les fonctions existantes sont conservées**
+
+Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `src/` ✔ · `npm test` : **29/29 tests passent** ✔ · démarrage réel testé (SQLite et logique PostgreSQL inchangée) ✔ · interface re-vérifiée après chaque modification (5 blocs `<script>` syntaxiquement valides) ✔.
+
+---
+
+## PHASE 1 — SÉCURITÉ (priorité maximale)
+
+### 1.1 Mots de passe et clé API par défaut supprimés
+- `resolveSecrets()` (server.mjs) s'exécute **après l'ouverture de la base, avant la création des comptes et avant le démarrage du serveur** : aucune requête ne peut être servie avec des identifiants connus.
+- `ADMIN_PASS` absente ou `admin` → mot de passe fort généré (`crypto.randomBytes(12).base64url`, 16 caractères), **affiché une seule fois** dans les logs (encadré), **persisté** dans `settings.admin_pass_generated`. Si le compte admin utilise encore « admin », son mot de passe est mis à jour automatiquement.
+- `API_KEY` absente ou `change-me` → clé de 48 caractères hexadécimaux générée, affichée une seule fois, persistée dans `settings.api_key_generated`.
+- Les secrets générés ne sont **jamais renvoyés** : exclus de `/api/settings`, de `/api/export` et de tout endpoint.
+- Le « secours » de connexion admin (identifiants résolus au démarrage) est **désactivé dès que le mot de passe réel du compte admin change** (page Utilisateurs).
+
+### 1.2 Secret de session
+- Fin de la dérivation depuis `ADMIN_USER + ADMIN_PASS` (qui invalidait les sessions à chaque changement de mot de passe).
+- Nouvelle source : `SECRET_KEY` (variable Coolify) **ou** secret aléatoire de 48 octets généré une fois et persisté dans `settings.auth_secret`.
+- Changer le mot de passe admin n'invalide plus les sessions ; les sessions survivent aux redéploiements (SQLite/PostgreSQL).
+
+### 1.3 Limitation des tentatives de connexion
+- `loginGuard` : 5 échecs max par **IP + identifiant** sur 15 minutes (IP réelle via `x-forwarded-for` derrière le proxy Coolify) → **HTTP 429** + en-tête `Retry-After` + message « Trop de tentatives de connexion. Réessayez dans X minute(s). »
+- Chaque blocage est **journalisé dans le Journal des erreurs** (source « Connexion ») ; chaque échec aussi (avec l'IP). Compteur remis à zéro au succès. Garde-fou mémoire (5 000 clés max).
+
+### 1.4 En-têtes de sécurité
+Appliqués **à toutes les réponses** (HTML, JSON, PDF, icônes…) :
+- `Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'` — **ne casse ni les scripts inline existants, ni Poppins/Inter (polices Google), ni les logos en data:URL**.
+- `X-Frame-Options: DENY` · `X-Content-Type-Options: nosniff` · `Referrer-Policy: same-origin`.
+- `Strict-Transport-Security: max-age=15552000; includeSubDomains` si `x-forwarded-proto: https` ou socket TLS directe.
+
+### 1.5 Clé API dans l'URL
+- `?key=` / `?token=` **conservés** là où c'est indispensable (webhooks formulaire/alertes/backup/WAHA, MCP, téléchargement de sauvegardes par n8n) mais **marqués dépréciés** : avertissement dans les logs (une fois/heure) + mention dans `/api/config` (`keyUrlDeprecated`) et dans le README.
+- `Authorization: Bearer` fonctionne partout où la clé est acceptée (c'était déjà le cas, c'est maintenant la voie recommandée).
+- **Masquage** : `maskKey()` applique la clé et `?key=/?token=` → `***` dans `console.error` des erreurs serveur et dans le Journal des erreurs (`logSys`).
+
+### 1.6 Audit XSS — endroits corrigés (liste complète)
+Le fichier `index.html` compte **82 usages de `innerHTML`** ; tous ont été passés en revue. La fonction d'échappement globale `e()` existante couvrait déjà la grande majorité ; corrections réelles :
+1. `V.aiSess()` — sessions IA de la base (dérivées d'emails) injectées dans `onclick="V.openSess('…')"` → **jsq()**.
+2. `V.waRender()` — identifiant de conversation WhatsApp dans `onclick` → **jsq()**.
+3. `V.wfFilter()` — **deux** trous : id de workflow n8n dans `onclick="trackerWizard({workflow_id:'…'})"` **et** `location.hash='#wf/${x.id}'` **non échappé du tout** → échappé.
+4. `V.wf()` — id de workflow (venant de l'URL) dans le menu déroulant → **jsq()**.
+5. `V.exFilter()` — id d'exécution n8n dans `onclick="V.exec('…')"` → **jsq()**.
+6. `V.execR()` — workflowId + nœud dans `onclick` → **jsq()**.
+7. Page de connexion (server.mjs) — logo de l'entreprise injecté sans échappement dans `innerHTML='<img src="'+c.logo+'"'` → échappement `& " <`.
+8. Signatures email (server.mjs) — HTML de la signature **nettoyé** par `sanitizeHtml()` avant tout envoi (suppression de `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, attributs `on*`, URLs `javascript:`/`vbscript:`).
+- Corps des emails reçus : stockés en **texte brut** dès la réception (`partText()` retire scripts/styles/balises) et affichés **échappés** (`e(x.body)`) — vérifié, aucun rendu HTML brut des messages entrants. Une option « iframe sandbox » n'était donc pas nécessaire.
+- Nouvelle fonction unique `jsq()` (échappement double contexte HTML + chaîne JS) documentée à côté de `e()`.
+
+### 1.7 Audit SQL — identifiants dynamiques
+- Points vérifiés : `${t}`/`${r}` du CRUD générique (derrière `F[r]`), `k.map(f => f + '=?')` (colonnes filtrées par `FA[t]`), `WHERE id IN (${ids…})` (ids `parseInt`-filtrés), `LIMIT ${lim}` (numérique via `Math.min`), noms de colonnes personnalisées (paramétrés), dump PostgreSQL (identifiants issus du catalogue système, quotés par `qIdent`).
+- Ajout d'un **garde strict** : `IDENT` (regex `^[a-z_][a-z0-9_]*$`) + `identOk(t)` appliqué au début de `insert()` et `update()` ; toute table hors liste blanche lève une erreur avant toute construction SQL.
+
+### 1.8 CSRF
+- `csrfOk()` : pour POST/PUT/DELETE authentifiés **par cookie uniquement** (jamais pour `Authorization: Bearer` ni `?key=`), l'`Origin` (sinon `Referer`) doit correspondre à l'hôte servi **ou** à `PUBLIC_URL` → sinon **403**. Client sans origine (curl, n8n, scripts) : passe. Testé : origine étrangère → 403, même origine → 200.
+
+---
+
+## PHASE 2 — BUILD ET QUALITÉ
+
+### 2.9 Dockerfile
+- `COPY package.json package-lock.json` + **`npm ci --omit=dev`** (builds reproductibles).
+- **Utilisateur non-root** (`USER node`, `/data` et `/app` chownés avant).
+- Healthcheck conservé ; `src/`, PWA (manifest, sw.js, offline.html, icônes) et workflows n8n copiés ; `node --check` sur le serveur **et chaque module** au build.
+
+### 2.10 Tests automatiques (`tests/` — `npm test`, node:test, zéro dépendance)
+- **Unitaires** (`tests/security.test.mjs`) : scrypt (bon/mauvais mot de passe, sels uniques), blocage après 5 échecs + remise à zéro, `sanitizeHtml` (scripts/iframes/on*/javascript: y compris obfusqués), masquage de clé, `wahaChatId`/`digitsOf`/`persTxt`/`waMsgNorm`, analyse multipart, `htmlText`/`encWord`/`qpEnc`/`smtpBuild`/`mailParse` (accents RFC 2047 + apostrophe U+2019), ZIP (signatures + CRC-32 de référence), CSP.
+- **Intégration** (`tests/integration.test.mjs`) : le **vrai serveur** démarre sur un port de test avec **WAHA simulé** (serveur HTTP mock) : en-têtes de sécurité, HSTS en HTTPS, connexion (401 puis cookie), 401 sans auth, Bearer accepté, **CRUD contacts complet**, **CSRF 403**, **429 après 5 échecs**, **permissions par rôle** (utilisateur limité → 403 sur Utilisateurs/Journal/Sauvegarde/Contacts ; utilisateur par défaut → Contacts OK), **envoi groupé WhatsApp mocké** (2 envois personnalisés {prenom}, ignorés sans numéro), **sauvegarde créée et fichier présent**.
+- Résultat : **29/29 passent**.
+
+### 2.11 Découpage en modules (comportement inchangé)
+- `src/security.mjs`, `src/db.mjs`, `src/mime.mjs`, `src/wahatools.mjs`, `src/zip.mjs`, `src/pdf.mjs` (voir §3.13). `server.mjs` conserve le serveur HTTP, toutes les routes et l'orchestration (entraînement : séparer les routes entrelacées aurait été risqué en une fois — c'est l'étape suivante logique, module par module, avec les tests comme filet).
+- Vérifié après découpage : `node --check` partout, démarrage réel, login/CRUD/sauvegarde re-testés.
+
+### 2.12 n8n-envois-masse.json
+- **Présent et valide dans le paquet v5.23** (10 nœuds, JSON analysé avec succès) — le README le citait à raison. Il est désormais **embarqué dans l'image Docker** (avec `n8n-autobackup.json`) et whitelisté dans `.dockerignore`, pour ne plus jamais manquer.
+
+---
+
+## PHASE 3 — FONCTIONS POUR POUVOIR VENDRE
+
+### 3.13 PDF devis/factures
+- `src/pdf.mjs` : générateur **PDF 1.4 sans aucune dépendance** — logo de l'entreprise (JPEG ou **PNG avec transparence** décodé et ré-encodé, sinon monogramme), coordonnées, bloc client, table des lignes avec **pagination** (15 lignes/page), **TVA réglable**, Total HT/TVA/Total TTC, **conditions de paiement**, numéro + date + échéance, pied de page. Encodage WinAnsi (accents français).
+- Endpoints : `POST /api/invoices` (numéro auto `DEV-2026-0001`/`FAC-2026-0001`, total recalculé côté serveur), `PUT`, `GET` (liste filtrée par contact), `DELETE` (CRUD générique avec audit + webhooks), **`GET /api/invoices/:id/pdf`** (Télécharger PDF), **`POST /api/invoices/:id/email`** (envoi SMTP avec le PDF en pièce jointe, passage auto au statut « envoyé », activité sur la fiche). Spécification `/openapi.json` à jour pour n8n/agents.
+- Interface : carte **« Devis & Factures »** sur chaque fiche client (liste avec statut/montant/TVA, boutons **Télécharger PDF**, **Envoyer par email**, modifier, supprimer, **Nouveau devis**, **Nouvelle facture** avec éditeur de lignes). Permissions : rubrique **Contacts**.
+- Coordonnées de l'entreprise : Paramètres/assistant (settings `company_email`, `company_phone`, `company_address`, `invoice_terms`).
+- Vérifié : PDF généré, rendu et contrôlé visuellement (logo, table, totaux exacts : 67 000,50 HT / 12 730,10 TVA 19 % / 79 730,60 TTC).
+
+### 3.14 PWA
+- `manifest.webmanifest` (icônes any + maskable 192/512, raccourcis Contacts/Email/WhatsApp), `sw.js` (précache, navigation réseau→cache→hors-ligne, API GET réseau→cache, POST jamais interceptés), `offline.html` stylée, icônes générées.
+- `index.html` : liens manifeste/icônes/theme-color + enregistrement du service worker ; serveur : routes `/manifest.webmanifest`, `/sw.js` (`Service-Worker-Allowed: /`), `/offline.html`, `/icons/*`.
+
+### 3.15 Multilingue
+- Dictionnaire `I18N` (fr défaut, **en**, **ar**), `T()` sur le menu latéral, les titres de pages, les boutons courants et le chrome ; sélecteur **Paramètres → Langue de l'interface** (mémorisé localStorage + serveur) ; **RTL complet pour l'arabe** (`dir="rtl"` + CSS dédié : barre latérale, tableaux, bulles WhatsApp, code/inputs en LTR).
+- Décision assumée : les textes **de fond** (formulaires détaillés, textes d'aide longs) restent français dans cette version — l'infrastructure permet de les ajouter clé par clé sans risque (clé = texte français, repli identique).
+
+### 3.16 WhatsApp — avertissement + API officielle
+- Carte WhatsApp des Paramètres : avertissement **« WAHA n'est pas l'API officielle »** (risque de blocage du numéro) avec recommandations anti-blocage concrètes (numéro réchauffé, ~50 messages/jour au début, 1 message/10 s min, contacts connus, varier le contenu, stop en cas d'avertissement).
+- **API officielle WhatsApp Business Cloud** prête et activable par variables : `WA_CHANNEL=cloud` + `WA_CLOUD_TOKEN` + `WA_CLOUD_PHONE_ID` (+ `WA_CLOUD_API` optionnel). Routage effectif dans `waSendText` (envoi unitaire **et** groupé), statut dédié dans `/api/waha/status` (`channel: 'cloud'`), erreurs claires si mal configuré ; pièces jointes restent sur WAHA (documenté). WAHA reste le canal par défaut — **aucun comportement changé sans la variable**.
+
+### 3.17 Assistant de première installation
+- Détection : `/api/config` renvoie `setupPending` (true tant que `settings.setup_done` ≠ 1). Interface : fenêtre de bienvenue (admin seulement) — **nom de l'entreprise, logo (téléversé et redimensionné), nouveau mot de passe admin (×2, min 6), coordonnées entreprise**, et renvoi pas à pas vers les connexions (Paramètres). Endpoint `POST /api/setup` **admin uniquement**, refusé une fois terminé, « Plus tard » possible (session).
+- Testé : setup complet → `setupPending:false`, nouveau mot de passe actif, second appel refusé.
+
+### 3.18 Mode licence (désactivé par défaut)
+- `LICENSE_REQUIRED=1` + `LICENSE_SECRET` + `LICENSE_KEY=CLIENT.EXPIRIE(YYYYMMDD).HMAC-SHA256(LICENSE_SECRET, 'CLIENT.EXPIRIE')` (hex). Vérification au démarrage (comparaison à temps constant) : invalide/expirée/absente → **refus de démarrage** avec message explicite ; valide → log « licence valide — client …, expire le … ». Sans `LICENSE_REQUIRED`, une ligne « mode licence désactivé » et comportement strictement identique à la v5.23.
+- Testé : clé valide → démarre ; clé absente ou signature fausse → refuse de démarrer.
+
+---
+
+## VARIABLES D'ENVIRONNEMENT NOUVELLES OU MODIFIÉES
+
+| Variable | Statut | Rôle |
+|---|---|---|
+| `SECRET_KEY` | nouvelle (optionnelle) | secret de session ; sinon généré et persisté en base |
+| `ADMIN_PASS` | **comportement modifié** | valeur « admin » refusée → génération automatique affichée une fois |
+| `API_KEY` | **comportement modifié** | valeur « change-me » refusée → génération automatique affichée une fois |
+| `WA_CHANNEL` | nouvelle (`waha`) | `cloud` = API officielle WhatsApp Business Cloud |
+| `WA_CLOUD_TOKEN` | nouvelle (canal cloud) | jeton d'accès Meta |
+| `WA_CLOUD_PHONE_ID` | nouvelle (canal cloud) | identifiant du numéro business |
+| `WA_CLOUD_API` | nouvelle (optionnelle) | base de l'API Graph (défaut `https://graph.facebook.com/v20.0`) |
+| `LICENSE_REQUIRED` | nouvelle (`0`) | `1` = exiger une licence valide au démarrage |
+| `LICENSE_KEY` | nouvelle | `CLIENT.EXPIRIE.SIGNATURE` |
+| `LICENSE_SECRET` | nouvelle | clé de signature HMAC du vendeur |
+
+Toutes les variables v5.23 restent identiques (`WAHA_URL`, `MAIL_*`, `SMTP_*`, `BACKUP_*`, `POSTGRES_URL`, `N8N_*`, `WA_BULK_MS`, `MAIL_BULK_MS`, `DOCS_MAX_MB`, etc.).
+
+## CE QUI RESTE À FAIRE (versions suivantes)
+1. **Traduction intégrale** : étendre le dictionnaire I18N aux textes de fond (formulaires, aides) — l'infrastructure est prête, clé = texte français.
+2. **Continuer le découpage** de server.mjs (routes par domaine : contacts, email, WhatsApp, backup) — module par module, avec `npm test` comme filet.
+3. **Pièces jointes WhatsApp sur le canal Cloud** (téléversement média de l'API Meta) et **PDF des factures en arabe** (les polices PDF de base ne couvrent pas l'arabe — nécessite une police embarquée).
+4. **Finir l'extraction des textes de la page de connexion** vers I18N (elle reste française, la langue se choisit après connexion).
+5. Éventuellement : révocation individuelle des sessions (liste côté Paramètres), 2FA pour l'admin.

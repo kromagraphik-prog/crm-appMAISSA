@@ -3,9 +3,17 @@
 *
 !Dockerfile
 !server.mjs
+!src
 !index.html
 !package.json
 !package-lock.json
+# v5.24 : PWA + workflows n8n embarqués dans l'image
+!manifest.webmanifest
+!sw.js
+!offline.html
+!icons
+!n8n-envois-masse.json
+!n8n-autobackup.json
 
 # Ne jamais envoyer ces répertoires
 .git
@@ -19,3 +27,4 @@ docker-compose.yml
 .env
 .env.*
 data
+tests

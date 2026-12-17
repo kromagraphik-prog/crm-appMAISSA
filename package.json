@@ -1,13 +1,14 @@
 {
   "name": "crm-n8n",
-  "version": "5.23.0",
-  "description": "CRM v5.23 : les envois de masse email et WhatsApp sont espacés automatiquement pour éviter le blocage par les fournisseurs — délais réglables WA_BULK_MS (1,5 s par message WhatsApp) et MAIL_BULK_MS (0,4 s par email), envoi par tranches de 10 avec progression à l'écran, et un workflow n8n prêt à importer (n8n-envois-masse.json) pour piloter de très gros volumes à son propre rythme (un contact à la fois, pause réglable, planifiable)",
+  "version": "5.24.0",
+  "description": "CRM v5.24 : sécurité durcie (identifiants jamais par défaut générés au 1er démarrage, anti-bruteforce 5 échecs/15 min, en-têtes CSP/XFO/HSTS, CSRF, secret de session indépendant du mot de passe, sanitize HTML, modules src/), qualité (npm ci, utilisateur non-root, tests node:test, PDF devis/factures, PWA installable, interface multilingue fr/en/ar avec RTL, avertissement WAHA + option API officielle WhatsApp Cloud, assistant de première installation, mode licence optionnel) — toutes les fonctions v5.23 conservées",
   "private": true,
   "type": "module",
   "main": "server.mjs",
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check server.mjs"
+    "check": "node --check server.mjs",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "pg": "^8.13.1",

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { buildInvoicePdf } from './src/pdf.mjs'; // v5.24 : PDF devis/factures
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
@@ -7,7 +8,12 @@ import net from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 
 const env = process.env;
-const KEY = env.API_KEY || 'change-me';
+// v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
+// (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
+// Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
+const VERSION = '5.24.0';
+let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
+let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
 const PORT = env.PORT || 3000;
 const LIMIT = Math.max(1, parseInt(env.MEMORY_LIMIT, 10) || 30);
@@ -24,14 +30,21 @@ const WA_SYNC_MS = Math.max(10, parseInt(env.WA_SYNC, 10) || 15) * 1000;
 // WhatsApp : WA_BULK_MS (défaut 1500, min 100) — ~1 message toutes les 1,5 s protège le numéro.
 // Email : MAIL_BULK_MS (défaut 400, min 0) — ménage le fournisseur SMTP (limites minute/heure).
 const WA_BULK_MS = Math.max(100, parseInt(env.WA_BULK_MS, 10) || 1500);
+// v5.24 : canal WhatsApp — « waha » (défaut, conteneur WAHA) ou « cloud » (API officielle WhatsApp
+// Business Cloud, activable par variable : WA_CHANNEL=cloud + WA_CLOUD_TOKEN + WA_CLOUD_PHONE_ID).
+const WA_CHANNEL = String(env.WA_CHANNEL || 'waha').toLowerCase() === 'cloud' ? 'cloud' : 'waha';
+const WA_CLOUD_TOKEN = env.WA_CLOUD_TOKEN || env.WHATSAPP_CLOUD_TOKEN || '';
+const WA_CLOUD_PHONE_ID = env.WA_CLOUD_PHONE_ID || env.WHATSAPP_PHONE_NUMBER_ID || '';
+const WA_CLOUD_API = (env.WA_CLOUD_API || 'https://graph.facebook.com/v20.0').replace(/\/+$/, '');
 const MAIL_BULK_MS = Math.max(0, parseInt(env.MAIL_BULK_MS, 10) || 400);
 const DOCS_MAX = Math.max(1, parseInt(env.DOCS_MAX_MB, 10) || 25) * 1048576;
 
 // ---------- authentification v5.4 : utilisateurs & rôles (admin + utilisateurs), session signée 30 jours ----------
 const ADMIN_USER = env.ADMIN_USER || 'admin';
-const ADMIN_PASS = env.ADMIN_PASS || 'admin';
-if (!env.ADMIN_PASS) console.warn('ADMIN_PASS non défini dans Coolify : mot de passe par défaut "admin". Changez-le !');
-const AUTH_SECRET = crypto.createHash('sha256').update(ADMIN_USER + ':' + ADMIN_PASS + ':' + (env.SECRET_KEY || 'crm-v3-auth')).digest();
+// v5.24 : le secret de session ne dérive PLUS du mot de passe admin ni d'une valeur par défaut fixe.
+// Source : variable SECRET_KEY si définie, sinon secret aléatoire généré UNE FOIS et persisté dans la
+// table settings (clé « auth_secret »). Changer le mot de passe admin n'invalide plus les sessions.
+let AUTH_SECRET = null; // tampon secret — posé par resolveSecrets() au démarrage
 const sign = pl => crypto.createHmac('sha256', AUTH_SECRET).update(pl).digest('base64url');
 // Le token contient l'utilisateur, son id et son rôle — signé, valable 30 jours
 const makeToken = u => { const pl = Buffer.from(JSON.stringify({ u: u.username, uid: u.id, role: u.role, exp: Date.now() + 30 * 864e5 })).toString('base64url'); return pl + '.' + sign(pl); };
@@ -41,8 +54,16 @@ const tokenUser = t => {
   try { if (sign(pl) !== s) return null; const o = JSON.parse(Buffer.from(pl, 'base64url').toString()); return o.exp > Date.now() ? o : null; } catch { return null; }
 };
 const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').map(x => x.trim()).filter(Boolean).map(x => { const i = x.indexOf('='); return [x.slice(0, i), decodeURIComponent(x.slice(i + 1))]; }));
+
+// v5.24 : sécurité extraite dans src/security.mjs — hash scrypt, anti-bruteforce, CSRF, sanitize HTML, en-têtes
+import { CLIENT_IP, loginGuard, maskSecret, csrfOk, sanitizeHtml, CSP, hashPass, checkPass } from './src/security.mjs';
+const maskKey = s => maskSecret(s, KEY); // v5.24 : masque la clé API (et ?key=/?token=) dans les logs
 // Session navigateur (cookie) OU clé API (Bearer / ?key=) pour n8n, LibreChat, MCP et les scripts (droits admin complets)
-const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || q.get('key') === KEY || !!tokenUser(cookies(req).crm_auth);
+// v5.24 : la clé dans l'URL (?key= / ?token=) est DÉPRÉCIÉE — Authorization: Bearer recommandé.
+// L'avertissement (log console) n'est émis qu'une fois par heure pour ne pas polluer les logs.
+let KEYURL_WARN = 0;
+const warnKeyUrl = () => { if (Date.now() - KEYURL_WARN > 3600000) { KEYURL_WARN = Date.now(); console.warn('Clé API passée dans l\u2019URL (?key=/?token=) : DÉPRÉCIÉ — utilisez l\u2019en-tête Authorization: Bearer ' + '(l\u2019URL avec clé finit dans les journaux d\u2019accès et les historiques de navigateur).'); } };
+const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || (q.get('key') === KEY && (warnKeyUrl(), true)) || !!tokenUser(cookies(req).crm_auth);
 
 // ---------- v5.4 : rôles & accès par rubrique ----------
 // L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
@@ -50,8 +71,6 @@ const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || q.
 const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'set'];
 const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', set: 'Paramètres' };
 const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
-const hashPass = p => { const s = crypto.randomBytes(16).toString('hex'); return s + ':' + crypto.scryptSync(String(p), s, 32).toString('hex'); };
-const checkPass = (p, st) => { try { const [s, h] = String(st || '').split(':'); if (!s || !h) return false; return crypto.timingSafeEqual(Buffer.from(h, 'hex'), crypto.scryptSync(String(p), s, 32)); } catch { return false; } };
 const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return [...new Set((a || []).filter(x => SECTIONS.includes(x)))]; } catch { return []; } };
 const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
 // Identité de la requête : clé API (= admin, pour n8n/agents) OU session d'un utilisateur de la table users
@@ -115,7 +134,7 @@ button:disabled{opacity:.6;cursor:default}
 </form>
 <script>
 const f=document.getElementById("f"),err=document.getElementById("err"),b=document.getElementById("b");
-(async()=>{try{const r=await fetch("/api/config");const c=await r.json();if(c&&c.company){document.getElementById("bn").textContent=c.company;document.title=c.company+" — Connexion";if(c.logo){const m=document.querySelector(".mark");m.innerHTML='<img src="'+c.logo+'" alt="">'}}}catch{}})();
+(async()=>{try{const r=await fetch("/api/config");const c=await r.json();if(c&&c.company){document.getElementById("bn").textContent=c.company;document.title=c.company+" — Connexion";if(c.logo){const m=document.querySelector(".mark");const g=s=>String(s||"").replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;");m.innerHTML='<img src="'+g(c.logo)+'" alt="">'}}}catch{}})();
 f.onsubmit=async ev=>{ev.preventDefault();err.style.display="none";b.disabled=true;b.textContent="Connexion…";try{const r=await fetch("/api/auth/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({user:document.getElementById("u").value.trim(),pass:document.getElementById("p").value})});if(r.ok)return void(location.href="/");const j=await r.json().catch(()=>({}));err.textContent=j.error||"Identifiant ou mot de passe incorrect";err.style.display="block"}catch{err.textContent="Connexion impossible — réessayez";err.style.display="block"}b.disabled=false;b.textContent="Se connecter"};
 </script>
 </body>
@@ -132,152 +151,84 @@ let hookOrigin = ''; try { hookOrigin = HOOK ? new URL(HOOK).origin : ''; } catc
 const N8N_BASE = norm(env.N8N_API_URL || env.N8N_URL || env.N8N_BASE_URL || env.N8N_HOST || env.N8N_INSTANCE_URL || hookOrigin);
 const N8N_KEY = env.N8N_API_KEY || env.N8N_KEY || env.N8N_API_TOKEN || '';
 
-// ---------- base de données : PostgreSQL permanent si POSTGRES_URL, sinon SQLite (volume /data) ----------
-const PGURL = env.POSTGRES_URL || env.DATABASE_URL || env.PG_URL || '';
-let DIALECT = 'sqlite', pool = null, db = null;
-let dataDir = env.DATA_DIR || '/data';
-try { fs.mkdirSync(dataDir, { recursive: true }); fs.accessSync(dataDir, fs.constants.W_OK); } catch { dataDir = './data'; fs.mkdirSync(dataDir, { recursive: true }); }
-// v5.16 : les documents sont stockés sur le disque (même volume que la base) + métadonnées en SQL
-const DOCS_DIR = dataDir + '/documents';
-try { fs.mkdirSync(DOCS_DIR, { recursive: true }); } catch {}
-const tsStr = d => { const p = n => String(n).padStart(2, '0'); return d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' + p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds()); };
-if (PGURL) {
-  let pg;
-  try { pg = (await import('pg')).default; } catch { throw new Error('POSTGRES_URL est défini : ajoutez le paquet pg (npm i pg) ou retirez POSTGRES_URL'); }
-  pool = new pg.Pool({ connectionString: PGURL, max: 8, idleTimeoutMillis: 30000, ssl: /sslmode=(require|true)|ssl=true/.test(PGURL) ? { rejectUnauthorized: false } : undefined });
-  DIALECT = 'postgres';
-  let lastErr = null;
-  for (let i = 0; i < 10; i++) {
-    try { await pool.query('SELECT 1'); lastErr = null; break; }
-    catch (e) { lastErr = e; console.error('PostgreSQL injoignable (' + (i + 1) + '/10) : ' + e.message); await new Promise(r => setTimeout(r, 3000)); }
+// ---------- base de données : PostgreSQL permanent si POSTGRES_URL, sinon SQLite (volume /data) — module src/db.mjs ----------
+import { initDb } from './src/db.mjs';
+const { DIALECT, pool, db, dataDir, DOCS_DIR, tsStr, all, one, run, setSetting, getSetting, F, FA, HAS, identOk, insert, update } = await initDb(env);
+// ---------- v5.24 : résolution des secrets au premier démarrage (plus aucun identifiant par défaut) ----------
+// Clé API : variable API_KEY si valable, sinon clé générée une fois et persistée en base (settings),
+// affichée UNE SEULE FOIS dans les logs. Mot de passe admin : même logique (ADMIN_PASS absente ou
+// « admin » → génération + affichage unique + mise à jour du compte admin si celui-ci utilise encore
+// le mot de passe par défaut). Secret de session : SECRET_KEY, sinon secret aléatoire persistant.
+async function resolveSecrets() {
+  if (!KEY) {
+    KEY = (await getSetting('api_key_generated')) || '';
+    if (!KEY) {
+      KEY = crypto.randomBytes(24).toString('hex');
+      await setSetting('api_key_generated', KEY);
+      console.log('');
+      console.log('****************************************************************************');
+      console.log('***  CLÉ API GÉNÉRÉE AUTOMATIQUEMENT (API_KEY absente ou « change-me »)  ***');
+      console.log('***                                                                      ***');
+      console.log('***  ' + KEY + '  ***');
+      console.log('***                                                                      ***');
+      console.log('***  Affichée UNE SEULE FOIS : recopiez-la (Paramètres → 3 · API CRM),   ***');
+      console.log('***  ou définissez votre propre API_KEY dans Coolify puis redéployez.    ***');
+      console.log('****************************************************************************');
+      console.log('');
+      logSys('warn', 'sécurité', 'Clé API générée automatiquement au premier démarrage', 'API_KEY absente ou « change-me » : une clé forte a été générée, affichée une seule fois dans les logs du conteneur et enregistrée en base (settings.api_key_generated).', 'démarrage', '');
+    }
   }
-  if (lastErr) throw new Error('PostgreSQL injoignable : ' + lastErr.message);
-}
-// opportunities / campaigns / invoices : tables historiques conservées pour compatibilité (plus utilisées par l'UI v3)
-const DDL_COMMON = (T, TS, ID, R) => `
-CREATE TABLE IF NOT EXISTS contacts(id ${ID}, name TEXT, prenom TEXT, email TEXT, phone TEXT, whatsapp TEXT, profile TEXT, vous_etes TEXT, company TEXT, formation TEXT, statut TEXT DEFAULT 'Nouveau', commentaire TEXT, date_inscription TEXT, envois INTEGER DEFAULT 0, folder_id INTEGER, source TEXT, tags TEXT, notes TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS folders(id ${ID}, name TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS opportunities(id ${ID}, contact_id INTEGER, title TEXT, value ${R} DEFAULT 0, stage TEXT DEFAULT 'Nouveau', status TEXT DEFAULT 'open', created ${TS}, updated ${TS});
-CREATE TABLE IF NOT EXISTS activities(id ${ID}, contact_id INTEGER, type TEXT, text TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS tasks(id ${ID}, contact_id INTEGER, title TEXT, due TEXT, done INTEGER DEFAULT 0, created ${TS});
-CREATE TABLE IF NOT EXISTS campaigns(id ${ID}, name TEXT, channel TEXT, budget ${R} DEFAULT 0, created ${TS});
-CREATE TABLE IF NOT EXISTS invoices(id ${ID}, contact_id INTEGER, type TEXT DEFAULT 'devis', number TEXT, items TEXT, tva ${R} DEFAULT 19, total ${R} DEFAULT 0, status TEXT DEFAULT 'brouillon', created ${TS});
-CREATE TABLE IF NOT EXISTS links(id ${ID}, title TEXT, url TEXT, category TEXT);
-CREATE TABLE IF NOT EXISTS webhook_log(id ${ID}, event TEXT, status TEXT, payload TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS sys_log(id ${ID}, ts ${TS}, level TEXT, source TEXT, msg TEXT, detail TEXT, path TEXT, who TEXT);
-CREATE INDEX IF NOT EXISTS idx_syslog ON sys_log(level,id);
-CREATE TABLE IF NOT EXISTS chat_messages(id ${ID}, agent TEXT, session TEXT, role TEXT, content TEXT, created ${TS});
-CREATE INDEX IF NOT EXISTS idx_chat ON chat_messages(agent,session,id);
-CREATE TABLE IF NOT EXISTS trackers(id ${ID}, name TEXT, workflow_id TEXT, workflow_name TEXT, node TEXT, mode TEXT DEFAULT 'items', cols TEXT DEFAULT '[]', lim INTEGER DEFAULT 50, created ${TS});
-CREATE TABLE IF NOT EXISTS tracker_snapshots(id ${ID}, tracker_id INTEGER, kpis TEXT, days TEXT, aggs TEXT, cols TEXT, rows TEXT, total INTEGER DEFAULT 0, created ${TS});
-CREATE INDEX IF NOT EXISTS idx_snap ON tracker_snapshots(tracker_id,id);
-CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE IF NOT EXISTS alerts(id ${ID}, contact_id INTEGER, source TEXT DEFAULT 'system', type TEXT, severity TEXT DEFAULT 'info', title TEXT, message TEXT, meta TEXT DEFAULT '{}', dedupe TEXT, status TEXT DEFAULT 'unread', created ${TS});
-CREATE TABLE IF NOT EXISTS emails(id ${ID}, uid TEXT, from_name TEXT, from_addr TEXT, subject TEXT, preview TEXT, body TEXT, received TEXT, size INTEGER DEFAULT 0, seen INTEGER DEFAULT 0, created ${TS});
-CREATE TABLE IF NOT EXISTS mail_sent(id ${ID}, to_addr TEXT, to_name TEXT, subject TEXT, preview TEXT, body TEXT, sent TEXT, size INTEGER DEFAULT 0);
-CREATE INDEX IF NOT EXISTS idx_alerts ON alerts(status,created);
-CREATE TABLE IF NOT EXISTS audit_log(id ${ID}, contact_id INTEGER, entity TEXT, entity_id INTEGER, action TEXT, detail TEXT, created ${TS});
-CREATE INDEX IF NOT EXISTS idx_audit ON audit_log(contact_id,id);
-CREATE TABLE IF NOT EXISTS contracts(id ${ID}, contact_id INTEGER, name TEXT, type TEXT, insurer TEXT, reference TEXT, premium ${R} DEFAULT 0, start TEXT, expiry TEXT, status TEXT DEFAULT 'actif', notes TEXT, created ${TS});
-CREATE TABLE IF NOT EXISTS payments(id ${ID}, contact_id INTEGER, contract_id INTEGER, label TEXT, amount ${R} DEFAULT 0, due TEXT, paid_at TEXT, status TEXT DEFAULT 'en attente', method TEXT, notes TEXT, created ${TS});
-CREATE INDEX IF NOT EXISTS idx_pay ON payments(status,due);
-CREATE TABLE IF NOT EXISTS users(id ${ID}, username TEXT UNIQUE, pass TEXT, role TEXT DEFAULT 'user', perms TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created ${TS}, last_login TEXT, dname TEXT);
-`;
-if (pool) {
-  for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
-} else {
-  db = new DatabaseSync(dataDir + '/crm.db');
-  db.exec('PRAGMA busy_timeout=5000');
-  db.exec(DDL_COMMON('sq', 'TEXT DEFAULT CURRENT_TIMESTAMP', 'INTEGER PRIMARY KEY', 'REAL'));
-}
-try { await (pool ? pool.query('ALTER TABLE activities ADD COLUMN type TEXT') : db.exec('ALTER TABLE activities ADD COLUMN type TEXT')); } catch {}
-try { await (pool ? pool.query('ALTER TABLE alerts ADD COLUMN dedupe TEXT') : db.exec('ALTER TABLE alerts ADD COLUMN dedupe TEXT')); } catch {}
-// v5.5 : « nom affiché » de chaque compte — utilisé par l'accueil (« Bonjour Yacine Seninai ») et la barre latérale
-try { await (pool ? pool.query('ALTER TABLE users ADD COLUMN dname TEXT') : db.exec('ALTER TABLE users ADD COLUMN dname TEXT')); } catch {}
-// Nouveaux champs contact v4 : formation souhaitée, statut de suivi, commentaire libre
-for (const [col, def] of [['formation', 'TEXT'], ['statut', "TEXT DEFAULT 'Nouveau'"], ['commentaire', 'TEXT']]) {
-  try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
-}
-// Champs contact v4.3 : prénom, WhatsApp, profile, « vous êtes », date d'inscription, envois + dossier de classement
-for (const [col, def] of [['prenom', 'TEXT'], ['whatsapp', 'TEXT'], ['profile', 'TEXT'], ['vous_etes', 'TEXT'], ['date_inscription', 'TEXT'], ['envois', 'INTEGER DEFAULT 0'], ['folder_id', 'INTEGER']]) {
-  try { await (pool ? pool.query('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def) : db.exec('ALTER TABLE contacts ADD COLUMN ' + col + ' ' + def)); } catch {}
-}
-try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_cfolder ON contacts(folder_id)')); } catch {}
-// v4.5 : colonnes personnalisées du tableau contacts (façon Google Sheets) — chaque dossier a ses
-// propres colonnes ; les valeurs saisies sont stockées en JSON dans contacts.custom_data.
-try {
-  await (pool
-    ? pool.query('CREATE TABLE IF NOT EXISTS contact_columns(id SERIAL PRIMARY KEY, folder_id INTEGER, name TEXT, position INTEGER DEFAULT 0, created TIMESTAMPTZ DEFAULT now())')
-    : db.exec("CREATE TABLE IF NOT EXISTS contact_columns(id INTEGER PRIMARY KEY, folder_id INTEGER, name TEXT, position INTEGER DEFAULT 0, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
-} catch {}
-try { await (pool ? pool.query("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'") : db.exec("ALTER TABLE contacts ADD COLUMN custom_data TEXT DEFAULT '{}'")); } catch {}
-try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_ccols ON contact_columns(folder_id)')); } catch {}
-// v4.8 : boîte email — l'uid POP3 (UIDL) identifie un message de façon stable, l'index unique évite les doublons
-try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_euid ON emails(uid)')); } catch {}
-// v4.9 : liste d'oubli — uids des emails supprimés par l'utilisateur ou ignorés à la première connexion.
-// Un uid présent ici n'est JAMAIS réimporté ni réalerté : corrige le bug où les emails supprimés
-// (ou sortis par la rétention) revenaient à chaque vérification, rechargement d'alertes et de pages.
-try { await (pool ? pool.query('CREATE TABLE IF NOT EXISTS mail_deleted(id SERIAL PRIMARY KEY, uid TEXT, created TIMESTAMPTZ DEFAULT now())') : db.exec("CREATE TABLE IF NOT EXISTS mail_deleted(id INTEGER PRIMARY KEY, uid TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)")); } catch {}
-try { await (pool ? pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)') : db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_mdel ON mail_deleted(uid)')); } catch {}
-// v5.16 : documents (métadonnées ; le fichier lui-même est dans DOCS_DIR) + messages WhatsApp
-try {
-  await (pool
-    ? pool.query("CREATE TABLE IF NOT EXISTS docs(id SERIAL PRIMARY KEY, name TEXT, mime TEXT, size INTEGER DEFAULT 0, uploaded_by TEXT, created TIMESTAMPTZ DEFAULT now())")
-    : db.exec("CREATE TABLE IF NOT EXISTS docs(id INTEGER PRIMARY KEY, name TEXT, mime TEXT, size INTEGER DEFAULT 0, uploaded_by TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
-} catch {}
-try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_docs_created ON docs(created)') : db.exec('CREATE INDEX IF NOT EXISTS idx_docs_created ON docs(created)')); } catch {}
-try {
-  await (pool
-    ? pool.query("CREATE TABLE IF NOT EXISTS wa_msgs(id SERIAL PRIMARY KEY, chat TEXT, dir TEXT DEFAULT 'in', body TEXT, who TEXT, status TEXT DEFAULT 'ok', err TEXT, created TIMESTAMPTZ DEFAULT now())")
-    : db.exec("CREATE TABLE IF NOT EXISTS wa_msgs(id INTEGER PRIMARY KEY, chat TEXT, dir TEXT DEFAULT 'in', body TEXT, who TEXT, status TEXT DEFAULT 'ok', err TEXT, created TEXT DEFAULT CURRENT_TIMESTAMP)"));
-} catch {}
-try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_chat ON wa_msgs(chat, id)')); } catch {}
-// v5.19 : identifiant WhatsApp de chaque message (anti-doublons webhook <-> récupération directe)
-try { await (pool ? pool.query('ALTER TABLE wa_msgs ADD COLUMN mid TEXT') : db.exec('ALTER TABLE wa_msgs ADD COLUMN mid TEXT')); } catch {}
-try { await (pool ? pool.query('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)') : db.exec('CREATE INDEX IF NOT EXISTS idx_wa_mid ON wa_msgs(mid)')); } catch {}
-// v5.21 : nom du fichier joint de chaque message WhatsApp (pièces jointes envoyées / reçues)
-try { await (pool ? pool.query('ALTER TABLE wa_msgs ADD COLUMN fname TEXT') : db.exec('ALTER TABLE wa_msgs ADD COLUMN fname TEXT')); } catch {}
-
-// Adaptateur : mêmes helpers all/one/run pour SQLite et PostgreSQL (async)
-const pgSql = s => {
-  let max = 0;
-  let out = s.replace(/\?(\d+)/g, (m, n) => { max = Math.max(max, +n); return '$' + n; });
-  return out.replace(/\?/g, () => '$' + (++max));
-};
-const normRows = rows => rows.map(r => { const o = {}; for (const k in r) o[k] = r[k] instanceof Date ? tsStr(r[k]) : r[k]; return o; });
-const all = async (s, ...p) => pool ? normRows((await pool.query(pgSql(s), p)).rows) : db.prepare(s).all(...p);
-const one = async (s, ...p) => (await all(s, ...p))[0];
-const run = async (s, ...p) => {
-  if (!pool) { const r = db.prepare(s).run(...p); return { changes: r.changes, lastInsertRowid: r.lastInsertRowid }; }
-  let q2 = pgSql(s);
-  // la table settings n'a pas de colonne id : pas de RETURNING
-  if (/^insert/i.test(q2.trim()) && !/insert\s+into\s+settings/i.test(q2)) q2 += ' RETURNING id';
-  const r = await pool.query(q2, p);
-  return { changes: r.rowCount, lastInsertRowid: r.rows[0] ? r.rows[0].id : null };
-};
-const F = {
-  contacts: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'profile', 'vous_etes', 'company', 'formation', 'statut', 'commentaire', 'date_inscription', 'envois', 'folder_id', 'source', 'tags', 'notes', 'custom_data'],
-  folders: ['name'],
-  activities: ['contact_id', 'type', 'text'],
-  tasks: ['contact_id', 'title', 'due', 'done'],
-  contracts: ['contact_id', 'name', 'type', 'insurer', 'reference', 'premium', 'start', 'expiry', 'status', 'notes'],
-  payments: ['contact_id', 'contract_id', 'label', 'amount', 'due', 'paid_at', 'status', 'method', 'notes'],
-  links: ['title', 'url', 'category'],
-  trackers: ['name', 'workflow_id', 'workflow_name', 'node', 'mode', 'cols', 'lim']
-};
-const FA = { ...F, alerts: ['contact_id', 'source', 'type', 'severity', 'title', 'message', 'meta', 'dedupe', 'status'] };
-const HAS = ['activities', 'tasks', 'contracts', 'payments'];
-
-// ---------- v5.4 : bootstrap des comptes — l'admin est créé au premier démarrage avec les variables ADMIN_USER / ADMIN_PASS ----------
-try {
-  const nu = await one('SELECT COUNT(*) n FROM users');
-  if (!nu || !nu.n) {
-    await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(ADMIN_PASS), 'admin', '["all"]', tsStr(new Date()));
-    console.log('Compte administrateur créé : ' + ADMIN_USER + ' (variables ADMIN_USER / ADMIN_PASS)');
+  if (!ADMIN_PASS) {
+    ADMIN_PASS = (await getSetting('admin_pass_generated')) || '';
+    if (!ADMIN_PASS) {
+      ADMIN_PASS = crypto.randomBytes(12).toString('base64url');
+      await setSetting('admin_pass_generated', ADMIN_PASS);
+      console.log('');
+      console.log('****************************************************************************');
+      console.log('***  MOT DE PASSE ADMIN GÉNÉRÉ (ADMIN_PASS absente ou « admin »)         ***');
+      console.log('***                                                                      ***');
+      console.log('***  Utilisateur : ' + ADMIN_USER.padEnd(24) + '                          ***');
+      console.log('***  Mot de passe : ' + ADMIN_PASS.padEnd(22) + '                    ***');
+      console.log('***                                                                      ***');
+      console.log('***  Affiché UNE SEULE FOIS : connectez-vous puis changez-le dans la      ***');
+      console.log('***  page Utilisateurs, ou définissez ADMIN_PASS dans Coolify.           ***');
+      console.log('****************************************************************************');
+      console.log('');
+      logSys('warn', 'sécurité', 'Mot de passe administrateur généré automatiquement au premier démarrage', 'ADMIN_PASS absente ou « admin » : un mot de passe fort a été généré, affiché une seule fois dans les logs du conteneur et enregistré en base (settings.admin_pass_generated). Le compte ' + ADMIN_USER + ' utilisant encore « admin » a été mis à jour avec ce nouveau mot de passe.', 'démarrage', '');
+      // si le compte admin existe déjà avec l'ANCIEN mot de passe par défaut, il bascule sur le nouveau
+      try {
+        const adm = await one("SELECT id,pass FROM users WHERE lower(username)=lower(?) AND role='admin' ORDER BY id LIMIT 1", ADMIN_USER);
+        if (adm && checkPass('admin', adm.pass)) await run('UPDATE users SET pass=? WHERE id=?', hashPass(ADMIN_PASS), adm.id);
+      } catch {}
+    }
   }
-  const na = await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1");
-  if (!na || !na.n) { await run("UPDATE users SET active=1 WHERE role='admin'"); console.warn('Aucun admin actif : comptes administrateur réactivés automatiquement.'); }
-} catch (e) { console.error('Bootstrap utilisateurs : ' + e.message); }
+  // Secret de session : SECRET_KEY prioritaire, sinon secret aléatoire persisté (les sessions
+  // survivent aux redéploiements et ne sont plus liées au mot de passe admin).
+  if (env.SECRET_KEY) {
+    AUTH_SECRET = Buffer.from(String(env.SECRET_KEY), 'utf8');
+    console.log('Secret de session : variable SECRET_KEY (' + AUTH_SECRET.length + ' octets)');
+  } else {
+    let s = (await getSetting('auth_secret')) || '';
+    if (!s) {
+      s = crypto.randomBytes(48).toString('hex');
+      await setSetting('auth_secret', s);
+      console.log('Secret de session généré et enregistré en base (SECRET_KEY non définie) — les sessions ne dépendent plus du mot de passe admin.');
+    }
+    AUTH_SECRET = Buffer.from(s, 'utf8');
+  }
+}
+// ---------- v5.4 : bootstrap des comptes — l'admin est créé au premier démarrage avec les identifiants résolus (ADMIN_USER / mot de passe généré ou ADMIN_PASS) ----------
+async function bootstrapUsers() {
+  try {
+    const nu = await one('SELECT COUNT(*) n FROM users');
+    if (!nu || !nu.n) {
+      await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(ADMIN_PASS), 'admin', '["all"]', tsStr(new Date()));
+      console.log('Compte administrateur créé : ' + ADMIN_USER + ' (mot de passe : ADMIN_PASS ou généré au premier démarrage)');
+    }
+    const na = await one("SELECT COUNT(*) n FROM users WHERE role='admin' AND active=1");
+    if (!na || !na.n) { await run("UPDATE users SET active=1 WHERE role='admin'"); console.warn('Aucun admin actif : comptes administrateur réactivés automatiquement.'); }
+  } catch (e) { console.error('Bootstrap utilisateurs : ' + e.message); }
+}
 
 // ---------- cache Redis optionnel (accélère le dashboard n8n ; la persistance reste en SQL) ----------
 let RC = null;
@@ -339,25 +290,43 @@ const logSys = async (level, source, msg, detail, path, who) => {
     if (m && m.m > 1000) await run('DELETE FROM sys_log WHERE id <= ?', m.m - 700); // garde ~700 dernières entrées
   } catch {}
 };
-// Réglages sauvegardés en base (consignes du chatbot, adresse du chatbot, token du webhook formulaire)
-const setSetting = (k, v) => run('INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value', k, String(v ?? ''));
-const getSetting = async k => (await one('SELECT value FROM settings WHERE key=?', k))?.value;
 const hookToken = async () => { let t = await getSetting('contact_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); } return t; };
 // Token du webhook ALERTES : les workflows n8n poussent leurs alertes via /api/hooks/alerts/<token> (affiché dans Paramètres)
 const alertToken = async () => { let t = await getSetting('alert_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); } return t; };
 // v5.16 : token du webhook WhatsApp entrant (WAHA → CRM)
 const wahaToken = async () => { let t = await getSetting('waha_hook_token'); if (!t) { t = crypto.randomBytes(16).toString('hex'); await setSetting('waha_hook_token', t); } return t; };
-const wahaHeaders = () => { const h = { 'content-type': 'application/json' }; if (WAHA_KEY) h['x-api-key'] = WAHA_KEY; return h; };
-// normalise un destinataire WhatsApp : « +213 (555) 12-34-56 » → « 213555123456@c.us » ; @c.us/@g.us/@lid → inchangé
-const wahaChatId = v => {
-  let s = String(v || '').trim();
-  if (!s) return '';
-  s = s.replace(/[\s\-()]/g, '');
-  if (/^\+?\d+$/.test(s)) return s.replace(/^\+/, '') + '@c.us';
-  if (/^[\w.\-]+@(c\.us|g\.us|lid|newsletter|broadcast)$/i.test(s)) return s;
-  return '';
+// v5.24 : secrets (clé API, mot de passe admin, secret de session) résolus ICI — la base est ouverte
+// et tous les utilitaires (getSetting, logSys, hashPass) sont définis ; AVANT la création des comptes
+// et le démarrage du serveur. Aucune requête ne peut être servie avec des identifiants par défaut.
+await resolveSecrets();
+await bootstrapUsers();
+
+// ---------- v5.24 : mode licence simple (OPTIONNEL, désactivé par défaut) ----------
+// Pour vendre des installations par client : LICENSE_REQUIRED=1 active le contrôle. Clé au format
+// « CLIENT.EXPIRIE(YYYYMMDD).SIGNATURE » où SIGNATURE = HMAC-SHA256(LICENSE_SECRET, 'CLIENT.EXPIRIE')
+// en hexadécimal — le vendeur génère les clés, chaque installation vérifie la sienne au démarrage.
+// Sans LICENSE_REQUIRED=1, aucune licence n'est exigée (comportement inchangé).
+const LICENSE_REQUIRED = env.LICENSE_REQUIRED === '1' || env.LICENSE_REQUIRED === 'true';
+const LICENSE_SECRET = env.LICENSE_SECRET || '';
+const licenceCheck = () => {
+  const k = String(env.LICENSE_KEY || '').trim();
+  if (!LICENSE_REQUIRED) return { active: false, state: 'mode licence désactivé (LICENSE_REQUIRED non défini)' };
+  const parts = k.split('.');
+  if (!LICENSE_SECRET || parts.length !== 3) return { active: false, state: 'LICENSE_KEY ou LICENSE_SECRET absente' };
+  const [client, expiry, sig] = parts;
+  let sigOk = false;
+  try { sigOk = crypto.timingSafeEqual(Buffer.from(sig, 'hex'), Buffer.from(crypto.createHmac('sha256', LICENSE_SECRET).update(client + '.' + expiry).digest('hex'), 'hex')); } catch {}
+  if (!sigOk) return { active: false, state: 'signature de licence invalide' };
+  const expMs = Date.parse(expiry.replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3T23:59:59Z'));
+  if (isNaN(expMs) || expMs < Date.now()) return { active: false, state: 'licence expirée le ' + expiry };
+  return { active: true, state: 'licence valide — client ' + client + ', expire le ' + expiry };
 };
-const digitsOf = s => String(s || '').replace(/\D/g, '');
+const LIC = licenceCheck();
+console.log('Licence : ' + LIC.state);
+if (LICENSE_REQUIRED && !LIC.active) { console.error('Licence absente, invalide ou expirée — démarrage refusé (LICENSE_REQUIRED=1). Corrigez LICENSE_KEY puis redéployez.'); process.exit(1); }
+const wahaHeaders = () => { const h = { 'content-type': 'application/json' }; if (WAHA_KEY) h['x-api-key'] = WAHA_KEY; return h; };
+// v5.24 : outils WhatsApp extraits dans src/wahatools.mjs
+import { wahaChatId, digitsOf, waMsgNorm, persTxt, multipartParts } from './src/wahatools.mjs';
 // retrouve un contact via les 8 derniers chiffres du numéro (téléphone ou WhatsApp)
 const contactByPhone = async num => {
   const d = digitsOf(num);
@@ -369,6 +338,33 @@ const contactByPhone = async num => {
 };
 // v5.21 : envoi de texte WhatsApp partagé (envoi unitaire + envois groupés) — wa_msgs rempli dans les deux cas
 const waSendText = async (chat, text, who) => {
+  // v5.24 : API officielle WhatsApp Business Cloud (activée par WA_CHANNEL=cloud) — structure prête,
+  // recommandée pour un usage professionnel ; WAHA reste le canal par défaut (voir avertissement Paramètres).
+  if (WA_CHANNEL === 'cloud') {
+    if (!WA_CLOUD_TOKEN || !WA_CLOUD_PHONE_ID) {
+      await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, who, 'error', 'Variables WA_CLOUD_TOKEN / WA_CLOUD_PHONE_ID manquantes', tsStr(new Date()));
+      return { ok: 0, error: 'Canal WhatsApp « cloud » activé mais WA_CLOUD_TOKEN ou WA_CLOUD_PHONE_ID manquant dans Coolify.', detail: 'config cloud incomplète', status: 500 };
+    }
+    const to0 = String(chat).split('@')[0].replace(/^\+/, '');
+    let r0, t2 = '';
+    try {
+      r0 = await fetch(WA_CLOUD_API + '/' + WA_CLOUD_PHONE_ID + '/messages', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + WA_CLOUD_TOKEN }, body: JSON.stringify({ messaging_product: 'whatsapp', to: to0, type: 'text', text: { body: text } }), signal: AbortSignal.timeout(45000), ...DISPATCH });
+      t2 = await r0.text();
+    } catch (e0) {
+      const cz = String((e0.cause && e0.cause.code) || e0.message).slice(0, 200);
+      await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, who, 'error', cz, tsStr(new Date()));
+      return { ok: 0, error: 'API WhatsApp Cloud injoignable (' + cz + ').', detail: cz, status: 502 };
+    }
+    let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
+    if (!r0.ok || (j2 && j2.error)) {
+      const er = String((j2 && j2.error && j2.error.message) || 'Cloud ' + r0.status).slice(0, 220);
+      await run('INSERT INTO wa_msgs(chat,dir,body,who,status,err,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, who, 'error', er, tsStr(new Date()));
+      return { ok: 0, error: 'WhatsApp Cloud a refusé (' + er + ') — vérifiez WA_CLOUD_TOKEN et WA_CLOUD_PHONE_ID.', detail: er, status: r0.status };
+    }
+    const mid0 = String((j2 && j2.messages && j2.messages[0] && j2.messages[0].id) || '') || null;
+    const ins0 = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,mid,created) VALUES(?,?,?,?,?,?,?)', chat, 'out', text, who, 'ok', mid0, tsStr(new Date()));
+    return { ok: 1, id: Number(ins0.lastInsertRowid) || null };
+  }
   const x = await fetch(WAHA_URL + '/api/sendText', { method: 'POST', headers: wahaHeaders(), body: JSON.stringify({ chatId: chat, text, session: WAHA_SESSION }), signal: AbortSignal.timeout(45000), ...DISPATCH });
   const t2 = await x.text();
   let j2; try { j2 = JSON.parse(t2); } catch { j2 = {}; }
@@ -380,11 +376,6 @@ const waSendText = async (chat, text, who) => {
   const ins = await run('INSERT INTO wa_msgs(chat,dir,body,who,status,created) VALUES(?,?,?,?,?,?)', chat, 'out', text, who, 'ok', tsStr(new Date()));
   return { ok: 1, id: Number(ins.lastInsertRowid) || null };
 };
-// v5.21 : personnalisation d'un message groupé — {prenom}, {nom}, {email} (accolades simples ou doubles)
-const persTxt = (s, c) => String(s || '')
-  .replace(/\{\{?\s*(?:prenom|prénom)\s*\}\}?/gi, c.prenom || String(c.name || '').split(' ')[0] || '')
-  .replace(/\{\{?\s*(?:nom|name)\s*\}\}?/gi, c.name || '')
-  .replace(/\{\{?\s*email\s*\}\}?/gi, c.email || '');
 // v5.19 : l'API messages/chats de WAHA répond-elle ? (null = inconnu · true = oui · false = store désactivé)
 let wahaStoreOk = null;
 // v5.18 : conversations renvoyées par WAHA, normalisées — servies du cache 30 s (stale-while-revalidate)
@@ -422,25 +413,6 @@ const wahaMsgsRaw = async chat => {
     } catch {}
   }
   return null;
-};
-// normalise un message renvoyé par WAHA (formats récent et ancien) pour insertion dans wa_msgs
-const waMsgNorm = m => {
-  if (!m || typeof m !== 'object') return null;
-  // v5.21 : pièce jointe éventuelle (média WhatsApp) — on garde le nom du fichier
-  const med = (m.media && typeof m.media === 'object' && m.media) || (m._data && typeof m._data.media === 'object' && m._data.media) || null;
-  const fname = String((med && (med.filename || med.name)) || m.filename || '').trim().slice(0, 190);
-  let body = String(m.body ?? m.text ?? '').trim();
-  if (!body && (m.hasMedia === true || m.has_media === true || med || fname)) body = '[Pièce jointe]';
-  if (!body) return null;
-  const fm = m.fromMe === true || m.from_me === true || (typeof m.id === 'string' && m.id.startsWith('true_'));
-  let t = Number(m.timestamp || m.messageTimestamp || (m._data && m._data.messageTimestamp) || 0);
-  if (t > 0 && t < 1e12) t *= 1000;
-  if (!t && m.createdAt) t = Date.parse(m.createdAt);
-  const d = new Date(t || Date.now());
-  let mid = String((typeof m.id === 'string' && m.id) || (m.id && (m.id._serialized || m.id.id)) || m._id || '');
-  if (!mid) mid = (fm ? 't_' : 'f_') + String(t || d.getTime()) + '_' + body.slice(0, 40);
-  const who = String(m.pushname || m.notifyName || (m._data && m._data.notifyName) || '').slice(0, 120);
-  return { mid: mid.slice(0, 190), dir: fm ? 'out' : 'in', body: body.slice(0, 4000), fname: fname || null, who: who || (fm ? 'Moi' : ''), ts: isNaN(d.getTime()) ? tsStr(new Date()) : tsStr(d) };
 };
 // fusionne les messages WAHA dans l'historique local (dédupliqués par mid) — notifie les réponses fraîches
 const waSyncChat = async chat => {
@@ -482,43 +454,6 @@ const waSyncAll = async () => {
     for (const c of chats.slice(0, 20)) { try { n += await waSyncChat(c); } catch {} }
     return n;
   } finally { _waSyncBusy = false; }
-};
-// analyse multipart/form-data (upload de documents) — tampons binaires, sans dépendance
-const multipartParts = (buf, ct) => {
-  const m = /boundary=(?:"([^"]+)"|([^;]+))/i.exec(String(ct || ''));
-  if (!m || !buf || !buf.length) return [];
-  const bnd = Buffer.from('--' + (m[1] || m[2]).trim().replace(/^"+|"+$/g, ''));
-  const parts = [];
-  let i = buf.indexOf(bnd);
-  while (i >= 0) {
-    const h0 = buf.indexOf('\r\n\r\n', i);
-    if (h0 < 0) break;
-    const nx = buf.indexOf(bnd, h0);
-    if (nx < 0) break;
-    const head = buf.slice(i + bnd.length + 2, h0).toString('utf8');
-    const data = buf.slice(h0 + 4, nx - 2);
-    const hh = {};
-    head.split('\r\n').forEach(l => { const j = l.indexOf(':'); if (j > 0) hh[l.slice(0, j).toLowerCase().trim()] = l.slice(j + 1).trim(); });
-    const cd = hh['content-disposition'] || '';
-    const nm = /name="([^"]*)"/i.exec(cd), fn = /filename="([^"]*)"/i.exec(cd);
-    parts.push({ name: nm ? nm[1] : '', filename: fn ? fn[1] : '', type: hh['content-type'] || '', data });
-    i = nx;
-  }
-  return parts;
-};
-const prep = b => { const o = { ...b }; if (o.cols !== undefined && typeof o.cols !== 'string') o.cols = JSON.stringify(o.cols); return o; };
-const insert = async (t, b) => {
-  b = prep(b);
-  const k = FA[t].filter(f => b[f] !== undefined);
-  if (pool) return (await all(`INSERT INTO ${t}(${k.join(',')}) VALUES(${k.map(() => '?').join(',')}) RETURNING *`, ...k.map(f => b[f])))[0];
-  const r = await run(`INSERT INTO ${t}(${k.join(',')}) VALUES(${k.map(() => '?').join(',')})`, ...k.map(f => b[f]));
-  return one(`SELECT * FROM ${t} WHERE id=?`, r.lastInsertRowid);
-};
-const update = async (t, id, b) => {
-  b = prep(b);
-  const k = FA[t].filter(f => b[f] !== undefined);
-  if (k.length) await run(`UPDATE ${t} SET ${k.map(f => f + '=?').join(',')} WHERE id=?`, ...k.map(f => b[f]), id);
-  return one(`SELECT * FROM ${t} WHERE id=?`, id);
 };
 // v4.6 : normalise une date venue d'une feuille Google Sheets / CSV (« 12/05/2024 » → « 2024-05-12 »)
 const nDate = v => {
@@ -813,98 +748,8 @@ const mailAlertsOff = async uids => {
   } catch {}
 };
 
-// décodages MIME : en-têtes RFC 2047 (=?UTF-8?B?…?= / Q), quoted-printable, base64, entités HTML
-const decodeWords = s => String(s ?? '').replace(/=\?([^?]+)\?([bBqQ])\?([^?]*)\?=/g, (m, cs, k, v) => {
-  try {
-    const utf = /utf-?8/i.test(cs);
-    if (k.toLowerCase() === 'b') return Buffer.from(v, 'base64').toString(utf ? 'utf8' : 'latin1');
-    return Buffer.from(v.replace(/_/g, ' ').replace(/=([0-9a-fA-F]{2})/g, (x, h) => String.fromCharCode(parseInt(h, 16))), 'binary').toString(utf ? 'utf8' : 'latin1');
-  } catch { return m; }
-});
-const qpDec = (s, utf) => decBytes(Buffer.from(String(s).replace(/=\r?\n/g, '').replace(/=([0-9a-fA-F]{2})/g, (m, h) => String.fromCharCode(parseInt(h, 16))), 'binary'), utf);
-const b64Dec = (s, utf) => decBytes(Buffer.from(String(s).replace(/[^A-Za-z0-9+/=]/g, ''), 'base64'), utf);
-// décode des octets : UTF-8 si demandé, avec repli latin1 si des séquences invalides (souvent
-// des messages « charset=UTF-8 » mal encodés en latin1) produiraient des caractères illisibles
-const decBytes = (b, utf) => { const u = b.toString('utf8'); return utf && !u.includes('\uFFFD') ? u : b.toString('latin1'); };
-const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', ccedil: 'ç', ugrave: 'ù', ocirc: 'ô', icirc: 'î', auml: 'ä', ouml: 'ö', uuml: 'ü', euro: '€', deg: '°', rsquo: '’', lsquo: '‘', rdquo: '”', ldquo: '“', mdash: '—', ndash: '–' };
-// en-têtes bruts envoyés en UTF-8 sans encodage RFC 2047 (courant chez certains expéditeurs) :
-// réassemble les octets latin1 en UTF-8 valide, sans toucher aux accents latin1 déjà corrects
-const tryUtf8 = s => {
-  try {
-    s = String(s);
-    if (!/[^\x00-\x7f]/.test(s)) return s;
-    const b = Buffer.from(s, 'binary');
-    const out = b.toString('utf8');
-    if (out.includes('\uFFFD') || Buffer.from(out, 'utf8').toString('latin1') !== s) return s;
-    return out;
-  } catch { return String(s); }
-};
-const htmlText = h => String(h || '')
-  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-  .replace(/<(br|\/p|\/div|\/tr|\/h[1-6]|\/li|\/table)\s*\/?>/gi, '\n')
-  .replace(/<[^>]+>/g, ' ')
-  .replace(/&#(\d+);/g, (m, n) => { try { return String.fromCodePoint(parseInt(n, 10)); } catch { return ' '; } })
-  .replace(/&#x([0-9a-fA-F]+);/g, (m, n) => { try { return String.fromCodePoint(parseInt(n, 16)); } catch { return ' '; } })
-  .replace(/&([a-zA-Z]+);/g, (m, w) => ENT[w.toLowerCase()] || ' ')
-  .split('\n').map(l => l.replace(/[ \t]+/g, ' ').trim()).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-// découpe en-têtes / corps (les en-têtes multi-lignes sont recollés)
-const mailSplit = raw => {
-  const m = raw.match(/\r?\n\r?\n/);
-  const hRaw = m ? raw.slice(0, m.index) : raw;
-  const body = m ? raw.slice(m.index + m[0].length) : '';
-  const H = { __last: '' };
-  for (const line of hRaw.split(/\r?\n/)) {
-    if (/^[ \t]/.test(line) && H.__last) H[H.__last] += ' ' + line.trim();
-    else { const i = line.indexOf(':'); if (i > 0) { const k = line.slice(0, i).trim().toLowerCase(); H[k] = line.slice(i + 1).trim(); H.__last = k; } }
-  }
-  return { H, body };
-};
-// extrait le texte lisible d'un message (ou d'une partie MIME) : préfère text/plain, sinon text/html nettoyé
-const partText = (raw, depth = 0) => {
-  if (depth > 5) return '';
-  const { H, body } = mailSplit(raw);
-  const ct = H['content-type'] || '';
-  const cte = (H['content-transfer-encoding'] || '').toLowerCase().trim();
-  const utf = /utf-?8/i.test(ct) || !/charset/i.test(ct);
-  const bm = ct.match(/boundary\s*=\s*"?([^";]+)"?/i);
-  if (/multipart/i.test(ct) && bm) {
-    const b = bm[1].trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const parts = body.split(new RegExp('--' + b + '(?:--)?'));
-    let plain = '', any = '';
-    for (const p0 of parts) {
-      const p = p0.replace(/^\r?\n/, '').replace(/\r?\n$/, ''); // chaque segment suit immédiatement la ligne frontière
-      if (!p.trim()) continue;
-      if (!/^[a-z0-9-]+\s*:/i.test(p.slice(0, 150))) continue; // préambule / épilogue sans en-têtes
-      const { H: H2 } = mailSplit(p);
-      const t = partText(p, depth + 1);
-      if (!t) continue;
-      if (/text\/plain/i.test(H2['content-type'] || '')) plain = plain ? plain + '\n\n' + t : t;
-      else any = any ? any + '\n\n' + t : t;
-    }
-    return plain || any;
-  }
-  if (ct && !/^text\//i.test(ct) && !/message\//i.test(ct)) return '';
-  let t = body;
-  if (cte.includes('quoted-printable')) t = qpDec(body, utf);
-  else if (cte.includes('base64')) t = b64Dec(body, utf);
-  else t = decBytes(Buffer.from(body, 'binary'), utf);
-  if (/text\/html/i.test(ct) || (!ct && /^\s*</.test(t))) t = htmlText(t);
-  return t.replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim();
-};
-const mailParse = raw => {
-  const { H } = mailSplit(raw);
-  const from = tryUtf8(decodeWords(H.from || ''));
-  let fromName = '', fromAddr = from || '';
-  const am = from.match(/^\s*"?(.*?)"?\s*<\s*([^>\s]+)\s*>\s*$/);
-  if (am) { fromName = (am[1] || '').trim(); fromAddr = am[2].trim(); }
-  else { const b = from.match(/^\s*([^\s<]+@[^\s>]+)\s*$/); if (b) fromAddr = b[1].trim(); }
-  const subject = tryUtf8(decodeWords(H.subject || '')).replace(/\s+/g, ' ').trim() || '(sans objet)';
-  let received = '';
-  try { const d = new Date(H.date || ''); if (!isNaN(d)) received = tsStr(d); } catch {}
-  const text = partText(raw).slice(0, 200000);
-  return { fromName: fromName || fromAddr, fromAddr, subject, preview: text.replace(/\s+/g, ' ').slice(0, 180), text, received: received || tsStr(new Date()) };
-};
+// v5.24 : MIME email extrait dans src/mime.mjs (décodage POP3 + construction SMTP)
+import { htmlText, mailParse, encWord, qpEnc, b64Smtp, smtpBuild } from './src/mime.mjs';
 // session POP3 : ouverture, authentification, liste des UIDL, téléchargement des nouveaux messages
 const popOpen = cfg => new Promise((res, rej) => {
   let sock;
@@ -1200,41 +1045,8 @@ const backupTick = async () => {
 setTimeout(() => backupTick().catch(() => {}), 15000);
 setInterval(() => backupTick().catch(() => {}), 10 * 60e3);
 
-// ---------- v5.3 : ZIP sans dépendance (en-têtes locaux + central directory, deflate zlib) ----------
-const CRC_T = (() => { const t = new Uint32Array(256); for (let i = 0; i < 256; i++) { let c = i; for (let j = 0; j < 8; j++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
-const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
-const zipFiles = entries => {
-  const parts = [], cd = []; let off = 0;
-  const dt = new Date();
-  const dTime = ((dt.getHours() << 11) | (dt.getMinutes() << 5) | (dt.getSeconds() >> 1)) & 0xFFFF;
-  const dDate = (((dt.getFullYear() - 1980) << 9) | ((dt.getMonth() + 1) << 5) | dt.getDate()) & 0xFFFF;
-  for (const ent of entries) {
-    const name = Buffer.from(ent.name, 'utf8');
-    const crc = crc32(ent.data);
-    const def = zlib.deflateRawSync(ent.data, { level: 6 });
-    const useDef = def.length < ent.data.length;
-    const data = useDef ? def : ent.data;
-    const h = Buffer.alloc(30);
-    h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(0x0800, 6); // drapeau UTF-8
-    h.writeUInt16LE(useDef ? 8 : 0, 8); h.writeUInt16LE(dTime, 10); h.writeUInt16LE(dDate, 12);
-    h.writeUInt32LE(crc, 14); h.writeUInt32LE(data.length, 18); h.writeUInt32LE(ent.data.length, 22);
-    h.writeUInt16LE(name.length, 26); h.writeUInt16LE(0, 28);
-    parts.push(h, name, data);
-    const c = Buffer.alloc(46);
-    c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(0x0800, 8);
-    c.writeUInt16LE(useDef ? 8 : 0, 10); c.writeUInt16LE(dTime, 12); c.writeUInt16LE(dDate, 14);
-    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(ent.data.length, 24);
-    c.writeUInt16LE(name.length, 28); c.writeUInt32LE(0, 38); c.writeUInt32LE(off, 42);
-    cd.push(Buffer.concat([c, name]));
-    off += 30 + name.length + data.length;
-  }
-  const cdBuf = Buffer.concat(cd);
-  const eocd = Buffer.alloc(22);
-  eocd.writeUInt32LE(0x06054b50, 0);
-  eocd.writeUInt16LE(entries.length, 8); eocd.writeUInt16LE(entries.length, 10);
-  eocd.writeUInt32LE(cdBuf.length, 12); eocd.writeUInt32LE(off, 16);
-  return Buffer.concat([...parts, cdBuf, eocd]);
-};
+// v5.24 : ZIP extrait dans src/zip.mjs (sans dépendance)
+import { zipFiles } from './src/zip.mjs';
 // Fichier d'explication joint au ZIP téléchargeable sur le PC
 const BK_README = () => [
   'SAUVEGARDE CRM — ' + tsStr(new Date()) + ' UTC',
@@ -1252,50 +1064,6 @@ const BK_README = () => [
 // ---------- v5.0 : ENVOI d'emails — client SMTP natif (tls/net, sans dépendance) + signature ----------
 // L'email est construit en multipart/alternative (texte brut + HTML), la signature (Réglages → Email)
 // est ajoutée à la fin, le message est envoyé puis archivé dans mail_sent → onglet « Envoyés ».
-// encode le sujet en RFC 2047 (UTF-8 base64) si des accents sont présents
-const encWord = s => /^[\x00-\x7F]*$/.test(s) ? s : '=?UTF-8?B?' + Buffer.from(String(s), 'utf8').toString('base64') + '?=';
-// quoted-printable UTF-8 : chaque ligne ≤ 75 caractères, séquences =XX jamais coupées
-const qpEnc = s => {
-  const b = Buffer.from(String(s).replace(/\r?\n/g, '\r\n'), 'utf8');
-  let out = '', line = '';
-  const push = tok => { if (line.length + tok.length > 74) { out += line + '=\r\n'; line = ''; } line += tok; };
-  for (const byte of b) {
-    if (byte === 0x0a) { out += line + '\r\n'; line = ''; continue; }
-    if (byte === 0x0d) continue;
-    if (byte === 0x3d || byte < 0x20 || byte > 0x7e) push('=' + byte.toString(16).toUpperCase().padStart(2, '0'));
-    else push(String.fromCharCode(byte));
-  }
-  return out + line;
-};
-// base64 SMTP : lignes de 76 caractères maximum
-const b64Smtp = buf => buf.toString('base64').replace(/(.{76})/g, '$1\r\n');
-// construit le message complet (en-têtes + texte + HTML [+ pièces jointes v5.16]) — lignes séparées par CRLF, comme l'exige SMTP
-const smtpBuild = ({ from, fromName, tos, subject, text, html, atts }) => {
-  const CRLF = '\r\n';
-  const bnd = '=_crm_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-  const bnd2 = '=_crma_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
-  const part = (ct, c) => '--' + bnd2 + CRLF + 'Content-Type: ' + ct + CRLF + 'Content-Transfer-Encoding: quoted-printable' + CRLF + CRLF + c + CRLF;
-  const alt = part('text/plain; charset=UTF-8', qpEnc(text)) + part('text/html; charset=UTF-8', qpEnc(html)) + '--' + bnd2 + '--' + CRLF;
-  const H = [
-    'From: ' + (fromName ? '"' + String(fromName).replace(/["\\]/g, '') + '" ' : '') + '<' + from + '>',
-    'To: ' + tos.map(t => '<' + t + '>').join(', '),
-    'Subject: ' + encWord(subject),
-    'Date: ' + new Date().toUTCString(),
-    'Message-ID: <' + Date.now().toString(36) + '.' + Math.random().toString(36).slice(2, 10) + '@crm>',
-    'MIME-Version: 1.0',
-    Array.isArray(atts) && atts.length ? 'Content-Type: multipart/mixed; boundary="' + bnd + '"' : 'Content-Type: multipart/alternative; boundary="' + bnd2 + '"',
-  ].join(CRLF);
-  if (!(Array.isArray(atts) && atts.length)) return H + CRLF + CRLF + alt;
-  const safe = f => String(f || '').replace(/["\r\n]/g, '_');
-  const attParts = atts.map(f =>
-    '--' + bnd + CRLF +
-    'Content-Type: ' + (f.type || 'application/octet-stream') + '; name="' + safe(f.filename) + '"' + CRLF +
-    'Content-Transfer-Encoding: base64' + CRLF +
-    'Content-Disposition: attachment; filename="' + safe(f.filename) + '"' + CRLF + CRLF +
-    b64Smtp(f.data) + CRLF
-  ).join('');
-  return H + CRLF + CRLF + '--' + bnd + CRLF + 'Content-Type: multipart/alternative; boundary="' + bnd2 + '"' + CRLF + CRLF + alt + CRLF + attParts + '--' + bnd + '--' + CRLF;
-};
 const smtpOpen = cfg => new Promise((res, rej) => {
   let sock;
   const to = setTimeout(() => { try { sock.destroy(); } catch {} rej(new Error('Délai dépassé — serveur SMTP ' + cfg.host + ':' + cfg.port + ' injoignable')); }, 20000);
@@ -1375,7 +1143,7 @@ const mailSend = async a => {
   const bodyText = String(a.body || '').trim();
   if (!bodyText) return { error: 'Le message est vide.' };
   const wantSig = a.sig === undefined || a.sig === '1' || a.sig === 1 || a.sig === true;
-  const sig = wantSig && cfg.sig ? cfg.sig : '';
+  const sig = wantSig && cfg.sig ? sanitizeHtml(cfg.sig) : ''; // v5.24 : signature nettoyée (pas de script/on*/javascript:)
   const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const bodyHtml = bodyText.split(/\n{2,}/).map(par => '<p style="margin:0 0 12px 0;line-height:1.55">' + esc(par).replace(/\n/g, '<br>') + '</p>').join('\n');
   const html = bodyHtml + (sig ? '\n<div style="margin-top:20px">' + sig + '</div>' : '');
@@ -1393,6 +1161,16 @@ const mailSend = async a => {
       atts.push({ filename: dr.name || 'document', type: dr.mime || 'application/octet-stream', data: fdata });
     }
     if (totA > 20 * 1048576) return { error: 'Pièces jointes trop lourdes (max 20 Mo au total) — compressez vos fichiers ou envoyez moins de pièces.' };
+  }
+  // v5.24 : pièces jointes déjà construites (ex. PDF du devis/facture) — { rawAtts: [{ filename, type, data }] }
+  if (Array.isArray(a.rawAtts) && a.rawAtts.length) {
+    let totR = 0;
+    for (const ra of a.rawAtts.slice(0, 10)) {
+      if (!ra || !Buffer.isBuffer(ra.data)) continue;
+      totR += ra.data.length;
+      atts.push({ filename: String(ra.filename || 'document').replace(/["\r\n]/g, '_').slice(0, 120), type: ra.type || 'application/pdf', data: ra.data });
+    }
+    if (totR > 20 * 1048576) return { error: 'Pièces jointes trop lourdes (max 20 Mo au total).' };
   }
   const raw = smtpBuild({ from: cfg.user, fromName: cfg.fromName, tos, subject, text, html, atts });
   try { await smtpSession(cfg, { from: cfg.user, tos, raw }); }
@@ -1448,7 +1226,11 @@ const spec = base => {
   paths['/api/auth/me'] = { get: op('whoAmI', 'Utilisateur connecté : identifiant, nom affiché, rôle (admin|user) et rubriques autorisées') };
   paths['/api/users'] = { get: op('listUsers', 'Lister les comptes utilisateurs (admin) — identifiant, nom affiché, rôle, rubriques autorisées, actif, dernière connexion'), post: op('createUser', 'Créer un compte utilisateur (admin) : identifiant, mot de passe, nom affiché, rôle et rubriques autorisées', { requestBody: body({ username: S, pass: S, dname: { type: 'string', description: 'nom affiché (accueil « Bonjour … »)' }, role: { type: 'string', description: 'user|admin (défaut user)' }, perms: { type: 'array', items: { type: 'string' }, description: 'rubriques : dash, contacts, tasks, alerts, contracts, payments, n8n, mail, hooks, ai, memoire, sites, docs, wa, set' } }) }) };
   paths['/api/users/{id}'] = { put: op('updateUser', 'Modifier un compte (admin) : nom affiché, mot de passe, rôle, rubriques, actif/désactivé', { parameters: idp, requestBody: body({ username: S, pass: S, dname: S, role: S, perms: { type: 'array', items: { type: 'string' } } }) }), delete: op('deleteUser', 'Supprimer un compte utilisateur (admin)', { parameters: idp }) };
-  return { openapi: '3.0.0', info: { title: 'CRM', version: '5.5.0' }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
+  paths['/api/invoices'] = { get: op('listInvoices', 'Lister les devis et factures (filtre contact_id)'), post: op('createInvoice', "Créer un devis ou une facture — numéro généré automatiquement (DEV-AAAA-NNNN / FAC-AAAA-NNNN), total calculé", { requestBody: body({ contact_id: I, type: { type: 'string', description: 'devis|facture (défaut devis)' }, items: { type: 'array', description: 'lignes [{ desc, qty, price }]', items: { type: 'object', properties: { desc: S, qty: N, price: N } } }, tva: N, status: S }) }) };
+  paths['/api/invoices/{id}'] = { put: op('updateInvoice', 'Modifier un devis/facture (total recalculé)', { parameters: idp, requestBody: body({ type: S, status: S, items: { type: 'array', items: { type: 'object', properties: { desc: S, qty: N, price: N } } }, tva: N }) }), delete: op('deleteInvoice', 'Supprimer un devis/facture', { parameters: idp }) };
+  paths['/api/invoices/{id}/pdf'] = { get: op('invoicePdf', "Télécharger le PDF professionnel du devis/facture (logo, coordonnées, lignes, TVA, total, conditions de paiement)", { parameters: idp }) };
+  paths['/api/invoices/{id}/email'] = { post: op('invoiceEmail', "Envoyer le PDF du devis/facture au client par email (SMTP connecté requis)", { parameters: idp, requestBody: body({ to: S }) }) };
+  return { openapi: '3.0.0', info: { title: 'CRM', version: VERSION }, servers: [{ url: base }], paths, components: { securitySchemes: { k: { type: 'http', scheme: 'bearer' } } }, security: [{ k: [] }] };
 };
 
 // ---------- chat / mémoire ----------
@@ -1643,7 +1425,7 @@ const mcpResp = async m => {
   if (id === undefined || id === null || /^notifications\//.test(method || '')) return null; // notification : pas de réponse
   try {
     let out;
-    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: '5.4.0' } };
+    if (method === 'initialize') out = { protocolVersion: params && params.protocolVersion ? params.protocolVersion : '2025-03-26', capabilities: { tools: {} }, serverInfo: { name: 'CRM MCP', version: VERSION } };
     else if (method === 'ping') out = {};
     else if (method === 'tools/list') out = { tools: MCP_TOOLS.map(([n2, d2, s2]) => ({ name: n2, description: d2, inputSchema: s2 })) };
     else if (method === 'tools/call') {
@@ -1659,6 +1441,13 @@ const mcpResp = async m => {
 http.createServer(async (req, res) => {
   const U = new URL(req.url, 'http://x'), p = U.pathname, q = U.searchParams;
   let _auth = null; // v5.17 : identité de l'appelant, mémorisée pour journaliser les erreurs inattendues
+  // v5.24 : en-têtes de sécurité sur toutes les réponses (CSP sans rupture : inline conservé, polices Google autorisées)
+  const _xfp = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (_xfp === 'https' || req.socket.encrypted) res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  res.setHeader('Content-Security-Policy', CSP);
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
   const gz = () => (req.headers['accept-encoding'] || '').includes('gzip');
   const send = (c, d) => {
     const t = typeof d === 'string' ? d : JSON.stringify(d);
@@ -1687,6 +1476,13 @@ http.createServer(async (req, res) => {
     }
     if (p === '/health') return send(200, { ok: 1, db: DIALECT, redis: !!RC });
     if (p === '/openapi.json') return send(200, spec(env.PUBLIC_URL || `http://${req.headers.host}`));
+    // ----- v5.24 : fichiers PWA (manifeste, service worker, page hors-ligne, icônes) -----
+    const appFile = f => new URL('./' + f, import.meta.url).pathname;
+    if (p === '/manifest.webmanifest') { try { const f0 = fs.readFileSync(appFile('manifest.webmanifest')); res.writeHead(200, { 'content-type': 'application/manifest+json; charset=utf-8', 'cache-control': 'public,max-age=3600' }); return res.end(f0); } catch { return send(404, {}); } }
+    if (p === '/sw.js') { try { const f0 = fs.readFileSync(appFile('sw.js')); res.writeHead(200, { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache', 'service-worker-allowed': '/' }); return res.end(f0); } catch { return send(404, {}); } }
+    if (p === '/offline.html') { try { const f0 = fs.readFileSync(appFile('offline.html')); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); return res.end(f0); } catch { return send(404, {}); } }
+    const ic0 = p.match(/^\/icons\/([a-z0-9-]+\.png)$/);
+    if (ic0) { try { const f0 = fs.readFileSync(appFile('icons/' + ic0[1])); res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'public,max-age=604800,immutable' }); return res.end(f0); } catch { return send(404, {}); } }
     const fm = p.match(/^\/fonts\/(poppins-latin-(?:400|500|600|700)-normal\.woff2)$/);
     if (fm) { try { const f = fs.readFileSync('/app/fonts/node_modules/@fontsource/poppins/files/' + fm[1]); res.writeHead(200, { 'content-type': 'font/woff2', 'cache-control': 'public,max-age=31536000,immutable' }); return res.end(f); } catch { return send(404, {}); } }
     // ----- MCP CRM : connecteur pour agents IA (Claude, ChatGPT, agents n8n, LibreChat…) — POST JSON-RPC 2.0 -----
@@ -1705,26 +1501,44 @@ http.createServer(async (req, res) => {
     // ----- connexion / déconnexion (accessibles avant la protection API) -----
     // ----- v5.4 connexion : chaque utilisateur se connecte avec son identifiant (comptes gérés dans la page Utilisateurs) -----
     if (p === '/api/auth/login' && req.method === 'POST') {
+      // v5.24 : limitation des tentatives — 5 échecs par IP + identifiant sur 15 minutes, puis 429
+      const ip = CLIENT_IP(req);
       const lb = await readJson(req);
       const lun = String(lb.user || '').trim(), lpw = String(lb.pass || '');
+      const gr = loginGuard.hit(ip, lun);
+      if (!gr.ok) {
+        const min = Math.max(1, Math.ceil(gr.wait / 60000));
+        logSys('warn', 'connexion', 'Blocage temporaire : trop de tentatives de connexion', 'identifiant tenté : ' + lun.slice(0, 80) + '\nIP : ' + ip + '\nblocage restant : ' + min + ' min (5 échecs en 15 minutes)', 'POST /api/auth/login', '');
+        res.setHeader('retry-after', String(min * 60));
+        return send(429, { error: 'Trop de tentatives de connexion. Réessayez dans ' + min + ' minute' + (min > 1 ? 's' : '') + '.' });
+      }
       let lu = null;
       try { lu = await one('SELECT * FROM users WHERE lower(username)=lower(?)', lun); } catch {}
       if (lu && lu.active && checkPass(lpw, lu.pass)) {
+        loginGuard.reset(ip, lun); // connexion réussie : compteur d'échecs remis à zéro
         await run('UPDATE users SET last_login=? WHERE id=?', tsStr(new Date()), lu.id).catch(() => {});
         res.setHeader('Set-Cookie', 'crm_auth=' + makeToken(lu) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
         return send(200, { ok: 1, role: lu.role });
       }
-      // secours : les identifiants des variables Coolify ADMIN_USER / ADMIN_PASS restent toujours valables pour l'administrateur
+      // secours administrateur : les identifiants résolus au démarrage (variable ADMIN_PASS valable,
+      // ou mot de passe généré au premier démarrage) restent valables — MAIS seulement tant que le
+      // mot de passe réel du compte admin correspond : un changement dans la page Utilisateurs
+      // désactive ce secours (v5.24).
       if (lun === ADMIN_USER && lpw === ADMIN_PASS) {
         let ad = null;
         try { ad = await one("SELECT * FROM users WHERE lower(username)=lower(?) AND role='admin'", ADMIN_USER); } catch {}
-        if (!ad) { try { const ins = await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(lpw), 'admin', '["all"]', tsStr(new Date())); ad = await one('SELECT * FROM users WHERE id=?', ins.lastInsertRowid); } catch {} }
-        res.setHeader('Set-Cookie', 'crm_auth=' + makeToken(ad || { username: ADMIN_USER, id: null, role: 'admin' }) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
-        return send(200, { ok: 1, role: 'admin' });
+        if (ad && ad.pass && !checkPass(ADMIN_PASS, ad.pass)) ad = null; // mot de passe changé dans l'UI : le secours ne passe plus
+        if (!ad) { try { const ins = await run('INSERT INTO users(username,pass,role,perms,active,created) VALUES(?,?,?,?,1,?)', ADMIN_USER, hashPass(ADMIN_PASS), 'admin', '["all"]', tsStr(new Date())); ad = await one('SELECT * FROM users WHERE id=?', ins.lastInsertRowid); } catch {} }
+        if (ad) {
+          loginGuard.reset(ip, lun);
+          res.setHeader('Set-Cookie', 'crm_auth=' + makeToken(ad || { username: ADMIN_USER, id: null, role: 'admin' }) + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + 30 * 86400);
+          return send(200, { ok: 1, role: 'admin' });
+        }
       }
+      loginGuard.fail(ip, lun);
       await new Promise(r2 => setTimeout(r2, 500));
       // v5.17 : chaque refus de connexion est journalisé (utile pour repérer des tentatives)
-      logSys('warn', 'connexion', 'Échec de connexion — identifiant ou mot de passe incorrect', 'identifiant saisi : ' + lun.slice(0, 80), 'POST /api/auth/login', '');
+      logSys('warn', 'connexion', 'Échec de connexion — identifiant ou mot de passe incorrect', 'identifiant saisi : ' + lun.slice(0, 80) + '\nIP : ' + ip, 'POST /api/auth/login', '');
       return send(401, { error: 'Identifiant ou mot de passe incorrect' });
     }
     if (p === '/api/auth/logout' && req.method === 'POST') { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(200, { ok: 1 }); }
@@ -1866,6 +1680,9 @@ http.createServer(async (req, res) => {
     }
     // Session navigateur (cookie) OU clé API (n8n, LibreChat, scripts)
     if (!isAuthed(req, q)) return send(401, { error: 'unauthorized' });
+    // v5.24 : CSRF — pour les requêtes non sûres authentifiées par COOKIE uniquement (pas de Bearer/
+    // ?key=), l'origine (Origin, sinon Referer) doit correspondre à l'hôte servi ou à PUBLIC_URL.
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.headers.authorization && q.get('key') !== KEY && q.get('token') !== KEY && !csrfOk(req, res, env)) return;
 
     // ----- v5.16 : upload de documents (multipart/form-data) — corps binaire lu AVANT readJson -----
     if (p === '/api/docs' && req.method === 'POST') {
@@ -1895,6 +1712,7 @@ http.createServer(async (req, res) => {
       const au = await authOf(req, q);
       if (!au) return send(401, { error: 'unauthorized' });
       if (!can(au, 'wa')) return send(403, { error: "Accès refusé — votre compte n'a pas accès à WhatsApp." });
+      if (WA_CHANNEL === 'cloud') return send(400, { error: "Les pièces jointes WhatsApp ne sont pas encore disponibles sur le canal « cloud » (API officielle) — elles restent disponibles sur le canal WAHA." });
       if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
       const chunks = [];
       let tot = 0;
@@ -1954,7 +1772,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null };
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null };
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -2055,7 +1873,13 @@ http.createServer(async (req, res) => {
     // ----- v5.16 : WhatsApp — envoi via un conteneur WAHA + historique local + statut session -----
     if (r === 'waha') {
       if (id === 'status' && req.method === 'GET') {
-        if (!WAHA_URL) return send(200, { configured: false, url: '', session: WAHA_SESSION });
+        // v5.24 : canal officiel WhatsApp Business Cloud — statut propre (activé par WA_CHANNEL=cloud)
+        if (WA_CHANNEL === 'cloud') {
+          const okC = !!(WA_CLOUD_TOKEN && WA_CLOUD_PHONE_ID);
+          const hk0 = { received: (await one('SELECT COUNT(*) n FROM wa_msgs WHERE dir=?', 'in'))?.n || 0, lastIn: (await one('SELECT created FROM wa_msgs WHERE dir=? ORDER BY id DESC LIMIT 1', 'in'))?.created || null };
+          return send(200, { configured: okC, channel: 'cloud', ok: okC, session: 'cloud', url: 'WhatsApp Business Cloud (API officielle Meta)', hook: hk0 });
+        }
+        if (!WAHA_URL) return send(200, { configured: false, url: '', session: WAHA_SESSION, channel: WA_CHANNEL });
         // v5.18 : statut mis en cache 15 s — l'ouverture de l'onglet et le sondage ne bloquent plus sur WAHA
         const st = await cached('waha:st:' + WAHA_SESSION, 15, async () => {
           let ok = false, sess = null, err2 = '';
@@ -2067,7 +1891,7 @@ http.createServer(async (req, res) => {
           return { ok, sessionStatus: sess ? String(sess.status || '') : '', err: err2 };
         });
         const hk = { received: (await one('SELECT COUNT(*) n FROM wa_msgs WHERE dir=?', 'in'))?.n || 0, lastIn: (await one('SELECT created FROM wa_msgs WHERE dir=? ORDER BY id DESC LIMIT 1', 'in'))?.created || null };
-        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, ...st, hook: hk, store: wahaStoreOk });
+        return send(200, { configured: true, url: WAHA_URL, session: WAHA_SESSION, channel: WA_CHANNEL, ...st, hook: hk, store: wahaStoreOk });
       }
       if (id === 'chats' && req.method === 'GET') {
         if (q.get('fast') !== '1') waSyncAll().catch(() => {}); // v5.20 : badges/aperçus frais au prochain passage
@@ -2118,7 +1942,7 @@ http.createServer(async (req, res) => {
         return send(200, { chat, contact: c, msgs: rows, synced: added });
       }
       if (id === 'send' && req.method === 'POST') {
-        if (!WAHA_URL) { logSys('warn', 'whatsapp', 'Envoi WhatsApp impossible : WAHA_URL manquant', 'Ajoutez la variable WAHA_URL dans Coolify (ex. http://waha:3000) puis redéployez.', 'POST /api/waha/send', a.dname || a.user || ''); return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' }); }
+        if (WA_CHANNEL !== 'cloud' && !WAHA_URL) { logSys('warn', 'whatsapp', 'Envoi WhatsApp impossible : WAHA_URL manquant', 'Ajoutez la variable WAHA_URL dans Coolify (ex. http://waha:3000) puis redéployez.', 'POST /api/waha/send', a.dname || a.user || ''); return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' }); }
         const chat = wahaChatId(b.chat);
         const text = String(b.text || '').trim().slice(0, 4000);
         if (!chat || !text) return send(400, { error: 'Destinataire et message requis.' });
@@ -2135,7 +1959,7 @@ http.createServer(async (req, res) => {
       }
       // ----- v5.21 : envoi WhatsApp GROUPÉ — un message personnalisé à plusieurs contacts (un envoi par contact) -----
       if (id === 'bulk' && req.method === 'POST') {
-        if (!WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
+        if (WA_CHANNEL !== 'cloud' && !WAHA_URL) return send(400, { error: 'WAHA_URL manquant — ajoutez la variable dans Coolify (ex. http://waha:3000), puis redéployez.' });
         const ids = (Array.isArray(b.ids) ? b.ids : []).map(x => parseInt(x, 10)).filter(x => x > 0).slice(0, 500);
         const text0 = String(b.text || '').trim().slice(0, 4000);
         if (!ids.length || !text0) return send(400, { error: 'Destinataires et message requis.' });
@@ -2748,6 +2572,103 @@ http.createServer(async (req, res) => {
       }
     }
 
+    // ----- v5.24 : devis & factures — PDF professionnel (« Télécharger PDF ») + envoi par email -----
+    const invoiceNum = async type0 => {
+      const y = new Date().getUTCFullYear();
+      const pref = (type0 === 'facture' ? 'FAC' : 'DEV') + '-' + y + '-';
+      const rows0 = await all('SELECT number FROM invoices WHERE number LIKE ?', pref + '%');
+      let mx = 0;
+      for (const r0 of rows0) { const m0 = /-(\d+)$/.exec(String(r0.number || '')); if (m0) mx = Math.max(mx, parseInt(m0[1], 10) || 0); }
+      return pref + String(mx + 1).padStart(4, '0');
+    };
+    const invoicePdf = async iid => {
+      const inv = await one('SELECT * FROM invoices WHERE id=?', iid);
+      if (!inv) return null;
+      const c0 = inv.contact_id ? await one('SELECT * FROM contacts WHERE id=?', inv.contact_id) : null;
+      const S0 = Object.fromEntries((await all("SELECT key,value FROM settings WHERE key IN ('company','logo','company_email','company_phone','company_address')")).map(x => [x.key, x.value]));
+      let its = [];
+      try { its = JSON.parse(inv.items || '[]'); } catch {}
+      return buildInvoicePdf({
+        type: inv.type, number: inv.number, date: inv.created,
+        company: { name: S0.company || env.COMPANY || 'Mon entreprise', logo: S0.logo || LOGO, email: S0.company_email || '', phone: S0.company_phone || '', address: S0.company_address || '' },
+        client: c0 ? { name: c0.name || 'Client', company: c0.company || '', email: c0.email || '', phone: c0.phone || '' } : { name: 'Client' },
+        items: its, tva: inv.tva, total: inv.total, currency: 'DA',
+        terms: (await getSetting('invoice_terms')) || ''
+      });
+    };
+    const fmtDA = v => (Math.round((+v || 0) * 100) / 100).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' DA';
+    if (r === 'invoices' && req.method === 'POST' && !id) {
+      const type0 = b.type === 'facture' ? 'facture' : 'devis';
+      if (!b.number) b.number = await invoiceNum(type0);
+      if (Array.isArray(b.items)) b.items = JSON.stringify(b.items);
+      b.tva = Math.max(0, Math.min(100, +b.tva || 19));
+      let tot = 0; try { for (const it0 of JSON.parse(b.items || '[]')) tot += (+it0.qty || 0) * (+it0.price || 0); } catch {}
+      b.total = tot * (1 + b.tva / 100);
+      b.status = ['brouillon', 'envoyé', 'payé', 'annulé'].includes(b.status) ? b.status : 'brouillon';
+      const d = await insert('invoices', b);
+      await audit(d.contact_id || null, 'invoices', d.id, 'création', (type0 === 'facture' ? 'Facture ' : 'Devis ') + d.number);
+      emit('invoice.created', d);
+      return send(200, d);
+    }
+    if (r === 'invoices' && req.method === 'PUT' && id) {
+      if (Array.isArray(b.items)) b.items = JSON.stringify(b.items);
+      if (b.items !== undefined || b.tva !== undefined) {
+        const cur0 = await one('SELECT items,tva FROM invoices WHERE id=?', id);
+        if (cur0) {
+          let its = []; try { its = JSON.parse(b.items !== undefined ? b.items : cur0.items || '[]'); } catch {}
+          const tva0 = b.tva !== undefined ? Math.max(0, Math.min(100, +b.tva || 0)) : (+cur0.tva || 0);
+          let tot = 0; for (const it0 of its) tot += (+it0.qty || 0) * (+it0.price || 0);
+          b.tva = tva0;
+          b.total = tot * (1 + tva0 / 100);
+        }
+      }
+      const d = await update('invoices', id, b);
+      await audit(d && d.contact_id || null, 'invoices', id, 'modification', d ? (d.type === 'facture' ? 'Facture ' : 'Devis ') + d.number : '');
+      emit('invoice.updated', d);
+      return send(200, d);
+    }
+    if (r === 'invoices' && id && sub === 'pdf' && req.method === 'GET') {
+      const buf0 = await invoicePdf(id);
+      if (!buf0) return send(404, { error: 'Devis ou facture introuvable' });
+      const inv0 = await one('SELECT type,number FROM invoices WHERE id=?', id);
+      const nm0 = (inv0.type === 'facture' ? 'facture-' : 'devis-') + (inv0.number || id) + '.pdf';
+      res.writeHead(200, { 'content-type': 'application/pdf', 'content-length': buf0.length, 'content-disposition': 'attachment; filename="' + nm0 + '"; filename*=UTF-8\'\'' + encodeURIComponent(nm0), 'cache-control': 'no-store' });
+      return res.end(buf0);
+    }
+    if (r === 'invoices' && id && sub === 'email' && req.method === 'POST') {
+      const inv0 = await one('SELECT * FROM invoices WHERE id=?', id);
+      if (!inv0) return send(404, { error: 'Devis ou facture introuvable' });
+      const c0 = inv0.contact_id ? await one('SELECT * FROM contacts WHERE id=?', inv0.contact_id) : null;
+      const em = String(b.to || (c0 && c0.email) || '').trim();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em)) return send(400, { error: 'Aucune adresse email valide — complétez la fiche du client ou indiquez un destinataire.' });
+      const buf0 = await invoicePdf(id);
+      const doc0 = inv0.type === 'facture' ? 'facture' : 'devis';
+      const r2 = await mailSend({ to: em, subject: doc0.charAt(0).toUpperCase() + doc0.slice(1) + ' ' + (inv0.number || ''), body: 'Bonjour' + (c0 && c0.name ? ' ' + c0.name : '') + ',\n\nVeuillez trouver en pièce jointe notre ' + doc0 + ' ' + (inv0.number || '') + " d'un montant de " + fmtDA(inv0.total) + '.\n\nRestant à votre disposition pour toute question,\nCordialement,', rawAtts: [{ filename: doc0 + '-' + (inv0.number || id) + '.pdf', type: 'application/pdf', data: buf0 }] });
+      if (r2.error) { await logSys('error', 'email', 'Envoi du ' + doc0 + ' ' + (inv0.number || '') + ' impossible : ' + String(r2.error).slice(0, 200), 'destinataire : ' + em, 'POST /api/invoices/' + id + '/email', a.dname || a.user || ''); return send(502, r2); }
+      await run("UPDATE invoices SET status=? WHERE id=?", inv0.status === 'brouillon' ? 'envoyé' : inv0.status, id);
+      if (c0) await act(c0.id, 'Email', doc0.charAt(0).toUpperCase() + doc0.slice(1) + ' ' + (inv0.number || '') + ' envoyé à ' + em);
+      return send(200, { ok: 1, to: em });
+    }
+
+    // ----- v5.24 : assistant de première installation (visible une seule fois, admin uniquement) -----
+    if (r === 'setup' && req.method === 'POST') {
+      if (!isAdmin(a)) return send(403, { error: 'Administrateur uniquement.' });
+      if ((await getSetting('setup_done')) === '1') return send(400, { error: "L'assistant de première installation est déjà terminé." });
+      if (b.company !== undefined) { const v0 = String(b.company || '').trim().slice(0, 120); if (v0) await setSetting('company', v0); }
+      if (b.logo !== undefined && b.logo) { const v0 = String(b.logo || '').trim(); if (v0.length > 400000) return send(400, { error: 'Logo trop lourd (max ~300 Ko).' }); await setSetting('logo', v0); }
+      if (b.company_email !== undefined) await setSetting('company_email', String(b.company_email || '').trim().slice(0, 160));
+      if (b.company_phone !== undefined) await setSetting('company_phone', String(b.company_phone || '').trim().slice(0, 60));
+      if (b.company_address !== undefined) await setSetting('company_address', String(b.company_address || '').trim().slice(0, 240));
+      if (b.invoice_terms !== undefined) await setSetting('invoice_terms', String(b.invoice_terms || '').slice(0, 2000));
+      if (b.adminPass) {
+        if (String(b.adminPass).length < 6) return send(400, { error: 'Mot de passe administrateur : 6 caractères minimum.' });
+        const uid = a.uid || ((await one("SELECT id FROM users WHERE role='admin' AND active=1 ORDER BY id LIMIT 1")) || {}).id;
+        if (uid) await run('UPDATE users SET pass=? WHERE id=?', hashPass(b.adminPass), uid);
+      }
+      await setSetting('setup_done', '1');
+      return send(200, { ok: 1 });
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -2837,11 +2758,11 @@ http.createServer(async (req, res) => {
     // ----- réglages sauvegardés (consignes du chatbot, adresse du chatbot) + régénération du lien formulaire -----
     if (r === 'settings') {
       // v5.4 : les mots de passe ne sont JAMAIS renvoyés ; les tokens de webhook ne sont renvoyés qu'aux accès Paramètres
-      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; delete o.smtp_pass; if (!can(a, 'set')) for (const k of ['contact_hook_token', 'alert_hook_token', 'backup_hook_token']) delete o[k]; return send(200, o); }
+      if (req.method === 'GET') { const o = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value])); delete o.mail_pass; delete o.smtp_pass; for (const k of ['api_key_generated', 'admin_pass_generated', 'auth_secret']) delete o[k]; /* v5.24 : secrets jamais renvoyes */ if (!can(a, 'set')) for (const k of ['contact_hook_token', 'alert_hook_token', 'backup_hook_token']) delete o[k]; return send(200, o); }
       if (id === 'hook-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('contact_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (id === 'alert-token' && req.method === 'POST') { const t = crypto.randomBytes(16).toString('hex'); await setSetting('alert_hook_token', t); return send(200, { ok: 1, token: t }); }
       if (req.method === 'POST') {
-        for (const [k, v] of Object.entries(b)) if (['bot_consignes', 'bot_webhook_url'].includes(k)) await setSetting(k, String(v ?? '').slice(0, 30000));
+        for (const [k, v] of Object.entries(b)) if (['bot_consignes', 'bot_webhook_url', 'company_email', 'company_phone', 'company_address', 'invoice_terms', 'lang'].includes(k)) await setSetting(k, String(v ?? '').slice(0, 30000));
         return send(200, { ok: 1 });
       }
     }
@@ -2878,8 +2799,8 @@ http.createServer(async (req, res) => {
       const a2 = !agents.length && hook ? [{ name: 'Assistant', id: 'default' }] : agents;
       const S = Object.fromEntries((await all('SELECT key,value FROM settings')).map(x => [x.key, x.value]));
       const origin = (env.PUBLIC_URL || '').replace(/\/+$/, '') || 'http://' + (req.headers.host || 'localhost:' + PORT);
-      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION };
-      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); }
+      const out = { company: S.company || env.COMPANY || 'Mon entreprise', logo: S.logo || LOGO, librechat: env.LIBRECHAT_URL || '', hook: !!HOOK, chat: !!(hook || (env.LIBRECHAT_URL && env.LIBRECHAT_API_KEY)), n8n: !!(N8N_BASE && N8N_KEY), agents: a2, alertDays: ALERT_DAYS, db: { type: DIALECT, redis: !!RC }, apiBase: origin, botUrl: S.bot_webhook_url || hook || '', waha: !!WAHA_URL, wahaSession: WAHA_SESSION, waChannel: WA_CHANNEL, lang: S.lang || 'fr', companyEmail: S.company_email || '', companyPhone: S.company_phone || '', companyAddress: S.company_address || '', setupPending: !((await getSetting('setup_done')) === '1') };
+      if (cfgFull) { const tok = await hookToken(), atok = await alertToken(), bktok = await backupToken(); out.contactHookUrl = origin + '/api/hooks/contact/' + tok; out.alertsHookUrl = origin + '/api/hooks/alerts/' + atok; out.backupHookUrl = origin + '/api/hooks/backup/' + bktok; out.mcpUrl = origin + '/mcp?token=' + encodeURIComponent(KEY); out.apiKey = KEY; out.wahaHookUrl = origin + '/api/hooks/waha/' + (await wahaToken()); out.keyUrlDeprecated = true; /* v5.24 : ?key=/?token= dépréciés — Authorization: Bearer recommandé */ }
       return send(200, out);
     }
     // Liste des conversations IA (fiche client + onglet Mémoire IA)
@@ -2946,15 +2867,16 @@ http.createServer(async (req, res) => {
       push({ done: true, reply: full, session });
       return res.end();
     }
-    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), docs: await all('SELECT id,name,mime,size,uploaded_by,created FROM docs'), wa_msgs: await all('SELECT * FROM wa_msgs'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
+    if (r === 'export') return send(200, Object.assign(Object.fromEntries(await Promise.all(Object.keys(F).map(async t => [t, await all(`SELECT * FROM ${t}`)]))), { alerts: await all('SELECT * FROM alerts'), emails: await all('SELECT id,uid,from_name,from_addr,subject,preview,received,size,seen FROM emails'), mail_sent: await all('SELECT id,to_addr,to_name,subject,preview,sent,size FROM mail_sent'), chat: await all('SELECT id,agent,session,role,created FROM chat_messages'), docs: await all('SELECT id,name,mime,size,uploaded_by,created FROM docs'), wa_msgs: await all('SELECT * FROM wa_msgs'), settings: await all("SELECT key,value FROM settings WHERE key != 'mail_pass' AND key != 'smtp_pass' AND key != 'api_key_generated' AND key != 'admin_pass_generated' AND key != 'auth_secret'"), snapshots: await all('SELECT id,tracker_id,created,total FROM tracker_snapshots ORDER BY id DESC LIMIT 500') }));
     send(404, {});
   } catch (e) {
-    console.error(p, req.method, e.message);
+    // v5.24 : clé API masquée dans les logs (l'URL d'une requête ou un message d'erreur peut la contenir)
+    console.error(maskKey(p), req.method, maskKey(e.message));
     // v5.17 : toute erreur inattendue atterrit dans le journal (onglet « Journal des erreurs »)
-    logSys('error', 'serveur', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), req.method + ' ' + p, _auth ? String(_auth.dname || _auth.user || '') : '');
+    logSys('error', 'serveur', maskKey(String(e.message || e)).slice(0, 600), maskKey(String(e.stack || '')).slice(0, 3500), maskKey(req.method + ' ' + p), _auth ? String(_auth.dname || _auth.user || '') : '');
     if (!res.headersSent) send(500, { error: String(e.message || e) });
   }
-}).listen(PORT, async () => console.log('CRM v5.6 on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin) + comptes utilisateurs & rôles + nom affiché | design minimaliste Attio × Twenty', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
+}).listen(PORT, async () => console.log('CRM v' + VERSION + ' on ' + PORT + ' | db: ' + DIALECT + (RC ? ' + redis' : '') + (DIALECT === 'postgres' ? ' (POSTGRES_URL)' : ' (volume /data — ajoutez POSTGRES_URL pour la persistance PostgreSQL)') + ' | n8n: ' + (N8N_BASE && N8N_KEY ? N8N_BASE : 'non configuré') + ' | connexion : ' + ADMIN_USER + ' (admin, mot de passe : ADMIN_PASS ou généré au 1er démarrage) + comptes utilisateurs & rôles | sécurité v5.24 : identifiants jamais par défaut, anti-bruteforce 5/15 min, CSP/XFO/HSTS, CSRF, sessions indépendantes du mot de passe', 'MCP : /mcp | email : ' + (MAIL_POLL / 1000) + 's (nouveaux emails seulement) + envoi SMTP avec signature' + (mailEnvSource.pop ? ' | config POP3 : variables MAIL_HOST/MAIL_USER' : '') + (mailEnvSource.smtp ? ' | config SMTP : variables SMTP_HOST/SMTP_USER' : '') + ' | autobackup : chaque ' + BK_INT_H + 'h (' + BK_KEEP + ' conservées, dossier ' + BACKUP_DIR + ')' + ' | documents : ' + DOCS_DIR + ' (max ' + Math.round(DOCS_MAX / 1048576) + ' Mo)' + (WAHA_URL ? ' | WhatsApp : ' + WAHA_URL + ' (session ' + WAHA_SESSION + ')' : ' | WhatsApp : non configuré (WAHA_URL)') + ' | webhook formulaire : ' + (await hookToken()).slice(0, 6) + '… | webhook alertes : ' + (await alertToken()).slice(0, 6) + '…'));
 
 // v5.17 : erreurs fatales du processus Node — journalisées au lieu d'interrompre brutalement le service
 process.on('uncaughtException', e => { console.error('uncaughtException : ' + (e.stack || e)); logSys('error', 'processus', String(e.message || e).slice(0, 600), String(e.stack || '').slice(0, 3500), 'uncaughtException', ''); });

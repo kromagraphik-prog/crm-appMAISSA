@@ -1,0 +1,57 @@
+// CRM v5.24 — service worker (PWA) : installe l'application sur téléphone, page hors-ligne.
+// Stratégie : navigation → réseau puis cache puis page hors-ligne ; API GET → réseau puis cache
+// (données fraîches prioritaires) ; assets (icônes, polices) → cache d'abord. POST jamais intercepté.
+const CACHE = 'crm-v5.24';
+const PRECACHE = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-192.png', '/icons/maskable-512.png'];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(PRECACHE)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    caches.keys()
+      .then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (e) => {
+  const r = e.request;
+  if (r.method !== 'GET') return; // écritures : jamais interceptées
+  const url = new URL(r.url);
+  if (url.origin !== self.location.origin) return; // polices Google etc. : laisser passer
+  // navigations (ouverture de l'app) : réseau → cache → hors-ligne
+  if (r.mode === 'navigate' || (r.headers.get('accept') || '').includes('text/html')) {
+    e.respondWith(
+      fetch(r)
+        .then((res) => {
+          const cp = res.clone();
+          caches.open(CACHE).then((c) => c.put('/', cp));
+          return res;
+        })
+        .catch(async () => (await caches.match('/')) || caches.match('/offline.html')),
+    );
+    return;
+  }
+  // assets statiques : cache d'abord
+  if (/^\/(icons|fonts)\//.test(url.pathname) || url.pathname === '/manifest.webmanifest') {
+    e.respondWith(caches.match(r).then((c) => c || fetch(r).then((res) => { const cp = res.clone(); caches.open(CACHE).then((c2) => c2.put(r, cp)); return res; })));
+    return;
+  }
+  // API GET : réseau d'abord, cache en secours (données lisibles hors ligne)
+  if (url.pathname.startsWith('/api/')) {
+    e.respondWith(
+      fetch(r)
+        .then((res) => {
+          if (res.ok) { const cp = res.clone(); caches.open(CACHE).then((c) => c.put(r, cp)); }
+          return res;
+        })
+        .catch(async () => {
+          const c = await caches.match(r);
+          if (c) return c;
+          return new Response(JSON.stringify({ error: 'Vous êtes hors ligne — réessayez une fois la connexion rétablie.' }), { status: 503, headers: { 'content-type': 'application/json' } });
+        }),
+    );
+  }
+});

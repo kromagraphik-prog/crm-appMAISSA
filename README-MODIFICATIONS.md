@@ -1,3 +1,40 @@
+# CRM v5.24 — Modifications apportées
+
+Version 5.24.0, construite sur la v5.23. **Toutes les fonctions existantes sont conservées** — trois chantiers : **la sécurité** (priorité maximale), **la qualité du build et les tests**, et **les fonctions pour pouvoir vendre** (PDF devis/factures, PWA, multilingue, WhatsApp officiel en option, assistant de première installation, licences). Le code serveur est désormais découpé en modules (`src/`) et couvert par des tests automatiques (`npm test`).
+
+## 1. Sécurité — plus jamais d'identifiants par défaut
+
+- **Mots de passe et clé API générés au premier démarrage** : si `ADMIN_PASS` est absente ou égale à « admin », ou si `API_KEY` est absente ou égale à « change-me », le CRM génère des valeurs fortes (crypto aléatoire), les **affiche UNE SEULE FOIS** dans les logs du conteneur et les **enregistre en base** (table settings, jamais renvoyées par l'API). Un compte admin encore protégé par « admin » bascule automatiquement sur le nouveau mot de passe. Le serveur ne démarre plus jamais en production avec des identifiants connus.
+- **Secret de session indépendant du mot de passe** : le cookie de session est signé avec la variable `SECRET_KEY` si elle est définie, sinon avec un **secret aléatoire généré une fois et persisté en base**. Changer le mot de passe admin n'invalide plus les sessions de façon inattendue, et un redéploiement ne déconnecte plus tout le monde.
+- **Limitation des tentatives de connexion** : maximum **5 échecs par IP + identifiant sur 15 minutes**, puis blocage temporaire **HTTP 429** avec un message clair (« Réessayez dans X minutes ») et journalisation de chaque blocage dans le **Journal des erreurs**. Le compteur retombe à zéro à la première connexion réussie.
+- **En-têtes de sécurité sur toutes les réponses** : `Content-Security-Policy` (adaptée à l'appli — scripts et styles inline conservés, polices Google/Poppins autorisées, framing interdit), `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, et `Strict-Transport-Security` dès que la requête arrive en HTTPS.
+- **Clé API dans l'URL marquée dépréciée** : `?key=` / `?token=` continuent de fonctionner (webhooks, MCP) mais le CRM le signale dans les logs et privilégie désormais `Authorization: Bearer`. Les clés sont **masquées** (`***`) dans tous les logs serveur. Les secrets générés ne sortent jamais par `/api/settings` ni `/api/export`.
+- **Protection CSRF** : toute requête POST/PUT/DELETE authentifiée **par cookie** est refusée (403) si l'en-tête `Origin` (ou `Referer`) ne correspond pas à l'hôte servi ou à `PUBLIC_URL`. Les accès par clé API (n8n, agents) ne sont pas concernés.
+- **Audit XSS** : une fonction de nettoyage serveur (`sanitizeHtml`) supprime scripts, iframes, attributs `on*` et URLs `javascript:` du HTML entrant (signatures des emails) ; la page de connexion échappe le logo ; côté interface, une fonction d'échappement unique `jsq()` protège les valeurs de la base injectées dans des gestionnaires `onclick` (sessions IA, conversations WhatsApp, identifiants n8n…). Le corps des emails reçus reste stocké en **texte brut** (déjà nettoyé à la réception) et affiché échappé.
+- **Audit SQL** : tous les noms de tables/colonnes construits dynamiquement passent désormais par une **liste blanche stricte** (`F`/`FA` + garde `identOk` avant toute construction SQL) ; les valeurs restent paramétrées.
+
+## 2. Build et qualité
+
+- **Dockerfile reproductible** : `package-lock.json` copié et `npm ci --omit=dev`, exécution sous un **utilisateur non-root** (le volume `/data` lui appartient), healthcheck conservé, nouveaux fichiers copiés (modules `src/`, PWA, workflows n8n), vérification syntaxique du serveur **et** des modules au build.
+- **Tests automatiques** (`tests/`, `node:test`, sans dépendance ajoutée) : `npm test` — mots de passe (scrypt), blocage après 5 échecs, sanitize HTML, masquage de clé, normalisation WhatsApp, analyse multipart, MIME/email, ZIP de sauvegarde, CSP ; et en intégration : démarrage réel du serveur, connexion (401/cookie), CRUD contacts, **403 par rôle**, CSRF (403), **envoi groupé WhatsApp avec WAHA simulé (mock)**, création de sauvegarde. 29 tests, tous verts.
+- **Découpage en modules** (sans changement de comportement) : `src/security.mjs` (hachage, anti-bruteforce, CSRF, sanitize, en-têtes), `src/db.mjs` (PostgreSQL/SQLite + helpers + whitelist), `src/mime.mjs` (décodage POP3 + construction SMTP), `src/wahatools.mjs` (numéros, personnalisation, multipart), `src/zip.mjs` (sauvegardes ZIP), `src/pdf.mjs` (devis/factures). Le serveur reste `server.mjs` (routes et orchestration).
+- **`n8n-envois-masse.json` est bien livré** (il était cité par le README et présent dans le paquet ; vérifié valide et désormais **embarqué dans l'image Docker** avec `n8n-autobackup.json`).
+
+## 3. Fonctions pour pouvoir vendre
+
+- **Devis & Factures PDF** : sur chaque fiche client, une carte **« Devis & Factures »** — créez un devis ou une facture (éditeur de lignes désignation/quantité/prix, TVA réglable), le **numéro est automatique** (`DEV-2026-0001`, `FAC-2026-0001`), le total est calculé côté serveur. Boutons **« Télécharger PDF »** et **« Envoyer par email »** : le PDF professionnel (logo, coordonnées de l'entreprise, bloc client, lignes, TVA, total TTC, conditions de paiement, numéro et date) est généré sans dépendance (`src/pdf.mjs`, logo JPEG/PNG embarqué, pagination automatique) et envoyé avec la signature habituelle, archivé dans « Envoyés ». Les coordonnées de l'entreprise se règlent dans Paramètres (ou via l'assistant).
+- **PWA installable** : manifeste, icônes (y compris maskable), service worker avec **page hors-ligne** — le CRM s'installe sur l'écran d'accueil du téléphone et reste lisible en cas de coupure (API en lecture avec repli cache).
+- **Interface multilingue** : les textes principaux (menu, titres de pages, boutons courants) sont extraits vers un dictionnaire — **Français** (défaut), **English**, **العربية** avec **affichage droite-à-gauche** — sélectionnables dans **Paramètres → Langue de l'interface**, mémorisé par appareil et côté serveur.
+- **WhatsApp : avertissement clair + API officielle en option** : la carte WhatsApp des Paramètres explique que **WAHA n'est pas l'API officielle** (risque de blocage du numéro) avec les recommandations anti-blocage ; et le CRM est **prêt pour l'API officielle WhatsApp Business Cloud** : variables `WA_CHANNEL=cloud` + `WA_CLOUD_TOKEN` + `WA_CLOUD_PHONE_ID`, activable sans toucher au code (texte ; pièces jointes toujours via WAHA).
+- **Assistant de première installation** : au premier démarrage, un écran propose **nom de l'entreprise, logo, nouveau mot de passe admin** (remplace celui des logs) et les **coordonnées pour les devis/factures** ; il rappelle où connecter email et WhatsApp pas à pas. Ne s'affiche qu'une fois (admin), refermable « Plus tard ».
+- **Mode licence simple (désactivé par défaut)** : `LICENSE_REQUIRED=1` + `LICENSE_SECRET` + `LICENSE_KEY=CLIENT.EXPIRIE.SIGNATURE` (HMAC-SHA256) — la clé est vérifiée au démarrage, une licence absente/exprimée **empêche le démarrage** avec un message clair ; sans `LICENSE_REQUIRED`, comportement inchangé.
+
+## 4. Variables d'environnement nouvelles ou modifiées
+
+Nouvelles : `SECRET_KEY` (secret de session — sinon généré persistant), `WA_CHANNEL` (`waha`|`cloud`), `WA_CLOUD_TOKEN`, `WA_CLOUD_PHONE_ID`, `WA_CLOUD_API` (optionnel), `LICENSE_REQUIRED`, `LICENSE_KEY`, `LICENSE_SECRET`. Comportement modifié : `ADMIN_PASS`/`API_KEY` — les valeurs « admin » et « change-me » sont refusées (génération automatique à la place). Toutes les autres variables de la v5.23 sont inchangées.
+
+---
+
 # CRM v5.23 — Modifications apportées
 
 Version 5.23.0, construite sur la v5.22. **Toutes les fonctions existantes sont conservées** — le sujet : **éviter d'être bloqué par WhatsApp ou votre fournisseur email lors des envois de masse**, avec des délais intégrés réglables et un **workflow n8n prêt à importer** pour les très gros volumes.
