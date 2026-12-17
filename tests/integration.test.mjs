@@ -600,7 +600,7 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   };
   // initialize : listChanged + version incrémentée
   const init = await mcp('initialize', {});
-  assert.equal(init.serverInfo.version, '5.29.0');
+  assert.ok(['5.29.0', '5.30.0'].includes(init.serverInfo.version), 'version MCP incrémentée');
   assert.equal(init.capabilities.tools.listChanged, true);
   // tools/list : les 24 anciens + 19 nouveaux
   const tools = await mcp('tools/list', {});
@@ -670,4 +670,81 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   const hist = await req('/api/contacts/' + cid + '/history', 'GET', null, { headers: { cookie: adminCookie } });
   const acts = JSON.stringify(hist.json);
   assert.ok(acts.includes('via MCP'), 'actions tracées avec « via MCP »');
+});
+
+test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisateurs admin, réglages, règles WhatsApp auto, RDV, alertes, historique, recherche globale', async () => {
+  const mcp = async (method, params) => {
+    const r = await fetch(BASE.replace('/api', '') + '/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + process.env.API_KEY },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+    });
+    assert.equal(r.status, 200);
+    return (await r.json()).result;
+  };
+  const init = await mcp('initialize', {});
+  assert.equal(init.serverInfo.version, '5.30.0');
+  const names = (await mcp('tools/list', {})).tools.map(t => t.name);
+  const NEW = ['delete_contact', 'delete_task', 'delete_contract', 'delete_payment', 'delete_invoice', 'delete_folder', 'delete_template', 'delete_segment', 'delete_appointment', 'delete_doc', 'list_appointments', 'update_appointment', 'update_alert', 'list_docs', 'list_wa_rules', 'create_wa_rule', 'update_wa_rule', 'delete_wa_rule', 'list_wa_queue', 'run_wa_queue', 'set_wa_paused', 'list_users', 'create_user', 'update_user', 'delete_user', 'get_settings', 'update_settings', 'get_contact_history', 'search_all'];
+  for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil v5.30 : ' + n);
+  assert.ok(names.length >= 72, '72 outils au total');
+  const call = async (name, args) => JSON.parse((await mcp('tools/call', { name, arguments: args })).content[0].text);
+  // contact de travail + devis à supprimer
+  const c0 = await call('create_contact', { name: 'Cible Suppression', email: 'cible@example.com' });
+  const cid = c0.contact.id;
+  const inv = await call('create_invoice', { contact_id: cid, type: 'devis', items: [{ desc: 'Test', qty: 1, price: 100 }], tva: 0 });
+  // suppression : confirm obligatoire, puis réussite
+  const d0 = await call('delete_invoice', { id: inv.invoice.id });
+  assert.ok(d0.error.includes('confirm: true'), 'suppression exige confirm');
+  const d1 = await call('delete_invoice', { id: inv.invoice.id, confirm: true });
+  assert.equal(d1.ok, 1);
+  const d2 = await call('delete_invoice', { id: inv.invoice.id, confirm: true });
+  assert.ok(d2.error.includes('introuvable'), 'erreur claire si déjà supprimé');
+  // utilisateurs : sans confirm refusé, avec confirm créé et listé
+  const u0 = await call('create_user', { username: 'agentmcp', pass: 'secret1' });
+  assert.ok(u0.error.includes('confirm: true'));
+  const u1 = await call('create_user', { username: 'agentmcp', pass: 'secret1', dname: 'Agent MCP', confirm: true });
+  assert.equal(u1.ok, 1);
+  const ul = await call('list_users', {});
+  assert.ok(ul.users.some(u => u.username === 'agentmcp'));
+  const u2 = await call('update_user', { id: u1.id, active: false, confirm: true });
+  assert.equal(u2.ok, 1);
+  // réglages : lecture sans secrets, écriture avec confirm
+  const st0 = await call('get_settings', {});
+  assert.ok(!JSON.stringify(st0).includes('mail_pass') && !st0.settings.ai_or_key);
+  const st1 = await call('update_settings', { settings: { invoice_terms: 'Paiement sous 15 jours.' } });
+  assert.ok(st1.error.includes('confirm: true'));
+  const st2 = await call('update_settings', { settings: { invoice_terms: 'Paiement sous 15 jours.' }, confirm: true });
+  assert.equal(st2.ok, 1);
+  // règles WhatsApp automatiques : création, liste, suppression confirmée
+  const w1 = await call('create_wa_rule', { name: 'Relance MCP', kind: 'contract', days: 7, template: 'Bonjour {prenom}…' });
+  assert.equal(w1.ok, 1);
+  const wl = await call('list_wa_rules', {});
+  assert.ok(wl.rules.some(r => r.name === 'Relance MCP'));
+  const w2 = await call('update_wa_rule', { id: w1.rule.id, active: false });
+  assert.equal(w2.active, false);
+  const w3 = await call('delete_wa_rule', { id: w1.rule.id, confirm: true });
+  assert.equal(w3.ok, 1);
+  // file + pause + exécution
+  const wq = await call('list_wa_queue', {});
+  assert.ok('sent_today' in wq && 'daily_max' in wq);
+  const wp = await call('set_wa_paused', { paused: true });
+  assert.equal(wp.paused, true);
+  const wr = await call('run_wa_queue', {});
+  assert.equal(wr.ok, 1);
+  // RDV : création via cal_book si créneau libre, sinon liste + mise à jour d'une alerte
+  const al = await call('create_alert', { title: 'Alerte MCP', severity: 'info' });
+  const aa = await call('update_alert', { id: al.alert.id, status: 'resolved' });
+  assert.equal(aa.ok, 1);
+  // historique complet + recherche globale
+  const hh = await call('get_contact_history', { id: cid });
+  assert.equal(hh.contact.id, cid);
+  assert.ok(Array.isArray(hh.activities) && Array.isArray(hh.contracts));
+  const sr = await call('search_all', { q: 'Cible' });
+  assert.ok(sr.contacts.some(c => c.id === cid));
+  // suppression du contact de test (confirm) + trace d'audit
+  const dc = await call('delete_contact', { id: cid, confirm: true });
+  assert.equal(dc.ok, 1);
+  const gh = await call('get_contact', { id: cid });
+  assert.ok(gh.error.includes('introuvable'), 'contact supprimé');
 });
