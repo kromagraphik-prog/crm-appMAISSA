@@ -1,7 +1,7 @@
 {
   "name": "crm-n8n",
-  "version": "5.32.0",
-  "description": "CRM v5.32 : navigation par intention (Pilotage/Clients/Communication/Automatisation/Données/Administration), en-têtes contextuels par page (objectif + aide « ? »), couche d'expérience homogène (espacements 8/12/16/24, boutons distincts, états vides), responsive renforcé (tableaux-cards <720px, zones tactiles 44px) — conserve tous les correctifs v5.31.x",
+  "version": "5.33.0",
+  "description": "CRM v5.33 : module Élèves (école de formation) — catalogue de formations, inscriptions avec paiement COMPLET ou PAR TRANCHES (échéancier généré, encaissement tranche par tranche, régénération du restant dû), + tout le v5.32 (navigation par intention, en-têtes contextuels, couche d'expérience, responsive)",
   "private": true,
   "type": "module",
   "main": "server.mjs",

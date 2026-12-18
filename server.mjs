@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.32.0';
+const VERSION = '5.33.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -73,8 +73,8 @@ const isAuthed = (req, q) => req.headers.authorization === 'Bearer ' + KEY || (q
 // ---------- v5.4 : rôles & accès par rubrique ----------
 // L'admin voit tout (« all »). Un utilisateur ne voit que les rubriques cochées par l'admin
 // (page Utilisateurs) — par défaut : Accueil, Contacts, Tâches, Alertes, Contrats, Paiements.
-const SECTIONS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments', 'cal', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'tpl', 'set'];
-const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Dashboard n8n', mail: 'Email', hooks: 'Consignes du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Mémoire IA', sites: 'Sites et apps', docs: 'Documents', wa: 'WhatsApp', tpl: 'Modèles', cal: 'Agenda', set: 'Paramètres' };
+const SECTIONS = ['dash', 'contacts', 'students', 'tasks', 'alerts', 'contracts', 'payments', 'cal', 'n8n', 'mail', 'hooks', 'ai', 'memoire', 'sites', 'docs', 'wa', 'tpl', 'set'];
+const SECT_LB = { dash: 'Accueil', contacts: 'Contacts', students: 'Élèves', tasks: 'Tâches', alerts: 'Alertes', contracts: 'Contrats', payments: 'Paiements', n8n: 'Automatisations n8n', mail: 'Email', hooks: 'Instructions du chatbot', ai: 'Assistant IA (LibreChat)', memoire: 'Base de connaissances IA', sites: 'Sites et ressources', docs: 'Documents', wa: 'WhatsApp', tpl: 'Modèles de messages', cal: 'Agenda', set: 'Paramètres' };
 const DEF_PERMS = ['dash', 'contacts', 'tasks', 'alerts', 'contracts', 'payments'];
 const normPerms = v => { try { const a = Array.isArray(v) ? v : JSON.parse(v || '[]'); return [...new Set((a || []).filter(x => SECTIONS.includes(x)))]; } catch { return []; } };
 const permsOf = u => (u.role === 'admin' ? ['all'] : normPerms(u.perms));
@@ -159,6 +159,33 @@ const N8N_KEY = env.N8N_API_KEY || env.N8N_KEY || env.N8N_API_TOKEN || '';
 // ---------- base de données : PostgreSQL permanent si POSTGRES_URL, sinon SQLite (volume /data) — module src/db.mjs ----------
 import { initDb } from './src/db.mjs';
 const { DIALECT, pool, db, dataDir, DOCS_DIR, tsStr, all, one, run, setSetting, getSetting, F, FA, HAS, identOk, insert, update } = await initDb(env);
+
+// ---------- v5.33 : module Élèves — échéancier de tranches (paiement complet ou par tranches) ----------
+// « YYYY-MM-DD » du jour (fuseau serveur, même convention que les échéances de paiements)
+const day0 = () => tsStr(new Date()).slice(0, 10);
+// découpe un total en n tranches égales — le reste de la division (non divisible) va sur la DERNIÈRE
+// tranche, pour que la somme fasse toujours exactement le total (aucune perte d'un dinar)
+const splitTranches = (total, n) => {
+  const t = Math.round(+total || 0), k = Math.max(1, Math.min(24, parseInt(n, 10) || 1));
+  const base = Math.floor(t / k), arr = [];
+  for (let i = 0; i < k; i++) arr.push(i === k - 1 ? t - base * (k - 1) : base);
+  return arr;
+};
+// échéance suivante : date ISO + n jours (choix « école » : l'école règle l'écart, défaut 30 j)
+// — nom distinct de addDays(n) existant (jours depuis aujourd'hui)
+const addDaysISO = (d, n) => {
+  const x = new Date(String(d || day0()).slice(0, 10) + 'T00:00:00Z');
+  x.setUTCDate(x.getUTCDate() + (parseInt(n, 10) || 0));
+  return x.toISOString().slice(0, 10);
+};
+// génère l'échéancier d'une inscription : 1 tranche si paiement complet, n sinon
+const genSchedule = async (enrollmentId, total, n, firstDue, gap) => {
+  const amounts = splitTranches(total, n);
+  const f0 = /^\d{4}-\d{2}-\d{2}$/.test(String(firstDue || '')) ? firstDue : day0();
+  const g0 = Math.max(1, Math.min(365, parseInt(gap, 10) || 30));
+  for (let i = 0; i < amounts.length; i++) await insert('installments', { enrollment_id: enrollmentId, seq: i + 1, amount: amounts[i], due: addDaysISO(f0, i * g0) });
+};
+
 // ---------- v5.24 : résolution des secrets au premier démarrage (plus aucun identifiant par défaut) ----------
 // Clé API : variable API_KEY si valable, sinon clé générée une fois et persistée en base (settings),
 // affichée UNE SEULE FOIS dans les logs. Mot de passe admin : même logique (ADMIN_PASS absente ou
@@ -1636,6 +1663,10 @@ const spec = base => {
   res('activities', 'Activities', { contact_id: I, type: { type: 'string', description: 'Note|Appel|WhatsApp|Email|RDV' }, text: S });
   res('contracts', 'Contracts', { contact_id: I, name: S, type: S, insurer: S, reference: S, premium: N, start: S, expiry: S, status: { type: 'string', description: 'actif|suspendu|terminé' }, notes: S });
   res('payments', 'Payments', { contact_id: I, contract_id: I, label: S, amount: N, due: { type: 'string', description: 'YYYY-MM-DD' }, status: { type: 'string', description: 'en attente|payé|annulé' }, method: S, notes: S });
+  res('formations', 'Formations', { name: S, price: N, duration: S, description: S, active: I });
+  res('students', 'Students', { name: S, prenom: S, email: S, phone: S, whatsapp: S, status: { type: 'string', description: 'actif|inactif|diplômé' }, notes: S });
+  res('enrollments', 'Enrollments', { student_id: I, formation_id: I, mode: { type: 'string', description: 'complet|tranches' }, total: N, tranches: I, first_due: { type: 'string', description: 'YYYY-MM-DD — 1re échéance des tranches' }, gap_days: I, status: S, start: S, notes: S });
+  res('installments', 'Installments', { enrollment_id: I, seq: I, amount: N, due: { type: 'string', description: 'YYYY-MM-DD' }, paid: I, paid_at: S, method: S });
   paths['/api/leads'] = { post: op('createLead', 'Créer ou mettre à jour un contact (lead)', { requestBody: body({ name: S, email: S, phone: S, company: S, source: S }) }) };
   paths['/api/emails'] = { get: op('listEmails', 'Lister les emails reçus dans la boîte Email du CRM (expéditeur, sujet, aperçu, lu/non lu) — filtres q (recherche) et unread=1, renvoie aussi des compteurs') };
   paths['/api/emails/{id}'] = { get: op('getEmail', 'Lire le texte complet d\'un email reçu (le marque comme lu)', { parameters: idp }), delete: op('deleteEmail', 'Supprimer un email de la boîte du CRM — il n\'est plus jamais réimporté ni réalerté', { parameters: idp }) };
@@ -2825,7 +2856,7 @@ http.createServer(async (req, res) => {
     if (!a) { res.setHeader('Set-Cookie', 'crm_auth=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'); return send(401, { error: 'unauthorized' }); }
     // Contrôle d'accès par rubrique : 'ADMIN' = admin uniquement · null = tout utilisateur connecté ·
     // sinon la ou les rubriques cochées pour ce compte (page Utilisateurs). La clé API (n8n, agents) a tous les droits.
-    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null, prefs: null, cal: 'cal', appointments: 'cal' }; // v5.28 : prefs (auth seul, sans permission de rubrique)
+    const RULES = { contacts: 'contacts', folders: 'contacts', activities: 'contacts', leads: 'contacts', tasks: 'tasks', contracts: 'contracts', payments: 'payments', invoices: 'contacts', setup: 'ADMIN', alerts: 'alerts', audit: 'dash', stats: 'dash', notifications: null, links: 'sites', n8n: 'n8n', trackers: 'n8n', emails: 'mail', chat: 'ai', chatbot: 'hooks', settings: ['set', 'hooks'], webhook_log: ['set', 'hooks'], branding: 'set', backup: 'set', hooks: 'ADMIN', export: 'ADMIN', users: 'ADMIN', docs: 'docs', wa: 'wa', waha: 'wa', auth: null, config: null, logs: 'ADMIN', 'log-client': null, templates: 'contacts', segments: 'contacts', reminders: null, search: null, push: null, prefs: null, cal: 'cal', appointments: 'cal', students: 'students', formations: 'students', enrollments: 'students', installments: 'students' }; // v5.28 : prefs (auth seul, sans permission de rubrique) — v5.33 : module Élèves
     let need = RULES[r];
     if (r === 'chat' && req.method !== 'POST') need = ['ai', 'memoire']; // la Mémoire IA lit les conversations ; seul l'Assistant IA en envoie
     if (need !== undefined) {
@@ -3977,6 +4008,42 @@ http.createServer(async (req, res) => {
       return send(200, { ok: 1 });
     }
 
+    // ----- v5.33 : module Élèves — création d'inscription avec échéancier automatique -----
+    // mode « complet » → une seule échéance du montant total ; mode « tranches » → n tranches
+    // égales (reste sur la dernière), première échéance = start/aujourd'hui, écart réglable.
+    // NB : la sous-action « /api/enrollments/{id}/schedule » est traitée plus bas — ce bloc ne
+    // capte que la CRÉATION (POST sans id) pour ne pas masquer la régénération de l'échéancier.
+    if (r === 'enrollments' && !id && req.method === 'POST') {
+      if (!+b.student_id) return send(400, { error: "L'élève est requis." });
+      if (!+b.formation_id) return send(400, { error: 'La formation est requise.' });
+      const st0 = await one('SELECT id FROM students WHERE id=?', +b.student_id);
+      if (!st0) return send(404, { error: 'Élève introuvable.' });
+      const f0 = await one('SELECT * FROM formations WHERE id=?', +b.formation_id);
+      if (!f0) return send(404, { error: 'Formation introuvable.' });
+      const mode = b.mode === 'tranches' ? 'tranches' : 'complet';
+      const total = Math.round(+b.total || +f0.price || 0);
+      if (total <= 0) return send(400, { error: 'Le montant total de la formation doit être supérieur à 0.' });
+      const tranches = mode === 'tranches' ? Math.max(2, Math.min(24, parseInt(b.tranches, 10) || 2)) : 1;
+      const ins = await insert('enrollments', { student_id: +b.student_id, formation_id: +b.formation_id, mode, total, status: b.status || 'en cours', start: b.start || day0(), notes: b.notes || '' });
+      await genSchedule(ins.id, total, tranches, b.first_due || b.start, b.gap_days);
+      await audit(null, 'enrollments', ins.id, 'création', (f0.name || 'Formation') + ' — ' + (mode === 'complet' ? 'paiement complet' : tranches + ' tranches') + ' · ' + total);
+      return send(200, { ...ins, tranches });
+    }
+    // ----- v5.33 : régénération de l'échéancier — redistribue le RESTANT (total − déjà payé) -----
+    // sur n tranches ; les tranches déjà payées sont conservées telles quelles.
+    if (r === 'enrollments' && id && sub === 'schedule' && req.method === 'POST') {
+      const en0 = await one('SELECT * FROM enrollments WHERE id=?', id);
+      if (!en0) return send(404, { error: 'Inscription introuvable.' });
+      const paidRows = await all('SELECT COALESCE(SUM(amount),0) s FROM installments WHERE enrollment_id=? AND paid=1', id);
+      const rest = Math.round(+en0.total - (paidRows[0] ? +paidRows[0].s : 0));
+      if (rest <= 0) return send(400, { error: 'Tout est déjà encaissé — rien à répartir.' });
+      await run('DELETE FROM installments WHERE enrollment_id=? AND paid=0', id);
+      const tranches = Math.max(1, Math.min(24, parseInt(b.tranches, 10) || 2));
+      await genSchedule(id, rest, tranches, b.first_due, b.gap_days);
+      await audit(null, 'enrollments', id, 'échéancier', 'Régénération : ' + tranches + ' tranche(s) pour le restant');
+      return send(200, { ok: 1, rest, tranches });
+    }
+
     // ----- CRUD générique -----
     if (F[r]) {
       if (req.method === 'GET') {
@@ -4022,9 +4089,21 @@ http.createServer(async (req, res) => {
         return send(200, d);
       }
       if (req.method === 'DELETE' && id) {
+        // v5.33 : une formation utilisée par des inscriptions ne peut pas être supprimée (contrôle AVANT)
+        if (r === 'formations') {
+          const used = await one('SELECT COUNT(*) n FROM enrollments WHERE formation_id=?', id);
+          if (used && +used.n > 0) return send(400, { error: 'Impossible de supprimer : ' + used.n + ' inscription(s) utilisent cette formation. Désactivez-la plutôt (case « active »).' });
+        }
         const old = await one(`SELECT * FROM ${r} WHERE id=?`, id);
         await run(`DELETE FROM ${r} WHERE id=?`, id);
         if (r === 'trackers') await run('DELETE FROM tracker_snapshots WHERE tracker_id=?', id); // supprimer un suivi efface aussi ses archivages
+        // v5.33 : module Élèves — suppression en cascade (inscription → tranches ; élève → inscriptions + tranches)
+        if (r === 'enrollments') await run('DELETE FROM installments WHERE enrollment_id=?', id);
+        if (r === 'students') {
+          const en = await all('SELECT id FROM enrollments WHERE student_id=?', id);
+          for (const e0 of en) await run('DELETE FROM installments WHERE enrollment_id=?', e0.id);
+          await run('DELETE FROM enrollments WHERE student_id=?', id);
+        }
         if (old) await audit(old.contact_id || (r === 'contacts' ? old.id : null), r, id, 'suppression', old.name || old.title || old.label || old.text || '');
         emit(r + '.deleted', { id });
         return send(200, { ok: 1 });

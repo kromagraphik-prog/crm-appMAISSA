@@ -4575,6 +4575,11 @@ td.ced input {
       #m .alert div {
         overflow-wrap: anywhere;
       }
+      /* valeurs des lignes « libellé : valeur » (.row) : un jeton long (email, URL) se coupe */
+      #m .row > span {
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
       #m .alert {
         flex-wrap: wrap;
       }
@@ -4763,6 +4768,8 @@ td.ced input {
         wa: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8Z"/>',
         clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
         help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+        cap: '<path d="m22 9.5-10-4.5L2 9.5l10 4.5 10-4.5z"/><path d="M6 11.8V16c0 1.66 2.69 3 6 3s6-1.34 6-3v-4.2"/><path d="M22 9.5V15"/>',
+        book: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -4913,8 +4920,8 @@ td.ced input {
           $("#acct").hidden = false;
         } catch {}
       };
-      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Automatisations n8n", mail: "Email", hooks: "Instructions du chatbot", ai: "Assistant IA", memoire: "Base de connaissances IA", sites: "Sites et ressources", docs: "Documents", wa: "WhatsApp", tpl: "Modèles de messages", cal: "Agenda", set: "Paramètres" };
-      const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", students: "Élèves", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Automatisations n8n", mail: "Email", hooks: "Instructions du chatbot", ai: "Assistant IA", memoire: "Base de connaissances IA", sites: "Sites et ressources", docs: "Documents", wa: "WhatsApp", tpl: "Modèles de messages", cal: "Agenda", set: "Paramètres" };
+      const HOME = () => ["dash", "contacts", "students", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       // v5.24 : échappement UNIQUE pour les valeurs de la base injectées dans une chaîne JavaScript
       // à l'intérieur d'un attribut HTML (onclick="V.f('…')") — double contexte : d'abord échappement
@@ -4939,6 +4946,7 @@ td.ced input {
           "Nouveau devis": "New quote", "Nouvelle facture": "New invoice", "Télécharger PDF": "Download PDF",
           "Envoyer par email": "Send by email", "Bonjour": "Hello", "Bonsoir": "Good evening", "Bonne nuit": "Good night",
           "Espace administrateur": "Administrator area", "Votre espace": "Your area", "Alertes et notifications": "Alerts & notifications",
+          "Élèves": "Students", "Nouvel élève": "New student", "Formations": "Training courses", "Nouvelle formation": "New course", "Nouvelle inscription": "New enrollment", "Échéancier": "Installment plan", "Encaisser": "Record payment", "Encaissé": "Collected", "Reste à payer": "Balance due", "En retard": "Overdue", "Complet": "Full payment", "Par tranches": "By installments", "Paiement complet": "Full payment", "Élève": "Student", "Formation": "Course", "Inscription": "Enrollment", "Payée": "Paid", "Payé": "Paid", "À venir": "Upcoming", "Inactif": "Inactive", "Diplômé": "Graduate",
           "Contrats et assurances": "Contracts & insurance",
           "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "Everyone logs in with their own account — you decide what each person sees.",
           "Langue de l'interface": "Interface language",
@@ -4958,6 +4966,7 @@ td.ced input {
           "Nouveau devis": "عرض سعر جديد", "Nouvelle facture": "فاتورة جديدة", "Télécharger PDF": "تنزيل PDF",
           "Envoyer par email": "إرسال بالبريد", "Bonjour": "صباح الخير", "Bonsoir": "مساء الخير", "Bonne nuit": "ليلة سعيدة",
           "Espace administrateur": "فضاء المدير", "Votre espace": "فضاؤك", "Alertes et notifications": "التنبيهات والإشعارات",
+          "Élèves": "التلاميذ", "Nouvel élève": "تلميذ جديد", "Formations": "الدورات التدريبية", "Nouvelle formation": "دورة جديدة", "Nouvelle inscription": "تسجيل جديد", "Échéancier": "جدول الأقساط", "Encaisser": "تحصيل", "Encaissé": "المحصَّل", "Reste à payer": "المتبقي", "En retard": "متأخر", "Complet": "دفعة كاملة", "Par tranches": "بأقساط", "Paiement complet": "دفعة كاملة", "Élève": "تلميذ", "Formation": "دورة", "Inscription": "تسجيل", "Payée": "مدفوعة", "Payé": "مدفوع", "À venir": "قادم", "Inactif": "غير نشط", "Diplômé": "متخرج",
           "Contrats et assurances": "العقود والتأمينات",
           "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "يسجّل كل شخص بحسابه الخاص — أنت تقرر ما يراه كل واحد.",
           "Langue de l'interface": "لغة الواجهة",
@@ -5037,6 +5046,8 @@ td.ced input {
       const PGSUB = {
         dash: "Votre vue du jour : indicateurs clés, alertes et tâches à traiter.",
         contacts: "Gérez vos clients, prospects et relations.",
+        students: "Élèves de l'école : inscriptions aux formations, suivi des tranches et encaissements.",
+        student: "Fiche de l'élève : formations suivies, échéancier de tranches et paiements encaissés.",
         contact: "Fiche du contact : coordonnées, contrats, paiements et historique réunis.",
         tasks: "Organisez le suivi : tâches à faire, échéances et responsables.",
         cal: "Agenda partagé : rendez-vous et échéances du mois en un coup d'œil.",
@@ -5062,6 +5073,8 @@ td.ced input {
       const PGHELP = {
         dash: "Les indicateurs affichés se personnalisent via « Personnaliser les indicateurs ». Le bouton « Nouveau » crée un contact, une tâche, un contrat ou un paiement sans quitter la page.",
         contacts: "Cliquez sur un nom pour ouvrir la fiche. Le bouton « Nouveau » permet aussi d'importer un fichier CSV pour créer vos premiers contacts.",
+        students: "Chaque élève est inscrit à une formation : paiement « complet » en une seule fois, ou « tranches » avec un échéancier (dates et montants répartis automatiquement). « Encaisser » marque une tranche payée ; une tranche non payée dont la date est dépassée passe en rouge.",
+        student: "« Nouvelle inscription » choisit la formation et le mode de paiement. Le barre de progression montre ce qui est encaissé. « Régénérer l'échéancier » redécoupe le restant dû sans toucher aux tranches déjà payées.",
         contracts: "Un contrat qui expire dans moins de 30 jours passe en orange ; les rappels J-30, J-15 et J-7 partent automatiquement par email et/ou WhatsApp.",
         payments: "Un paiement en retard est signalé en rouge. La carte « Primes à encaisser » de l'Accueil reprend le total attendu.",
         n8n: "La connexion se configure avec N8N_URL et N8N_API_KEY (variables Coolify). Les « Suivis n8n » de la barre latérale surveillent une liste précise d'éléments.",
@@ -5337,6 +5350,7 @@ td.ced input {
           "Clients",
           [
             ["contacts", "users", "Contacts"],
+            ["students", "cap", "Élèves"],
             ["alerts", "alert", "Alertes"],
             ["contracts", "shield", "Contrats"],
             ["payments", "card", "Paiements"],
@@ -6938,6 +6952,242 @@ td.ced input {
         async cSt(i, s) {
           await api("contacts/" + i, "PUT", { statut: s });
           toast("Statut mis à jour : " + s);
+        },
+        // ===== v5.33 : module Élèves (école de formation) =====
+        // Liste élèves + onglet Formations ; fiche élève avec inscriptions : paiement
+        // « complet » (1 échéance) ou « par tranches » (échéancier généré côté serveur),
+        // encaissement tranche par tranche, régénération de l'échéancier sur le restant dû.
+        async students(tab) {
+          const [sts, fs, ens, inst] = await Promise.all([apiList("students"), apiList("formations"), apiList("enrollments"), apiList("installments")]);
+          const tj = today();
+          const ensBy = {},
+            instBy = {};
+          ens.forEach((x) => { (ensBy[x.student_id] = ensBy[x.student_id] || []).push(x); });
+          inst.forEach((x) => { (instBy[x.enrollment_id] = instBy[x.enrollment_id] || []).push(x); });
+          const agg = (sid) => {
+            let tot = 0, paid = 0, late = 0, n = 0;
+            (ensBy[sid] || []).forEach((en) => {
+              if (en.status == "annulé") return;
+              n++;
+              tot += +en.total || 0;
+              (instBy[en.id] || []).forEach((t) => {
+                if (+t.paid) paid += +t.amount || 0;
+                else if (t.due && t.due < tj) late++;
+              });
+            });
+            return { tot, paid, late, n };
+          };
+          const ca = inst.filter((t) => +t.paid).reduce((s, t) => s + (+t.amount || 0), 0); // encaissé toutes inscriptions (annulées comprises)
+          const attente = ens.filter((en) => en.status != "annulé").reduce((s, en) => s + Math.max(0, (+en.total || 0) - (instBy[en.id] || []).reduce((p, t) => p + (+t.paid ? +t.amount : 0), 0)), 0);
+          const nRetard = sts.filter((x) => agg(x.id).late > 0).length;
+          const kpis = `<div class="kpis">${kpi("cap", nb(sts.filter((x) => (x.status || "actif") == "actif").length), "Élèves actifs")}${kpi("card", money(ca), "Encaissé (tranches payées)")}${kpi("alert", money(attente), "Reste à payer", attente ? "wa" : "ok")}${kpi("alert", nRetard, "Élèves avec échéance en retard", nRetard ? "er" : "ok")}</div>`;
+          const tabs = `<div class="tabs"><a class="${!tab ? "on" : ""}" onclick="V.stuTab('')">${ic("cap")} ${T("Élèves")} <small class="mut">(${sts.length})</small></a><a class="${tab == "formations" ? "on" : ""}" onclick="V.stuTab('formations')">${ic("book")} ${T("Formations")} <small class="mut">(${fs.length})</small></a></div>`;
+          let body;
+          if (tab == "formations") {
+            body =
+              kpis +
+              tabs +
+              `<div class="card flush"><div class="tw"><table><thead><tr><th>Formation</th><th class="num">Prix</th><th>Durée</th><th class="num">Inscriptions</th><th>Active</th><th></th></tr></thead><tbody>${
+                fs
+                  .map((f) => {
+                    const n = ens.filter((x) => +x.formation_id == +f.id).length;
+                    return `<tr><td><b>${e(f.name)}</b>${f.description ? `<br><span class="mut">${e(f.description)}</span>` : ""}</td><td class="num">${money(f.price)}</td><td class="mut">${e(f.duration || "—")}</td><td class="num">${n}</td><td><select onchange="V.formAct(${f.id},this.value)" onclick="event.stopPropagation()"><option value="1"${+f.active ? " selected" : ""}>Active</option><option value="0"${+f.active ? "" : " selected"}>Inactive</option></select></td><td class="num"><button class="s d" title="Modifier" onclick="V.formE(${f.id})">${ic("edit")}</button><button class="g d s" title="Supprimer (refusée si des inscriptions l'utilisent)" onclick="V.formDel(${f.id})">${ic("trash")}</button></td></tr>`;
+                  })
+                  .join("") || '<tr><td colspan=6 class="empty">Aucune formation. Créez d\'abord votre catalogue (ex. Anglais débutant — 25 000 DA).</td></tr>'
+              }</tbody></table></div></div>`;
+            M(T("Formations"), `<button class="p" onclick="V.newForm()">${ic("plus")} ${T("Nouvelle formation")}</button>`, body);
+            return;
+          }
+          body =
+            kpis +
+            tabs +
+            `<div class="card flush"><div class="tw"><table><thead><tr><th>Élève</th><th>Contact</th><th class="num">Inscriptions</th><th class="num">Encaissé / Total</th><th>Avancement</th><th>Statut</th><th></th></tr></thead><tbody>${
+              sts
+                .map((x) => {
+                  const a = agg(x.id);
+                  const pc = a.tot ? Math.round((100 * a.paid) / a.tot) : 0;
+                  return `<tr class="cl" onclick="V.stuOpen(${x.id})"><td><b>${e(x.name)}</b>${x.prenom ? " " + e(x.prenom) : ""}</td><td class="mut">${e(x.phone || x.email || "—")}</td><td class="num">${a.n}</td><td class="num">${money(a.paid)} <span class="mut">/ ${money(a.tot)}</span></td><td>${a.tot ? `<span class="pb ${pc < 100 && a.late ? "bad" : ""}"><b><u style="width:${Math.min(100, pc)}%"></u></b></span> ${pc} %` : '<span class="mut">—</span>'}${a.late ? `<br><span class="bd er">${a.late} ${T("En retard")}</span>` : ""}</td><td onclick="event.stopPropagation()"><select onchange="V.stuStatus(${x.id},this.value)">${["actif", "inactif", "diplômé"].map((s0) => `<option value="${s0}"${(x.status || "actif") == s0 ? " selected" : ""}>${e(s0[0].toUpperCase() + s0.slice(1))}</option>`).join("")}</select></td><td class="num" onclick="event.stopPropagation()"><button class="s d" title="Modifier" onclick="V.stuE(${x.id})">${ic("edit")}</button><button class="g d s" title="Supprimer (efface aussi ses inscriptions et tranches)" onclick="V.stuDel(${x.id}, this)">${ic("trash")}</button></td></tr>`;
+                })
+                .join("") || '<tr><td colspan=7 class="empty">Aucun élève. Créez le premier élève puis inscrivez-le à une formation (onglet Formations).</td></tr>'
+            }</tbody></table></div></div>`;
+          M(T("Élèves"), `<button class="p" onclick="V.newStu()">${ic("plus")} ${T("Nouvel élève")}</button>`, body);
+        },
+        stuTab(t) { location.hash = t ? "#students/" + t : "#students"; },
+        stuOpen(id) { location.hash = "#student/" + id; },
+        stuStatus(i, s) { api("students/" + i, "PUT", { status: s }).then(() => { toast("Statut mis à jour"); route(); }); },
+        newStu() {
+          form(T("Nouvel élève"), [
+            ["name", "Nom"],
+            ["prenom", "Prénom"],
+            ["phone", "Téléphone"],
+            ["whatsapp", "Numéro WhatsApp"],
+            ["email", "Adresse email", "email"],
+            ["status", "Statut", "select", ["actif", "inactif", "diplômé"].map((s0) => [s0, s0[0].toUpperCase() + s0.slice(1)])],
+            ["notes", "Notes", "area"],
+          ], (b) => api("students", "POST", b));
+        },
+        async stuE(i) {
+          const s = await api("students/" + i);
+          if (!s || !s.id) return toast("Élève introuvable");
+          form(T("Modifier l'élève"), [
+            ["name", "Nom"],
+            ["prenom", "Prénom"],
+            ["phone", "Téléphone"],
+            ["whatsapp", "Numéro WhatsApp"],
+            ["email", "Adresse email", "email"],
+            ["status", "Statut", "select", ["actif", "inactif", "diplômé"].map((s0) => [s0, s0[0].toUpperCase() + s0.slice(1)])],
+            ["notes", "Notes", "area"],
+          ], (b) => api("students/" + i, "PUT", b), s);
+        },
+        async stuDel(i, btn) {
+          if (!confirm("Supprimer cet élève ? Ses inscriptions et leurs tranches seront effacées.")) return;
+          const r = await api("students/" + i, "DELETE");
+          if (r && r.error) return toast("Erreur : " + r.error);
+          toast("Élève supprimé");
+          route();
+        },
+        newForm() {
+          form(T("Nouvelle formation"), [
+            ["name", "Nom de la formation"],
+            ["price", "Prix (DA)", "number"],
+            ["duration", "Durée (ex. 3 mois, 48 h…)"],
+            ["description", "Description", "area"],
+            ["active", "Catalogue", "select", [["1", "Active — proposée aux inscriptions"], ["0", "Inactive"]]],
+          ], (b) => api("formations", "POST", { ...b, price: +b.price || 0, active: +b.active }));
+        },
+        async formE(i) {
+          const f = await api("formations/" + i);
+          if (!f || !f.id) return toast("Formation introuvable");
+          form(T("Modifier la formation"), [
+            ["name", "Nom de la formation"],
+            ["price", "Prix (DA)", "number"],
+            ["duration", "Durée (ex. 3 mois, 48 h…)"],
+            ["description", "Description", "area"],
+            ["active", "Catalogue", "select", [["1", "Active — proposée aux inscriptions"], ["0", "Inactive"]]],
+          ], (b) => api("formations/" + i, "PUT", { ...b, price: +b.price || 0, active: +b.active }), f);
+        },
+        formAct(i, a) { api("formations/" + i, "PUT", { active: +a }).then(() => { toast(a == "1" ? "Formation activée" : "Formation désactivée"); route(); }); },
+        async formDel(i) {
+          if (!confirm("Supprimer cette formation ?")) return;
+          const r = await api("formations/" + i, "DELETE");
+          if (r && r.error) return toast("Erreur : " + r.error);
+          toast("Formation supprimée");
+          route();
+        },
+        async newEnr(sid) {
+          const fs = (await apiList("formations")).filter((f) => +f.active);
+          if (!fs.length) return toast("Créez d'abord une formation (Élèves · onglet Formations).");
+          form(
+            T("Nouvelle inscription"),
+            [
+              ["formation_id", "Formation", "select", [["", "— Choisir —"], ...fs.map((f) => [f.id, f.name + " — " + money(f.price)])]],
+              ["mode", "Mode de paiement", "select", [["complet", T("Paiement complet")], ["tranches", T("Par tranches")]]],
+              ["total", "Montant total (DA) — prix catalogue prérempli, ajustable", "number"],
+              ["tranches", "Nombre de tranches (si « Par tranches »)", "number"],
+              ["first_due", "Date de la 1re échéance", "date"],
+              ["gap_days", "Écart entre tranches (jours)", "number"],
+              ["start", "Début de la formation", "date"],
+              ["notes", "Notes", "area"],
+            ],
+            (b) => api("enrollments", "POST", { student_id: sid, formation_id: b.formation_id, mode: b.mode, total: +b.total || 0, tranches: +b.tranches || 0, first_due: b.first_due, gap_days: +b.gap_days || 0, start: b.start, notes: b.notes }),
+            { total: fs[0] ? fs[0].price : "", first_due: today(), start: today(), gap_days: 30, tranches: 3 },
+          );
+        },
+        async regen(eid) {
+          form(
+            T("Échéancier") + " — régénérer",
+            [
+              ["tranches", "Nombre de tranches pour le RESTANT dû", "number"],
+              ["first_due", "Date de la 1re échéance", "date"],
+              ["gap_days", "Écart entre tranches (jours)", "number"],
+            ],
+            (b) => api("enrollments/" + eid + "/schedule", "POST", { tranches: +b.tranches || 0, first_due: b.first_due, gap_days: +b.gap_days || 0 }),
+            { tranches: 3, first_due: today(), gap_days: 30 },
+          );
+        },
+        payTr(eid, iid) {
+          form(
+            T("Encaisser") + " la tranche",
+            [
+              ["method", "Méthode", "dl", ["Espèces", "Virement", "Chèque", "CIB / Edahabia"]],
+              ["paid_at", "Encaissé le", "date"],
+            ],
+            (b) => api("installments/" + iid, "PUT", { paid: 1, paid_at: b.paid_at || today(), method: b.method }),
+            { paid_at: today(), method: "Espèces" },
+          );
+        },
+        async unpay(iid) {
+          if (!confirm("Annuler l'encaissement de cette tranche ?")) return;
+          await api("installments/" + iid, "PUT", { paid: 0, paid_at: "", method: "" });
+          toast("Encaissement annulé");
+          route();
+        },
+        enrStatus(eid, s) { api("enrollments/" + eid, "PUT", { status: s }).then(() => { toast("Inscription mise à jour"); route(); }); },
+        async enrDel(eid) {
+          if (!confirm("Supprimer cette inscription et son échéancier ?")) return;
+          const r = await api("enrollments/" + eid, "DELETE");
+          if (r && r.error) return toast("Erreur : " + r.error);
+          toast("Inscription supprimée");
+          route();
+        },
+        // ===== fiche élève : coordonnées + inscriptions + échéanciers =====
+        async student(id) {
+          const s = await api("students/" + id);
+          if (!s || !s.id) return M("Introuvable", "", '<div class="card empty">Cet élève n’existe plus.</div>');
+          const [fs, ens, inst] = await Promise.all([apiList("formations"), apiList("enrollments"), apiList("installments")]);
+          const tj = today();
+          const fById = {};
+          fs.forEach((f) => { fById[f.id] = f; });
+          const mine = ens.filter((x) => +x.student_id == +id);
+          const instBy = {};
+          inst.forEach((t) => { (instBy[t.enrollment_id] = instBy[t.enrollment_id] || []).push(t); });
+          let tot = 0, paid = 0, late = 0;
+          mine.forEach((en) => {
+            if (en.status == "annulé") return;
+            tot += +en.total || 0;
+            (instBy[en.id] || []).forEach((t) => {
+              if (+t.paid) paid += +t.amount || 0;
+              else if (t.due && t.due < tj) late++;
+            });
+          });
+          const A =
+            `<button class="p" onclick="V.newEnr(${id})">${ic("plus")} ${T("Nouvelle inscription")}</button>` +
+            `<button onclick="V.stuE(${id})">${ic("edit")} Modifier</button>` +
+            `<button class="g" onclick="V.stuDel(${id})">${ic("trash")} Supprimer</button>`;
+          const pc = tot ? Math.round((100 * paid) / tot) : 0;
+          const stBd = (x) => (x == "actif" ? "ok" : x == "diplômé" ? "in" : "wa");
+          const enrCard = (en) => {
+            const f = fById[en.formation_id] || {};
+            const rows = (instBy[en.id] || []).slice().sort((a, b) => (+a.seq || 0) - (+b.seq || 0) || (a.id || 0) - (b.id || 0));
+            const pE = rows.filter((t) => +t.paid).reduce((s, t) => s + (+t.amount || 0), 0);
+            const pcE = en.total ? Math.round((100 * pE) / en.total) : 0;
+            const restE = Math.max(0, (+en.total || 0) - pE);
+            const sched =
+              rows
+                .map((t) => {
+                  const lt = !+t.paid && t.due && t.due < tj;
+                  return `<tr><td>Tranche ${e(t.seq)}</td><td class="num">${money(t.amount)}</td><td class="${lt ? "late" : ""}">${e(t.due || "—")}</td><td>${
+                    +t.paid
+                      ? `<span class="bd ok">${T("Payée")}${t.paid_at ? " · " + e(t.paid_at) : ""}${t.method ? " · " + e(t.method) : ""}</span>`
+                      : lt
+                        ? `<span class="bd er">${T("En retard")}</span>`
+                        : `<span class="bd">${T("À venir")}</span>`
+                  }</td><td class="num" onclick="event.stopPropagation()">${
+                    +t.paid
+                      ? `<button class="s d" title="Annuler l'encaissement" onclick="V.unpay(${t.id})">${ic("refresh")}</button>`
+                      : `<button class="p s" onclick="V.payTr(${en.id},${t.id})">${ic("check")} ${T("Encaisser")}</button>`
+                  }</td></tr>`;
+                })
+                .join("") || '<tr><td colspan=5 class="empty">Aucune échéance — utilisez « Régénérer l\'échéancier ».</td></tr>';
+            return `<div class="card flush"><div class="hd"><div><h3>${ic("book")} ${e(f.name || "Formation supprimée")}</h3><div class="sub">${en.mode == "complet" ? T("Paiement complet") : T("Par tranches")} · début ${e(en.start || "—")} · total ${money(en.total)}${en.notes ? " · " + e(en.notes) : ""}</div></div><div class="act" onclick="event.stopPropagation()"><select onchange="V.enrStatus(${en.id},this.value)">${["en cours", "terminé", "annulé"].map((s0) => `<option value="${s0}"${en.status == s0 ? " selected" : ""}>${e(s0[0].toUpperCase() + s0.slice(1))}</option>`).join("")}</select><button class="s" title="Redécouper le restant dû en tranches (les payées restent)" onclick="V.regen(${en.id})">${ic("refresh")} ${T("Échéancier")}</button><button class="g d s" title="Supprimer l'inscription" onclick="V.enrDel(${en.id})">${ic("trash")}</button></div></div><div style="padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap"><span class="pb ${pcE < 100 && late ? "bad" : ""}"><b><u style="width:${Math.min(100, pcE)}%"></u></b></span><span>${T("Encaissé")} <b>${money(pE)}</b> <span class="mut">/ ${money(en.total)}</span></span><span class="bd ${restE ? "wa" : "ok"}">${T("Reste à payer")} : ${money(restE)}</span></div><div class="tw"><table><thead><tr><th>Tranche</th><th class="num">Montant</th><th>Échéance</th><th>Statut</th><th></th></tr></thead><tbody>${sched}</tbody></table></div></div>`;
+          };
+          const body =
+            `<div class="kpis">${kpi("card", money(paid), "Encaissé", paid ? "ok" : "")}${kpi("alert", money(Math.max(0, tot - paid)), "Reste à payer", tot - paid > 0 ? "wa" : "ok")}${kpi("check", mine.filter((x) => x.status != "annulé").length, "Inscription(s) en cours")}${kpi("alert", late, "Tranche(s) en retard", late ? "er" : "ok")}</div>` +
+            `<div class="card"><div class="hd"><h3>Coordonnées</h3><span class="bd ${stBd(s.status || "actif")}">${e((s.status || "actif")[0].toUpperCase() + (s.status || "actif").slice(1))}</span></div><div class="row"><span class="mut">Téléphone</span><span>${e(s.phone || "—")}</span></div><div class="row"><span class="mut">WhatsApp</span><span>${e(s.whatsapp || "—")}</span></div><div class="row"><span class="mut">Email</span><span>${e(s.email || "—")}</span></div>${s.notes ? `<div class="row"><span class="mut">Notes</span><span>${e(s.notes)}</span></div>` : ""}</div>` +
+            (mine.length
+              ? mine.map(enrCard).join("")
+              : `<div class="card empty">Aucune inscription pour cet élève. Créez une formation (onglet Formations) puis « Nouvelle inscription » : paiement complet en une fois, ou échéancier de tranches généré automatiquement.</div>`);
+          M(e(s.name) + (s.prenom ? " " + e(s.prenom) : ""), A, body);
         },
         async newC() {
           const fd = await api("folders").catch(() => []);
@@ -10132,7 +10382,8 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
         const seq = ++_ROUTE_SEQ;
         route._nk = key;
         // v5.4 : garde d'accès — une rubrique non autorisée pour ce compte renvoie à la première rubrique permise
-        const sec = h.startsWith("contact/") ? "contacts" : h.startsWith("wf/") || h.startsWith("suivi/") ? "n8n" : h;
+        // v5.33 : les fiches élève (#student/ID) relèvent de la rubrique Élèves
+        const sec = h.startsWith("contact/") ? "contacts" : h.startsWith("student/") ? "students" : h.startsWith("wf/") || h.startsWith("suivi/") ? "n8n" : h;
         if (V[h] && !can(sec)) {
           route._busy = null;
           const hm = HOME();

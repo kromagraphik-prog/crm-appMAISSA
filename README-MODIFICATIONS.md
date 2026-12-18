@@ -1,4 +1,21 @@
-# CRM v5.32 — Modifications apportées
+# CRM v5.33 — Modifications apportées
+
+> **v5.33.0 — Module Élèves (école de formation) : formations, inscriptions, paiement complet ou par tranches (18 décembre 2026)**
+>
+> Nouveau module pour les écoles (cas KROMA : élèves + contacts B2B + formations payées complètes ou par tranches). Tout le v5.32 est conservé (navigation par intention, en-têtes contextuels, couche d'expérience, responsive, correctifs v5.31.x).
+>
+> 1. **Navigation** — nouvelle rubrique **« Élèves »** dans le groupe Clients (icône casquette), après Contacts. Permissions : la rubrique « Élèves » est cochable par compte dans la page Utilisateurs ; les 4 nouvelles tables sont gated côté serveur (`students`).
+> 2. **Catalogue de formations** — onglet « Formations » : nom, prix, durée, description, active/inactive. Une formation utilisée par des inscriptions ne peut pas être supprimée (message clair) — on la désactive.
+> 3. **Élèves** — fiche complète (nom, prénom, téléphone, WhatsApp, email, statut actif/inactif/diplômé, notes), KPI par élève (encaissé, reste à payer, inscriptions, tranches en retard) et KPI globaux de la rubrique (élèves actifs, encaissé total, reste à payer, élèves en retard).
+> 4. **Inscriptions** — « Nouvelle inscription » : formation choisie (prix prérempli, ajustable), mode de paiement :
+>    - **« Paiement complet »** → une seule échéance du montant total ;
+>    - **« Par tranches »** → nombre de tranches au choix (2–24), **répartition équitable avec le reste non divisible sur la dernière tranche** (8 333 + 8 333 + 8 334 pour 25 000 DA / 3), 1re échéance et écart en jours réglables (défaut 30 j).
+> 5. **Échéancier** — chaque inscription affiche ses tranches : montant, échéance, statut (Payée · date · méthode / À venir / **En retard** en rouge dès que la date passe). **« Encaisser »** enregistre la méthode et la date ; l'encaissement est réversible (bouton annuler). **« Régénérer l'échéancier »** redécoupe le **restant dû** (total − tranches déjà payées) sans toucher aux tranches encaissées.
+> 6. **Sécurité et cohérence des données** — listes blanches de champs pour les 4 tables, permissions par rubrique vérifiées côté serveur, suppression en cascade (élève → inscriptions → tranches ; inscription → tranches), audit log de chaque création d'inscription et régénération, spec MCP enrichie (les agents IA n8n/LibreChat peuvent créer des élèves, inscriptions et encaisser des tranches).
+> 7. **Responsive** — les 3 pages (liste, Formations, fiche) passent le détecteur de débordement à 1280/390/360 : échéanciers convertis en cartes sous 720 px, coupure des emails longs dans les fiches (.row), actions empilées et accessibles.
+>
+> **Tests : 46/46 réussis. Validation navigateur : scénario complet réel (2 formations, 2 élèves, 1 inscription par tranches + 1 complet, encaissement tranche 1, régénération d'échéancier 16 667 DA → 2 tranches) + 9 contrôles responsive × 0 défaut (voir RAPPORT-V5.33.md).**
+
 
 > **v5.32.0 — Navigation par intention + en-têtes contextuels + couche d'expérience (18 décembre 2026)**
 >
