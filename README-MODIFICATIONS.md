@@ -1,5 +1,19 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.31.1 — Retour sur l'ancien design (18 décembre 2026)**
+>
+> À la demande du client (« j'aime pas le nouveau design, on revient sur l'ancien ») : **l'intégralité du design v5.30.2 est restaurée** (couche CSS v5.31 retirée, tableau de bord, fiche contact, chronologie, documents en cartes, modèles, composeur WhatsApp — tout est revenu à l'aspect d'origine). Seuls les **correctifs fonctionnels** demandés explicitement sont conservés :
+> - menus déroulants positionnés et bornés au viewport (détachés vers `<body>` — le `backdrop-filter` de l'en-tête ne les décale plus) ;
+> - cloche de notifications : données fraîches à chaque ouverture, « marquer lu » par item, badge toujours synchrone ;
+> - sous-titre en double « aux contacts cochés, sinon à tout le groupe » supprimé ;
+> - aperçu des documents dans le CRM (bouton sur chaque carte + serveur `inline` pour PDF/images) ;
+> - composeur WhatsApp d'envoi seul avec insertion de modèles et pièces jointes (plus de conversations) ;
+> - personnalisation des indicateurs avec réordonnancement et préférences conservées ;
+> - ergonomie mobile minimale sans retouche esthétique (saisies 16 px anti-zoom iOS, modales plein écran, tableaux et onglets défilables) ;
+> - test agenda visant un jour de semaine (fin de l'échec du vendredi).
+>
+> La refonte écartée reste disponible dans `crm-v5.31.0-refonte-attio/` si vous souhaitez récupérer un élément précis. **Tests : 46/46 réussis, 0 échec.**
+
 > **v5.31.0 — Refonte UX/UI complète (18 décembre 2026)**
 >
 > Refonte inspirée d'Attio et Twenty CRM, validée au navigateur sur desktop et mobile (375 px) :

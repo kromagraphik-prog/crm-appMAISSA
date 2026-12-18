@@ -6,6 +6,16 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.31.1 (18 décembre 2026) — Retour sur l'ancien design
+
+- Restauration intégrale du design v5.30.2 depuis l'historique git (couche CSS v5.31, tableau de bord, fiche contact, chronologie, documents, modèles, composeur WhatsApp : aspect d'origine).
+- Correctifs fonctionnels conservés : menus positionnés/bornés au viewport (cause réelle : `backdrop-filter` de l'en-tête comme containing block des `position:fixed`), cloche de notifications avec données fraîches + « marquer lu » par item, doublon de sous-titre supprimé, aperçu des documents (bouton + serveur `inline`), composeur WhatsApp envoi seul avec modèles et pièces jointes, indicateurs du tableau de bord réordonnables et persistés, ergonomie mobile minimale (16 px, modales plein écran, tableaux défilables), test agenda sur jour de semaine.
+- Vérifié au navigateur : ancien dashboard restauré, menu entièrement visible (desktop et 375 px), popup notifications synchrones avec le badge, aperçu image et PDF fonctionnels, composeur WhatsApp avec modèles/pièces jointes, réordonnancement persisté (`prefs/dash`), aucun débordement mobile.
+- La refonte v5.31.0 écartée est archivée dans `crm-v5.31.0-refonte-attio/`.
+- **Tests : 48, 46 réussis, 0 échec.**
+
+---
+
 ## VERSION v5.31.0 (18 décembre 2026) — Refonte UX/UI complète (style Attio / Twenty)
 
 - **Menus déroulants (cause réelle)** : l'en-tête de page porte un `backdrop-filter` qui devient le containing block des éléments `position:fixed`, et l'ancrage CSS `right:0` faisait s'ouvrir les menus hors écran (texte invisible). Correctif : le menu est détaché vers `<body>` pendant l'ouverture, positionné sous son bouton puis borné au viewport (droite/gauche/haut, avec seconde passe en `requestAnimationFrame` contre les géométries périmées). Vérifié au navigateur : 8 ouvertures consécutives, menu entièrement visible sur desktop comme à 375 px.
