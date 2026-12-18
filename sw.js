@@ -1,7 +1,7 @@
 // CRM v5.25 — service worker (PWA) : installe l'application sur téléphone, page hors-ligne.
 // Stratégie : navigation → réseau puis cache puis page hors-ligne ; API GET → réseau puis cache
 // (données fraîches prioritaires) ; assets (icônes, polices) → cache d'abord. POST jamais intercepté.
-const CACHE = 'crm-v5.31.1'; // v5.28 : nouveau nom → les anciens caches sont supprimés à l'activation
+const CACHE = 'crm-v5.31.2'; // v5.28 : nouveau nom → les anciens caches sont supprimés à l'activation
 const PRECACHE = ['/', '/offline.html', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/maskable-192.png', '/icons/maskable-512.png'];
 
 self.addEventListener('install', (e) => {

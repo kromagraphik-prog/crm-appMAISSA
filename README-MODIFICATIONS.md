@@ -1,5 +1,20 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.31.2 — Audit visuel complet : zéro défaut d'affichage (18 décembre 2026)**
+>
+> Audit automatisé de **toutes les pages × 4 tailles d'écran** (ordinateur 1280, tablette 834, iPhone 390, Android 360), y compris états superposés (menus déroulants, cloche de notifications, modales, onglets des fiches) : **220 contrôles** par un détecteur de défauts (débordements hors écran, textes coupés, chevauchements réels comparés par fragments de texte, polices illisibles, cartes collées, scroll horizontal de page). **0 défaut restant après correction.**
+>
+> Causes racines corrigées (aucun masquage `overflow:hidden`) :
+> - **Grilles `1fr`** (`.g2`, `.grid`, `.two`, `.rcards`, `.kpis`, grille `body`) : un `1fr` = `minmax(auto,1fr)` refuse de rétrécir sous la largeur de son contenu → scroll horizontal sur mobile. Remplacées par **`minmax(0,1fr)`** — les cartes se contractent (le calendrier 7 colonnes tient désormais dans 360 px).
+> - **Boutons d'action `.fa`** : sans retour à la ligne, `justify-content:flex-end` faisait déborder les rangées **à gauche** (hors écran). Ajout de `flex-wrap:wrap`.
+> - **Documentation API (`details.doc`)** : `overflow:hidden` rendait le contenu **inaccessible** (exemples `curl` et tableaux coupés). Dé-maské en `overflow-x:auto` + coupure des mots longs (`overflow-wrap:anywhere`) — les URL se replient proprement.
+> - **Tableaux** : les tokens longs (URL, identifiants) peuvent se couper (`.tw td { overflow-wrap: break-word }`) au lieu de traverser la cellule voisine.
+> - **Composeur WhatsApp** : les listes déroulantes prenaient la largeur de leur option la plus longue → contraintes à `width/max-width:100%`.
+> - **Calendrier** : libellés d'événements passés de 9,17 px (petit texte hérité) à **10,5 px**.
+> - En-têtes de cartes et rangées de puces : `flex-wrap:wrap` préventif (`.hd`, `.chips`) ; conteneurs de page `min-width:0`.
+>
+> Le détecteur d'anomalies (scripts/visual_audit.js + run_audit.mjs) est conservé pour les prochains contrôles. **Tests : 46/46 réussis.**
+
 > **v5.31.1 — Retour sur l'ancien design (18 décembre 2026)**
 >
 > À la demande du client (« j'aime pas le nouveau design, on revient sur l'ancien ») : **l'intégralité du design v5.30.2 est restaurée** (couche CSS v5.31 retirée, tableau de bord, fiche contact, chronologie, documents en cartes, modèles, composeur WhatsApp — tout est revenu à l'aspect d'origine). Seuls les **correctifs fonctionnels** demandés explicitement sont conservés :

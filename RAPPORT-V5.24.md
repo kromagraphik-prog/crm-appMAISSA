@@ -6,6 +6,15 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.31.2 (18 décembre 2026) — Audit visuel complet, zéro défaut
+
+- Audit automatisé : 30 routes × 4 viewports (1280 / 834 / 390 / 360) × états superposés (menus, cloche, modales, onglets fiches) = 220 contrôles ; détecteur de débordements, textes coupés, chevauchements (comparés par fragments réels), polices < 9,5 px, cartes sans espacement.
+- Causes racines corrigées sans masquage : grilles `1fr` → `minmax(0,1fr)` (dont la grille `body` qui poussait tout le contenu hors écran), `.fa` avec retour à la ligne (les boutons débordaient à gauche), `details.doc` dé-maské (`overflow-x:auto` + `overflow-wrap:anywhere` — la documentation API était coupée de 320 px), coupure des tokens longs dans les tableaux, listes du composeur WhatsApp contraintes, libellés du calendrier à 10,5 px, `flex-wrap` préventif sur `.hd`/`.chips`.
+- Vérifié : calendrier 7 colonnes tient dans 360 px, réglages avec URL longues repliées proprement, modales plein écran propres, aucun scroll horizontal de page sur les 4 tailles.
+- Tests : 46/46 réussis. Note : ne pas laisser un serveur de démonstration sur le port 3997 pendant `npm test` (le test « disjoncteur » démarre son serveur enfant sur ce port).
+
+---
+
 ## VERSION v5.31.1 (18 décembre 2026) — Retour sur l'ancien design
 
 - Restauration intégrale du design v5.30.2 depuis l'historique git (couche CSS v5.31, tableau de bord, fiche contact, chronologie, documents, modèles, composeur WhatsApp : aspect d'origine).
