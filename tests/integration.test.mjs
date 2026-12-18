@@ -605,7 +605,7 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   };
   // initialize : listChanged + version incrémentée
   const init = await mcp('initialize', {});
-  assert.ok(['5.29.0', '5.30.0', '5.30.1', '5.30.2', '5.31.0', '5.31.1', '5.31.2'].includes(init.serverInfo.version), 'version MCP incrémentée');
+  assert.ok(['5.29.0', '5.30.0', '5.30.1', '5.30.2', '5.31.0', '5.31.1', '5.31.2', '5.32.0'].includes(init.serverInfo.version), 'version MCP incrémentée');
   assert.equal(init.capabilities.tools.listChanged, true);
   // tools/list : les 24 anciens + 19 nouveaux
   const tools = await mcp('tools/list', {});
@@ -688,7 +688,7 @@ test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisat
     return (await r.json()).result;
   };
   const init = await mcp('initialize', {});
-  assert.equal(init.serverInfo.version, '5.31.2');
+  assert.equal(init.serverInfo.version, '5.32.0');
   const names = (await mcp('tools/list', {})).tools.map(t => t.name);
   const NEW = ['delete_contact', 'delete_task', 'delete_contract', 'delete_payment', 'delete_invoice', 'delete_folder', 'delete_template', 'delete_segment', 'delete_appointment', 'delete_doc', 'list_appointments', 'update_appointment', 'update_alert', 'list_docs', 'list_wa_rules', 'create_wa_rule', 'update_wa_rule', 'delete_wa_rule', 'list_wa_queue', 'run_wa_queue', 'set_wa_paused', 'list_users', 'create_user', 'update_user', 'delete_user', 'get_settings', 'update_settings', 'get_contact_history', 'search_all'];
   for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil v5.30 : ' + n);
