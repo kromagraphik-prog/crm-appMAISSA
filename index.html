@@ -4466,6 +4466,225 @@ td.ced input {
         .cacts { flex-wrap: wrap; }
       }
     </style>
+    <style id="v532">
+      /* ===== v5.32 : couche d'expérience (inspirée Attio/Twenty), SANS retirer les correctifs v5.31.x =====
+         Jetons d'espacement homogènes 8/12/16/24, boutons primaire/secondaire/danger distincts,
+         aide contextuelle « ? », états vides explicites, sous-bloc Suivis n8n en retrait,
+         tableaux → cartes sous 720 px, zones tactiles ≥ 44 px. */
+      :root {
+        --s1: 8px;
+        --s2: 12px;
+        --s3: 16px;
+        --s4: 24px;
+        --maxw: 1280px;
+      }
+      /* — hiérarchie visuelle : titre + phrase d'objectif, contenu borné et respirable — */
+      .top h2 {
+        font-size: 22px;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+      }
+      .top p {
+        font-size: 13.5px;
+        margin-top: 4px;
+        max-width: 68ch;
+      }
+      .top .act {
+        gap: var(--s2);
+      }
+      .pg {
+        max-width: var(--maxw);
+      }
+      .hlp {
+        width: 34px;
+        height: 34px;
+        color: var(--mu);
+        border-color: var(--line2);
+        background: transparent;
+      }
+      .hlp:hover {
+        color: var(--ac);
+        border-color: var(--ac);
+        background: var(--ac2);
+      }
+      .helppop {
+        position: fixed;
+        z-index: 70;
+        max-width: 340px;
+        padding: 14px 16px;
+        gap: 6px;
+        box-shadow: var(--sh2);
+      }
+      .helppop b {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        color: var(--ac);
+      }
+      .helppop p {
+        font-size: 12.5px;
+        color: var(--mu);
+        line-height: 1.55;
+      }
+      /* — boutons : primaire rempli (.p), secondaire doux (.s), danger teinté (.g) — */
+      .s {
+        background: var(--sf2);
+      }
+      .s:hover {
+        border-color: var(--mu2);
+      }
+      button:focus-visible,
+      a:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--ac);
+        outline-offset: 2px;
+      }
+      /* — formulaires en colonne simple ; erreur affichée dans le formulaire (#ferr) — */
+      #ferr .alert {
+        margin-bottom: 4px;
+      }
+      /* — états vides : respiration + lisibilité — */
+      .empty {
+        padding: 28px 16px;
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      /* — sous-bloc « Suivis n8n » : en retrait sous sa rubrique Automatisation — */
+      #nav .sec2 {
+        margin-left: 26px;
+        font-size: 10px;
+      }
+      #nav a.nav2 {
+        margin-left: 26px;
+        padding-left: 9px;
+        font-size: 12.5px;
+        max-width: calc(100% - 26px);
+      }
+      html[data-sb="1"] #nav a.nav2 span {
+        max-width: 120px;
+      }
+      /* — jetons longs (URL, hôtes POP3, identifiants API) : coupure propre partout où il n'y a
+         pas de conteneur défilable prévu ; cartes « alerte » rétractables — */
+      #m p,
+      #m code,
+      #m .mono,
+      #m td,
+      #m .alert div {
+        overflow-wrap: anywhere;
+      }
+      #m .alert {
+        flex-wrap: wrap;
+      }
+      /* champs sans largeur CSS : jamais plus larges que leur conteneur (largeur intrinsèque sinon) */
+      #m input,
+      #m select,
+      #m textarea {
+        max-width: 100%;
+      }
+      /* ≤ 480 px : formulaires à une colonne — les lignes flex avec min-width inline (170–300 px)
+         se rétractent et s'empilent (les menus déroulants .colpop, fermés hors #m, ne sont pas visés) */
+      @media (max-width: 480px) {
+        #m div[style*="min-width:17"],
+        #m div[style*="min-width:2"],
+        #m div[style*="min-width:3"] {
+          min-width: 0 !important;
+          flex: 1 1 100% !important;
+        }
+        /* un bouton ne peut plus être contraint sous sa taille naturelle : son texte passe à la ligne */
+        #m button {
+          white-space: normal;
+        }
+      }
+      /* ===== responsive v5.32 ===== */
+      /* tableaux principaux → cartes sous 720 px (libellés injectés par tblCards()) */
+      @media (max-width: 720px) {
+        table.tcard,
+        table.tcard tbody {
+          display: block;
+          width: 100%;
+        }
+        table.tcard thead {
+          display: none;
+        }
+        table.tcard tr {
+          display: block;
+          background: var(--sf);
+          border: 1px solid var(--line);
+          border-radius: 12px;
+          box-shadow: var(--shd);
+          padding: 10px 14px;
+          margin: 0 0 10px;
+          height: auto;
+        }
+        table.tcard tr.cl:hover {
+          background: var(--sf);
+        }
+        table.tcard td {
+          display: flex;
+          align-items: baseline;
+          justify-content: space-between;
+          gap: var(--s2);
+          padding: 4px 0;
+          border: 0;
+          white-space: normal;
+          height: auto;
+        }
+        table.tcard td::before {
+          content: attr(data-lb);
+          flex: 0 0 auto;
+          color: var(--mu2);
+          font-size: 10.5px;
+          font-weight: 600;
+          text-transform: uppercase;
+          letter-spacing: 0.05em;
+        }
+        table.tcard td:empty {
+          display: none;
+        }
+      }
+      /* zones tactiles et confort mobile (les saisies 16 px / modales plein écran v5.31.1 restent) */
+      @media (max-width: 640px) {
+        #nav a,
+        #nav a.nav2,
+        #setl {
+          min-height: 44px;
+          padding: 8px 11px;
+        }
+        #nav .sec button,
+        .menu-btn,
+        .sbx {
+          width: 44px;
+          height: 44px;
+        }
+        button,
+        .p {
+          min-height: 44px;
+        }
+        .d {
+          min-height: 44px;
+          min-width: 44px;
+        }
+        .tabs a {
+          padding: 10px 14px;
+        }
+        .chips button {
+          min-height: 40px;
+        }
+        .top {
+          padding-bottom: 10px;
+        }
+        .top h2 {
+          font-size: 19px;
+        }
+        /* la recherche globale s'adapte à la largeur disponible (placeholder court via M()) */
+        .gs0 input {
+          width: clamp(120px, 40vw, 300px);
+        }
+      }
+    </style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -4543,6 +4762,7 @@ td.ced input {
         chev: '<path d="m6 9 6 6 6-6"/>',
         wa: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8Z"/>',
         clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
+        help: '<circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
       };
       const ic = (n, c = "") => `<svg class="ic ${c}" viewBox="0 0 24 24">${IC[n] || ""}</svg>`;
       const TY = ["Note", "Appel", "WhatsApp", "Email", "RDV"],
@@ -4693,7 +4913,7 @@ td.ced input {
           $("#acct").hidden = false;
         } catch {}
       };
-      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Dashboard n8n", mail: "Email", hooks: "Consignes du chatbot", ai: "Assistant IA", memoire: "Mémoire IA", sites: "Sites et apps", docs: "Documents", wa: "WhatsApp", tpl: "Modèles", cal: "Agenda", set: "Paramètres" };
+      const SECT_LB = { dash: "Accueil", contacts: "Contacts", tasks: "Tâches", alerts: "Alertes", contracts: "Contrats", payments: "Paiements", n8n: "Automatisations n8n", mail: "Email", hooks: "Instructions du chatbot", ai: "Assistant IA", memoire: "Base de connaissances IA", sites: "Sites et ressources", docs: "Documents", wa: "WhatsApp", tpl: "Modèles de messages", cal: "Agenda", set: "Paramètres" };
       const HOME = () => ["dash", "contacts", "tasks", "alerts", "contracts", "payments", "n8n", "mail", "hooks", "ai", "memoire", "sites", "docs", "wa", "set"].find(can) || "users";
       const e = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
       // v5.24 : échappement UNIQUE pour les valeurs de la base injectées dans une chaîne JavaScript
@@ -4707,10 +4927,11 @@ td.ced input {
         fr: {},
         en: {
           "Accueil": "Home", "Contacts": "Contacts", "Tâches": "Tasks", "Alertes": "Alerts", "Contrats": "Contracts",
-          "Paiements": "Payments", "Dashboard n8n": "n8n Dashboard", "Email": "Email", "Consignes du chatbot": "Chatbot instructions",
-          "Assistant IA": "AI Assistant", "Mémoire IA": "AI Memory", "Sites et apps": "Sites & apps", "Documents": "Documents",
-          "WhatsApp": "WhatsApp", "Utilisateurs": "Users", "Journal des erreurs": "Error log", "Paramètres": "Settings",
-          "Général": "General", "Vigilance": "Monitoring", "Automatisation": "Automation", "Outils": "Tools", "Administration": "Administration",
+          "Paiements": "Payments", "Dashboard n8n": "n8n Dashboard", "Automatisations n8n": "n8n automations", "Email": "Email", "Consignes du chatbot": "Chatbot instructions",
+          "Instructions du chatbot": "Chatbot instructions", "Assistant IA": "AI Assistant", "Mémoire IA": "AI Memory", "Base de connaissances IA": "AI knowledge base",
+          "Sites et apps": "Sites & apps", "Sites et ressources": "Sites & resources", "Documents": "Documents", "Modèles": "Templates", "Modèles de messages": "Message templates",
+          "WhatsApp": "WhatsApp", "Utilisateurs": "Users", "Journal des erreurs": "Error log", "Journal système": "System log", "Paramètres": "Settings",
+          "Pilotage": "Overview", "Clients": "Clients", "Communication": "Communication", "Données": "Data", "Vigilance": "Monitoring", "Automatisation": "Automation", "Outils": "Tools", "Administration": "Administration",
           "Suivis n8n": "n8n trackers", "Créer un suivi": "Create a tracker", "Nouveau suivi": "New tracker",
           "Menu": "Menu", "Nouveau": "New", "Actions": "Actions", "Actualiser": "Refresh", "Tout voir": "See all",
           "Se déconnecter": "Log out", "Déconnexion": "Log out", "Mode sombre": "Dark mode", "Mode clair": "Light mode",
@@ -4718,17 +4939,18 @@ td.ced input {
           "Nouveau devis": "New quote", "Nouvelle facture": "New invoice", "Télécharger PDF": "Download PDF",
           "Envoyer par email": "Send by email", "Bonjour": "Hello", "Bonsoir": "Good evening", "Bonne nuit": "Good night",
           "Espace administrateur": "Administrator area", "Votre espace": "Your area", "Alertes et notifications": "Alerts & notifications",
-          "Contrats et assurances": "Contracts & insurance", "Automatisations n8n": "n8n automations",
+          "Contrats et assurances": "Contracts & insurance",
           "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "Everyone logs in with their own account — you decide what each person sees.",
           "Langue de l'interface": "Interface language",
           "WAHA n'est pas l'API officielle de WhatsApp": "WAHA is not WhatsApp's official API",
         },
         ar: {
           "Accueil": "الرئيسية", "Contacts": "جهات الاتصال", "Tâches": "المهام", "Alertes": "التنبيهات", "Contrats": "العقود",
-          "Paiements": "المدفوعات", "Dashboard n8n": "لوحة n8n", "Email": "البريد الإلكتروني", "Consignes du chatbot": "تعليمات روبوت الدردشة",
-          "Assistant IA": "المساعد الذكي", "Mémoire IA": "ذاكرة الذكاء الاصطناعي", "Sites et apps": "المواقع والتطبيقات", "Documents": "المستندات",
-          "WhatsApp": "واتساب", "Utilisateurs": "المستخدمون", "Journal des erreurs": "سجل الأخطاء", "Paramètres": "الإعدادات",
-          "Général": "عام", "Vigilance": "المتابعة", "Automatisation": "الأتمتة", "Outils": "الأدوات", "Administration": "الإدارة",
+          "Paiements": "المدفوعات", "Dashboard n8n": "لوحة n8n", "Automatisations n8n": "أتمتة n8n", "Email": "البريد الإلكتروني", "Consignes du chatbot": "تعليمات روبوت الدردشة",
+          "Instructions du chatbot": "تعليمات روبوت الدردشة", "Assistant IA": "المساعد الذكي", "Mémoire IA": "ذاكرة الذكاء الاصطناعي", "Base de connaissances IA": "قاعدة معرفة الذكاء الاصطناعي",
+          "Sites et apps": "المواقع والتطبيقات", "Sites et ressources": "المواقع والموارد", "Documents": "المستندات", "Modèles": "القوالب", "Modèles de messages": "قوالب الرسائل",
+          "WhatsApp": "واتساب", "Utilisateurs": "المستخدمون", "Journal des erreurs": "سجل الأخطاء", "Journal système": "سجل النظام", "Paramètres": "الإعدادات",
+          "Pilotage": "القيادة", "Clients": "العملاء", "Communication": "التواصل", "Données": "البيانات", "Vigilance": "المتابعة", "Automatisation": "الأتمتة", "Outils": "الأدوات", "Administration": "الإدارة",
           "Suivis n8n": "متابعات n8n", "Créer un suivi": "إنشاء متابعة", "Nouveau suivi": "متابعة جديدة",
           "Menu": "القائمة", "Nouveau": "جديد", "Actions": "إجراءات", "Actualiser": "تحديث", "Tout voir": "عرض الكل",
           "Se déconnecter": "تسجيل الخروج", "Déconnexion": "تسجيل الخروج", "Mode sombre": "الوضع الداكن", "Mode clair": "الوضع الفاتح",
@@ -4736,7 +4958,7 @@ td.ced input {
           "Nouveau devis": "عرض سعر جديد", "Nouvelle facture": "فاتورة جديدة", "Télécharger PDF": "تنزيل PDF",
           "Envoyer par email": "إرسال بالبريد", "Bonjour": "صباح الخير", "Bonsoir": "مساء الخير", "Bonne nuit": "ليلة سعيدة",
           "Espace administrateur": "فضاء المدير", "Votre espace": "فضاؤك", "Alertes et notifications": "التنبيهات والإشعارات",
-          "Contrats et assurances": "العقود والتأمينات", "Automatisations n8n": "أتمتة n8n",
+          "Contrats et assurances": "العقود والتأمينات",
           "Chacun se connecte avec son identifiant — vous décidez ce que chacun voit.": "يسجّل كل شخص بحسابه الخاص — أنت تقرر ما يراه كل واحد.",
           "Langue de l'interface": "لغة الواجهة",
           "WAHA n'est pas l'API officielle de WhatsApp": "WAHA ليست واجهة واتساب الرسمية",
@@ -4809,11 +5031,137 @@ td.ced input {
         ({ workflow: "Workflow n8n", task: "Tâche", contract: "Contrat", payment: "Paiement", lead: "Lead", email: "Email reçu", info: "Système" })[t] || "Alerte";
       const bellHTML = () =>
         `<button class="d bell" title="Notifications" onclick="V.bellPop(event)">${ic("bell")}<span class="bncount nbadge" style="display:none"></span></button>`;
+      // ===== v5.32 : en-têtes contextuels — chaque page se présente par son OBJECTIF =====
+      // PGSUB : phrase d'objectif affichée sous le titre d'une page qui n'en fournit pas elle-même.
+      // PGHELP : aide courte pour les écrans complexes — bouton « ? » dans la barre d'actions.
+      const PGSUB = {
+        dash: "Votre vue du jour : indicateurs clés, alertes et tâches à traiter.",
+        contacts: "Gérez vos clients, prospects et relations.",
+        contact: "Fiche du contact : coordonnées, contrats, paiements et historique réunis.",
+        tasks: "Organisez le suivi : tâches à faire, échéances et responsables.",
+        cal: "Agenda partagé : rendez-vous et échéances du mois en un coup d'œil.",
+        alerts: "Alertes système et commerciales : à lire puis à classer.",
+        contracts: "Suivez vos contrats : échéances, renouvellements et rappels automatiques.",
+        payments: "Paiements et primes : encaissements, retards et relances.",
+        mail: "Boîte mail connectée : nouveaux emails et envoi avec signature.",
+        wa: "Envois WhatsApp individuels ou en masse, avec les derniers messages reçus.",
+        tpl: "Modèles de messages réutilisables pour Email et WhatsApp.",
+        n8n: "Pilotez vos scénarios n8n : état, exécutions et déclenchements.",
+        wf: "Détail du workflow n8n : exécutions récentes et état des nœuds.",
+        suivi: "Suivi métier branché sur n8n : lignes collectées et statuts.",
+        hooks: "Écrivez les consignes envoyées à votre chatbot : ton, prix, questions fréquentes.",
+        ai: "Discutez avec l'assistant IA branché sur vos données métier.",
+        memoire: "Base de connaissances IA : documents et notes que l'assistant peut citer.",
+        sites: "Ressources en ligne rattachées au CRM : sites, apps et liens utiles.",
+        docs: "Documents partagés de l'entreprise : dépôt, recherche et téléchargement.",
+        users: "Comptes, rôles et permissions : chacun ne voit que son périmètre.",
+        logs: "Journal système : erreurs serveur et navigateur pour diagnostiquer un problème.",
+        set: "Réglages de l'application : identité, langue, intégrations et sécurité.",
+        quote: "Devis et factures : création PDF, envoi par email et suivi.",
+      };
+      const PGHELP = {
+        dash: "Les indicateurs affichés se personnalisent via « Personnaliser les indicateurs ». Le bouton « Nouveau » crée un contact, une tâche, un contrat ou un paiement sans quitter la page.",
+        contacts: "Cliquez sur un nom pour ouvrir la fiche. Le bouton « Nouveau » permet aussi d'importer un fichier CSV pour créer vos premiers contacts.",
+        contracts: "Un contrat qui expire dans moins de 30 jours passe en orange ; les rappels J-30, J-15 et J-7 partent automatiquement par email et/ou WhatsApp.",
+        payments: "Un paiement en retard est signalé en rouge. La carte « Primes à encaisser » de l'Accueil reprend le total attendu.",
+        n8n: "La connexion se configure avec N8N_URL et N8N_API_KEY (variables Coolify). Les « Suivis n8n » de la barre latérale surveillent une liste précise d'éléments.",
+        hooks: "Après modification, cliquez « Envoyer au chatbot » : les consignes partent vers le webhook configuré dans Paramètres.",
+        memoire: "Plus la base est fournie (PDF, notes, FAQ), plus les réponses de l'Assistant IA sont précises. Les sources citées sont cliquables.",
+        mail: "Configurez d'abord la réception (POP3/IMAP) et l'envoi (SMTP) dans Paramètres · Email. Les modèles s'insèrent pendant la rédaction.",
+        wa: "Prérequis : WAHA_URL configuré côté serveur. L'envoi en masse respecte un quota journalier réglable pour éviter les blocages WhatsApp.",
+        docs: "Glissez-déposez vos fichiers ou utilisez « Importer ». Les documents sont stockés dans le volume du serveur.",
+        users: "Créez les comptes puis cochez, pour chacun, les rubriques autorisées. Un compte sans aucune rubrique voit un écran « Accès restreint ».",
+        logs: "Chaque erreur API (4xx/5xx) et chaque erreur d'écran est consignée ici avec son contexte. Utilisez « Actualiser » après un incident.",
+        set: "Les réglages sensibles (clés API, SMTP) peuvent aussi être définis comme variables d'environnement dans Coolify.",
+      };
+      function helpPop(ev) {
+        ev.stopPropagation();
+        const h0 = (location.hash || "#dash").slice(1).split("/")[0],
+          txt = PGHELP[h0];
+        if (!txt) return;
+        document.querySelectorAll("#helppop").forEach((x) => x.remove());
+        const p = document.createElement("div");
+        p.id = "helppop";
+        p.className = "card helppop";
+        p.innerHTML = `<b>${ic("help")} Aide de la page</b><p>${txt}</p>`;
+        p.style.position = "fixed";
+        document.body.appendChild(p);
+        // borne au viewport (même logique que les menus déroulants v5.31)
+        const r = ev.currentTarget.getBoundingClientRect(),
+          pw = Math.min(340, window.innerWidth - 16);
+        p.style.width = pw + "px";
+        p.style.maxWidth = window.innerWidth - 16 + "px";
+        let x = Math.max(8, Math.min(r.left, window.innerWidth - pw - 8)),
+          y = r.bottom + 8;
+        if (y + p.offsetHeight > window.innerHeight - 8) y = Math.max(8, r.top - p.offsetHeight - 8);
+        p.style.left = x + "px";
+        p.style.top = y + "px";
+        const off = (e2) => {
+          if (!p.contains(e2.target) && !(e2.target.closest && e2.target.closest(".hlp"))) {
+            p.remove();
+            document.removeEventListener("click", off, true);
+            window.removeEventListener("scroll", off, true);
+          }
+        };
+        setTimeout(() => {
+          document.addEventListener("click", off, true);
+          window.addEventListener("scroll", off, true);
+        }, 0);
+      }
+      // v5.32 : recopie les libellés d'en-tête dans chaque cellule — sous 720 px, le CSS transforme
+      // les tableaux principaux (hors modales) en cartes « label : valeur » lisibles sans défilement.
+      function tblCards() {
+        document.querySelectorAll(".pg table, .ctbl table, table.ctbl").forEach((tb) => {
+          tb.classList.remove("tcard");
+          [...tb.querySelectorAll("[data-lb]")].forEach((x) => x.removeAttribute("data-lb"));
+          if (tb.closest("#d")) return; // les tableaux des modales restent en défilement horizontal
+          const ths = [...tb.querySelectorAll("thead th")];
+          if (!ths.length) return;
+          const rows = [...tb.querySelectorAll("tbody tr")],
+            n = ths.length;
+          if (!rows.length || !rows.every((tr) => tr.children.length === n)) return; // colspan → on ne convertit pas
+          const lbs = ths.map((t0) => t0.textContent.trim());
+          rows.forEach((tr) => [...tr.children].forEach((td, k) => { if (lbs[k]) td.dataset.lb = lbs[k]; }));
+          tb.classList.add("tcard");
+        });
+      }
+      // v5.32 : beaucoup de listes se rendent en ASYNCHRONE (squelette puis données reçues) —
+      // observe #m et relance le marquage tableau → cartes après chaque mise à jour du DOM.
+      const _tblMo = new MutationObserver(() => {
+        clearTimeout(_tblMo._t);
+        _tblMo._t = setTimeout(() => { try { tblCards(); } catch {} }, 150);
+      });
+      try {
+        _tblMo.observe(document.getElementById("m") || document.body, { childList: true, subtree: true });
+      } catch {}
+      // v5.32 : erreur d'enregistrement affichée DANS le formulaire (près du bouton) au lieu de fermer sans rien dire
+      const fShowErr = (msg) => {
+        const b = document.querySelector("#f .dbody");
+        if (!b) return toast(msg);
+        let a = document.getElementById("ferr");
+        if (!a) {
+          a = document.createElement("div");
+          a.id = "ferr";
+          b.prepend(a);
+        }
+        a.innerHTML = alertBox("Impossible d'enregistrer", `<p class="mut">${e(msg)}</p>`, "er");
+        try { b.scrollTop = 0; } catch {}
+        toast(msg);
+      };
       const M = (t, act, body, sub) => {
+        // v5.32 : en-tête contextuel — titre + phrase d'objectif (PGSUB par défaut) + aide « ? » + action principale
+        const h0 = (location.hash || "#dash").slice(1).split("/")[0];
+        const sub2 = sub || PGSUB[h0] || "";
+        const help = PGHELP[h0] ? `<button class="d hlp" title="Aide de la page" onclick="helpPop(event)">${ic("help")}</button>` : "";
+        // v5.32 : placeholder court sur petit écran — la recherche reste lisible sans troncature
+        const gsPh = window.innerWidth < 640 ? "Rechercher…" : "Rechercher — client, contrat, facture…";
         $("#m").innerHTML =
-          `<header class="top"><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ""}</div><div class="act"><div class="gs0"><input id="gsq" placeholder="Rechercher — client, contrat, facture…" autocomplete="off" oninput="V.gsearch(this.value)"><div class="gsres" id="gsres"></div></div>${bellHTML()}${act || ""}</div></header><div class="pg">${body}</div>`;
+          `<header class="top"><div><h2>${t}</h2>${sub2 ? `<p>${sub2}</p>` : ""}</div><div class="act"><div class="gs0"><input id="gsq" placeholder="${gsPh}" autocomplete="off" oninput="V.gsearch(this.value)"><div class="gsres" id="gsres"></div></div>${bellHTML()}${help}${act || ""}</div></header><div class="pg">${body}</div>`;
         try {
           countKpis();
+        } catch {}
+        try {
+          tblCards(); // v5.32 : prépare la conversion tableau → cartes (mobile)
         } catch {}
       };
       const SK =
@@ -4881,10 +5229,26 @@ td.ced input {
         );
         $("#f").onsubmit = async (ev) => {
           ev.preventDefault();
-          await cb(Object.fromEntries(new FormData(ev.target)));
-          cl();
-          route();
-          loadTabs();
+          // v5.32 : le bouton se verrouille pendant l'envoi ; si la vue renvoie une erreur
+          // (doublon, validation serveur…) ou lève une exception, le message s'affiche DANS
+          // le formulaire au lieu de fermer la fenêtre sans explication.
+          const fEl = ev.target,
+            pb = fEl.querySelector(".fa .p");
+          if (pb) pb.disabled = true;
+          try {
+            const r = await cb(Object.fromEntries(new FormData(fEl)));
+            if (r && r.error) {
+              fShowErr(r.error);
+              return;
+            }
+            cl();
+            route();
+            loadTabs();
+          } catch (ex) {
+            fShowErr(ex && ex.message ? ex.message : String(ex));
+          } finally {
+            if (pb) pb.disabled = false;
+          }
         };
       }
       const del = async (t, i) => {
@@ -4956,70 +5320,83 @@ td.ced input {
       // ---- navigation ----
       // v5.4 : chaque rubrique a sa clé d'accès — le menu ne montre que ce que le compte a le droit de voir.
       // « Administration » (gestion des utilisateurs) est réservée à l'administrateur.
+      // v5.32 : navigation par INTENTION (Pilotage / Clients / Communication / Automatisation /
+      // Données / Administration) — organisée par objectif utilisateur, plus par fonction technique.
+      // Intitulés explicites : « Automatisations n8n », « Modèles de messages », « Instructions du
+      // chatbot », « Base de connaissances IA », « Sites et ressources », « Journal système ».
       const NAV = [
         [
-          "Général",
+          "Pilotage",
           [
             ["dash", "dash", "Accueil"],
-            ["contacts", "users", "Contacts"],
             ["tasks", "check", "Tâches"],
             ["cal", "clock", "Agenda"],
           ],
         ],
         [
-          "Vigilance",
+          "Clients",
           [
+            ["contacts", "users", "Contacts"],
             ["alerts", "alert", "Alertes"],
             ["contracts", "shield", "Contrats"],
             ["payments", "card", "Paiements"],
           ],
         ],
         [
-          "Automatisation",
+          "Communication",
           [
-            ["n8n", "bolt", "Dashboard n8n"],
             ["mail", "mail", "Email"],
-            ["tpl", "copy", "Modèles"],
-            ["hooks", "bot", "Consignes du chatbot"],
+            ["wa", "wa", "WhatsApp"],
+            ["tpl", "copy", "Modèles de messages"],
           ],
         ],
         [
-          "Outils",
+          "Automatisation",
           [
-            ["ai", "spark", "Assistant IA"],
-            ["memoire", "db", "Mémoire IA"],
-            ["sites", "globe", "Sites et apps"],
+            ["n8n", "bolt", "Automatisations n8n"],
+            ["hooks", "bot", "Instructions du chatbot"],
+          ],
+        ],
+        [
+          "Données",
+          [
             ["docs", "folder", "Documents"],
-            ["wa", "wa", "WhatsApp"],
+            ["sites", "globe", "Sites et ressources"],
+            ["ai", "spark", "Assistant IA"],
+            ["memoire", "db", "Base de connaissances IA"],
           ],
         ],
         [
           "Administration",
-          [["users", "users", "Utilisateurs"], ["logs", "list", "Journal des erreurs"]],
+          [["users", "users", "Utilisateurs"], ["logs", "list", "Journal système"]],
         ],
       ];
       async function loadTabs() {
-        // v5.4 : suit les droits du compte — rubriques autorisées seulement, « Suivis n8n » et Paramètres inclus
+        // v5.4 : suit les droits du compte — rubriques autorisées seulement, Paramètres inclus.
+        // v5.32 : les « Suivis n8n » ne sont plus une section détachée qui densifie la barre
+        // latérale — ils s'affichent à l'intérieur de la rubrique Automatisation, en sous-bloc.
         const NAVF = NAV.map(([s, a]) => [s, a.filter(([h]) => can(h))]).filter(([, a]) => a.length);
         $("#setl").style.display = can("set") ? "" : "none"; // lien Paramètres en bas de barre latérale
         const t = can("n8n") ? await api("trackers") : [];
         TRK = Array.isArray(t) ? t.slice().reverse() : [];
-        const L =
-          NAVF.map(
-            ([s, a]) =>
-              `<p class="sec" data-k="${e(s)}">${T(s)}</p>` +
-              a
-                .map(
-                  ([h, i, l]) =>
-                    `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${T(l)}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}${h == "mail" ? '<span class="navb mbadge" style="display:none"></span>' : ""}</a>`,
-                )
-                .join(""),
-          ).join("") +
-          (can("n8n")
-            ? `<p class="sec">Suivis n8n<button title="Nouveau suivi" onclick="trackerWizard()">${ic("plus")}</button></p>` +
-              (TRK.map((x) => `<a href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span><button class="trdel" title="Supprimer ce suivi" onclick="V.trDel(event,${x.id})">${ic("trash")}</button></a>`).join("") ||
-                `<a onclick="trackerWizard()" style="font-size:12px">${ic("plus")}<span>Créer un suivi</span></a>`)
-            : "");
+        // v5.32 : sous-bloc des suivis (injecté dans Automatisation) — en-tête secondaire + liens en retrait
+        const trkHTML = can("n8n")
+          ? `<p class="sec sec2" data-k="Suivis n8n">Suivis n8n<button title="Nouveau suivi" onclick="trackerWizard()">${ic("plus")}</button></p>` +
+            (TRK.map((x) => `<a class="nav2" href="#suivi/${x.id}" data-h="suivi/${x.id}" title="${e(x.name)}">${ic("list")}<span>${e(x.name)}</span><button class="trdel" title="Supprimer ce suivi" onclick="V.trDel(event,${x.id})">${ic("trash")}</button></a>`).join("") ||
+              `<a class="nav2" onclick="trackerWizard()" style="font-size:12px">${ic("plus")}<span>Créer un suivi</span></a>`)
+          : "";
+        const L = NAVF
+          .map(([s, a]) => {
+            const head = `<p class="sec" data-k="${e(s)}">${T(s)}</p>`;
+            const links = a
+              .map(
+                ([h, i, l]) =>
+                  `<a href="#${h}" data-h="${h}" title="${l}">${ic(i)}<span>${T(l)}</span>${h == "alerts" ? '<span class="navb nbadge" style="display:none"></span>' : ""}${h == "mail" ? '<span class="navb mbadge" style="display:none"></span>' : ""}</a>`,
+              )
+              .join("");
+            return head + links + (s == "Automatisation" ? trkHTML : "");
+          })
+          .join("");
         $("#nav").innerHTML = L;
         mark();
         setBadge(window._NB || 0);
@@ -7313,9 +7690,9 @@ td.ced input {
           const [s, l] = await Promise.all([api("settings"), api("webhook_log")]);
           const cons = s.bot_consignes || "";
           M(
-            T("Consignes du chatbot"),
+            T("Instructions du chatbot"),
             `<button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button>`,
-            `<div class="card"><h3>${ic("bot")} Consignes du chatbot</h3><div class="sub">Ton, formations, prix, réponses aux questions fréquentes — puis « Envoyer au chatbot ».</div>
+            `<div class="card"><h3>${ic("bot")} Instructions du chatbot</h3><div class="sub">Ton, formations, prix, réponses aux questions fréquentes — puis « Envoyer au chatbot ».</div>
   <textarea id="botc" rows="10" placeholder="Exemple : Tu es l'assistant de [nom de l'entreprise]. Tu réponds toujours en français, avec politesse et professionnalisme. Tu présentes nos formations : nom, durée, prix. Si un client veut s'inscrire, demande son nom, son email et son téléphone. Ne promets jamais de remise sans accord…">${e(cons)}</textarea>
   <div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botSave()">${ic("check")} Enregistrer les consignes</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer au chatbot</button></div>
   <p class="mut" style="margin-top:10px">L'adresse du chatbot (le webhook qui reçoit les consignes) se configure dans <a href="#set" style="color:var(--ac);text-decoration:none">Paramètres → Connexion du chatbot</a>.</p></div>
@@ -7551,7 +7928,7 @@ td.ced input {
         async memoire() {
           const s = await api("chat/sessions");
           M(
-            T("Mémoire IA"),
+            T("Base de connaissances IA"),
             `<span class="bd nd">${Array.isArray(s) ? s.length : 0} conversation(s)</span>`,
             `<div class="card flush"><div class="tw"><table><thead><tr><th>Agent</th><th>Session</th><th class="num">Messages</th><th>Dernier</th><th>Aperçu</th><th></th></tr></thead><tbody>${(Array.isArray(s) ? s : []).map((x) => `<tr><td>${e(V.nm(x.agent))}</td><td class="mono">${e(x.session)}</td><td class="num">${x.n}</td><td>${fd(x.last)}</td><td class="wrap mut">${e(String(x.preview || "").slice(0, 70))}</td><td class="num"><button class="s" data-a="${e(x.agent)}" data-s="${e(x.session)}" onclick="V.memV(this.dataset.a,this.dataset.s)">Voir</button> <button class="g d s" data-a="${e(x.agent)}" data-s="${e(x.session)}" onclick="V.memD(this.dataset.a,this.dataset.s)">${ic("trash")}</button></td></tr>`).join("") || '<tr><td colspan=6 class="empty">Aucune conversation.</td></tr>'}</tbody></table></div></div>`,
           );
@@ -7579,7 +7956,7 @@ td.ced input {
         async sites() {
           const l = await api("links");
           M(
-            T("Sites et apps"),
+            T("Sites et ressources"),
             `<button class="p" onclick="V.newLink()">${ic("plus")} Lien</button>`,
             `<div class="grid">${l.map((x) => `<div class="card"><h3><a href="${e(x.url)}" target="_blank" rel="noopener" style="color:var(--ac);text-decoration:none">${e(x.title)}</a></h3><div class="sub">${e(x.category)}</div><button class="s d" onclick="del('links',${x.id})">Retirer</button></div>`).join("") || '<div class="card">Ajoute tes sites, formulaires, n8n, Chatwoot, Odoo…</div>'}</div>`,
           );
@@ -7747,7 +8124,7 @@ td.ced input {
   <div style="padding:2px 20px 14px"><div class="hkurl" id="mcpurl">${e(CFG.mcpUrl || "")}</div></div>
   <details class="doc"><summary>Outils disponibles &amp; branchement (n8n, Claude, ChatGPT…)</summary><div class="dc"><div class="chips">${["list_contacts · chercher les clients", "get_contact · fiche complète", "create_contact · créer un client", "update_contact · modifier un client", "list_folders · dossiers de contacts", "create_folder · créer un dossier", "add_note · ajouter une note", "list_tasks · tâches", "create_task · créer une tâche", "update_task · terminer une tâche", "list_contracts · contrats", "list_payments · paiements", "create_alert · créer une alerte", "list_alerts · alertes", "get_stats · compteurs", "list_trackers · suivis n8n", "get_tracker_data · résultats d'un suivi"].map((x) => `<span class="bd">${x}</span>`).join(" ")}</div><p class="mut" style="margin-top:10px">Dans n8n : nœud <b>MCP Client</b> → Server URL = cette adresse (elle contient déjà la clé, sinon mettez-la en en-tête <code>Authorization: Bearer</code>). Dans Claude, ChatGPT ou LibreChat : connecteur personnalisé de type « MCP / HTTP » avec cette URL. La clé est incluse dans l'adresse : ne la publiez pas — pour la changer, modifiez <code>API_KEY</code> dans Coolify.</p></div></details></div>
 
-  <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les consignes s'écrivent dans l'onglet « Consignes du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les consignes</button></a></div></div>
+  <div class="card" id="cx-e"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>5 · Connexion du chatbot</h3><div class="sub" style="margin:0">Adresse du webhook qui reçoit les consignes du chatbot (n8n, Make, votre bot…). Laissez vide pour utiliser la variable Coolify <code>CHAT_WEBHOOK_URL</code>. Les instructions s'écrivent dans la rubrique « Instructions du chatbot ».</div></div><div class="act"><a href="#hooks" style="text-decoration:none"><button class="s">${ic("bot")} Ouvrir les instructions</button></a></div></div>
   <div style="padding:2px 20px 16px"><input id="botu2" type="url" placeholder="https://n8n.mondomaine.com/webhook/chatbot-consignes" value="${e(CFG.botUrl || "")}"><div class="fa" style="border:0;padding:12px 0 0"><button onclick="V.botUrlSave()">${ic("check")} Enregistrer l'adresse</button><button class="p" onclick="V.botPush()">${ic("send")} Envoyer les consignes maintenant</button></div></div></div>
 
   <div class="card" id="cx-aic"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div><h3>Assistant IA (OpenRouter) — génération des emails et messages WhatsApp</h3><div class="sub" style="margin:0">Créez une clé sur <b>openrouter.ai/keys</b> puis collez-la ici : le bouton <b>✨ Générer avec l'IA</b> apparaît dans l'écriture d'un email (objet + corps, avec le nom, le prénom et les infos du contact) et dans les messages WhatsApp (conversation et envois groupés). Modèle conseillé : <code>openai/gpt-4o-mini</code> (rapide, économique) ou <code>anthropic/claude-3.5-haiku</code>. La clé peut aussi venir de la variable Coolify <code>OPENROUTER_KEY</code>. La clé enregistrée n'est jamais réaffichée.</div></div></div>
@@ -9105,8 +9482,8 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
         // ===== v5.17 : Journal des erreurs système (admin) =====
         async logs() {
           M(
-            T("Journal des erreurs"),
-            `<button class="s" onclick="route()">${ic("refresh")} Actualiser</button><button class="d" onclick="V.logsClear()" title="Effacer toutes les entrées">${ic("trash")} Vider</button>`,
+            T("Journal système"),
+            `<button class="s" onclick="route()">${ic("refresh")} Actualiser</button><button class="g" onclick="V.logsClear()" title="Effacer toutes les entrées">${ic("trash")} Vider</button>`,
             `<div id="logbody"><div class="sk" style="height:220px"></div></div>`,
           );
           await V.logsRender();

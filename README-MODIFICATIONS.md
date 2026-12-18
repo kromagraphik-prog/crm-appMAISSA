@@ -1,4 +1,18 @@
-# CRM v5.26 — Modifications apportées
+# CRM v5.32 — Modifications apportées
+
+> **v5.32.0 — Navigation par intention + en-têtes contextuels + couche d'expérience (18 décembre 2026)**
+>
+> Réponse au plan de correction recommandé après l'audit statique v5.31.2. **Tous les correctifs v5.31.x sont conservés** (grilles `minmax(0,1fr)`, retours à la ligne des boutons, menus détachés au viewport, défilement réel de la doc API, coupure des identifiants longs, saisies 16 px, modales plein écran). Conformément à la demande, la refonte visuelle reste dans le prolongement de l'ancien design (aucun retour de la couche v5.30.2 retirée), mais ajoute la couche d'expérience demandée :
+>
+> 1. **Navigation par intention** — la barre latérale est réorganisée par objectif utilisateur : **Pilotage** (Accueil, Tâches, Agenda), **Clients** (Contacts, Alertes, Contrats, Paiements), **Communication** (Email, WhatsApp, Modèles de messages), **Automatisation** (Automatisations n8n, Instructions du chatbot + les **Suivis n8n** désormais *à l'intérieur* de la rubrique, en sous-bloc en retrait), **Données** (Documents, Sites et ressources, Assistant IA, Base de connaissances IA), **Administration** (Utilisateurs, Journal système).
+> 2. **Intitulés explicites** — « Dashboard n8n » → « Automatisations n8n », « Modèles » → « Modèles de messages », « Consignes du chatbot » → « Instructions du chatbot », « Mémoire IA » → « Base de connaissances IA », « Sites et apps » → « Sites et ressources », « Journal des erreurs » → « Journal système » (barre latérale, titres de pages, gestion des permissions et dictionnaires EN/AR mis à jour).
+> 3. **En-têtes contextuels** — chaque page affiche désormais une **phrase d'objectif** sous son titre (référentiel `PGSUB` ; la vue garde la possibilité de passer sa propre phrase), et les écrans complexes reçoivent un bouton **« ? »** ouvrant une aide courte bornée au viewport (`PGHELP`) : Accueil, Contacts, Contrats, Paiements, n8n, Instructions du chatbot, Base de connaissances IA, Email, WhatsApp, Documents, Utilisateurs, Journal système, Paramètres.
+> 4. **Hiérarchie visuelle** — jetons d'espacement `--s1…--s4` (8/12/16/24 px), titres de page renforcés (22 px), contenu principal borné à 1280 px, boutons secondaires (`.s`) sur fond doux, **focus visible** au clavier, états vides plus lisibles, formulaires en colonne simple avec libellés au-dessus (déjà le cas) et **erreur d'enregistrement affichée DANS le formulaire** (carte rouge `#ferr` + bouton verrouillé pendant l'envoi) au lieu d'une fermeture silencieuse.
+> 5. **Responsive** — sous 720 px les **tableaux principaux deviennent des cartes** « LIBELLÉ : valeur » (libellés copiés des `<th>` par `tblCards()`, hors modales et hors tableaux à `colspan`), **zones tactiles ≥ 44 px** sous 640 px (liens de navigation, boutons, onglets), tiroir latéral déjà présent sous 980 px (couvre le seuil 900 px demandé), l'action principale reste accessible via la barre d'en-tête collante.
+> 6. **Défauts résiduels trouvés et corrigés par la validation navigateur** (détail dans RAPPORT-V5.32.md §2.1) : lignes flex inline `min-width:220px+` qui débordaient sous 480 px (Modèles, Paramètres, WhatsApp), champ sans `max-width` (débordement 236 px), jetons incassables des tableaux POP3/doc API (94–124 px), bouton « Vider » du Journal avec classe icône + texte, tableau des sauvegardes rendu en asynchrone jamais converti en cartes (`MutationObserver` ajouté), placeholder de recherche tronqué à 390 px.
+>
+> **Validation : 76 contrôles page×viewport (19 pages × 1280/834/390/360) + 8 états superposés (tiroir, menus déroulants, cloche, modale, erreur en formulaire, aide « ? », thème sombre) → 0 défaut restant. Tests : 46/46 réussis. Méthode et captures : RAPPORT-V5.32.md §2.**
+
 
 > **v5.31.2 — Audit visuel complet : zéro défaut d'affichage (18 décembre 2026)**
 >
