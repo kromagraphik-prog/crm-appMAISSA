@@ -1,5 +1,21 @@
 # CRM v5.26 — Modifications apportées
 
+> **v5.31.0 — Refonte UX/UI complète (18 décembre 2026)**
+>
+> Refonte inspirée d'Attio et Twenty CRM, validée au navigateur sur desktop et mobile (375 px) :
+> - **Menus déroulants corrigés définitivement** — cause réelle trouvée : le `backdrop-filter` de l'en-tête de page fait de lui le containing block des `position:fixed` (et l'ancrage `right:0` faisait sortir les menus de l'écran). Les menus sont maintenant détachés vers `<body>`, positionnés et bornés au viewport (double passe de clamp) — visibles et lisibles partout, testés en boucle.
+> - **Notifications** — la cloche recharge les données fraîches à chaque ouverture (plus de cache périmé), badge et liste toujours synchrones, « marquer lu » par item, « tout marquer lu », rendu défensif. Testé : badge 3 → 3 affichées → marquer lu → badge 2.
+> - **Tableau de bord refait** — bandeau d'indicateurs personnalisables (cocher/décocher, réordonner par flèches, réinitialiser), alertes + tâches du jour à gauche, chiffres clés + activité + n8n à droite. Préférences conservées par compte (`prefs/dash`) — persistance vérifiée.
+> - **Fiche contact réorganisée** — carte identité (avatar, badges, statut), actions Email/WhatsApp/Fichier en évidence, bandeau de 4 KPI cliquables qui ouvrent les onglets, champs compacts, carte Rendez-vous toujours visible avec actions, notes vocales et fichiers en lignes compactes avec lecteur audio.
+> - **Chronologie compacte** — groupée par jour, timeline verticale, heures visibles, fini les espaces perdus.
+> - **Documents** — grandes cartes remplacées par une liste compacte (badge de type, taille/date, aperçu + téléchargement + déplacer + renommer + supprimer directs) ; **prévisualisation dans le CRM** (images, PDF, vidéo, audio — le serveur sert ces fichiers en `inline`), recherche et dossiers conservés.
+> - **Modèles de messages** — liste compacte avec recherche (nom + contenu), canal visible (Email/WhatsApp), aperçu du texte, actions directes ; rappels automatiques repliés.
+> - **WhatsApp = interface d'envoi seule** — composeur moderne (destinataires contact/dossier/tous, insertion de modèle, IA, pièce jointe, document du CRM, envoi), derniers messages reçus, journal et règles compactes ; plus aucune conversation affichée.
+> - **Doublon supprimé** — le sous-titre « aux contacts cochés, sinon à tout le groupe » n'apparaît plus deux fois dans les actions de groupe.
+> - **Mobile (iPhone / Android)** — couche CSS complète ≤ 640 px : modales plein écran (en-tête et pied ancrés), saisies 16 px (plus de zoom iOS), tableaux à défilement horizontal maîtrisé, KPI en 2 colonnes, onglets défilants, actions de fiche en grille, popup notifications en feuille — aucun débordement vérifié sur Accueil, Contacts, fiche, Documents, WhatsApp à 375 px.
+> - **Agenda** — le test de réservation vise désormais un jour de semaine (l'agenda est fermé le week-end par défaut : le test échouait chaque vendredi).
+> - **Tests** : 48 au total, 46 réussis, 0 échec (3 exécutions consécutives stables ; 2 ignorés = PostgreSQL réel indisponible, comme avant).
+
 > **v5.30.2 — Clés VAPID d'environnement réellement utilisées (17 décembre 2026)**
 >
 > **« Clés VAPID invalides » malgré des variables correctes** : la clé privée d'environnement est un scalaire base64url brut de 32 octets, mais le serveur tentait un `JSON.parse` (format JWK JSON) → échec systématique. Et « Provided applicationServerKey does not match » : le navigateur gardait l'ancien abonnement signé avec les clés de la base. Corrections :

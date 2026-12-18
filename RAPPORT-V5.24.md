@@ -6,6 +6,21 @@ Vérifications d'ensemble : `node --check server.mjs` et sur tous les modules `s
 
 ---
 
+## VERSION v5.31.0 (18 décembre 2026) — Refonte UX/UI complète (style Attio / Twenty)
+
+- **Menus déroulants (cause réelle)** : l'en-tête de page porte un `backdrop-filter` qui devient le containing block des éléments `position:fixed`, et l'ancrage CSS `right:0` faisait s'ouvrir les menus hors écran (texte invisible). Correctif : le menu est détaché vers `<body>` pendant l'ouverture, positionné sous son bouton puis borné au viewport (droite/gauche/haut, avec seconde passe en `requestAnimationFrame` contre les géométries périmées). Vérifié au navigateur : 8 ouvertures consécutives, menu entièrement visible sur desktop comme à 375 px.
+- **Notifications** : données rechargeées à chaque ouverture (fini le `_NITEMS` périmé), badge et liste synchrones, action « marquer lu » par item, rendu défensif par ligne ; testé en direct (badge 3 ↔ 3 lignes, action → badge 2).
+- **Tableau de bord** : nouvelle disposition (indicateurs personnalisables réordonnables et persistés `prefs/dash` — vérifié `["taches","contacts","alertes","retards","primes"]`), alertes/tâches à gauche, chiffres clés + activité + n8n à droite, cartes compactes.
+- **Fiche contact** : identité + actions + 4 KPI cliquables (ouvrent les onglets), champs compacts, Rendez-vous toujours visible, notes vocales/fichiers en lignes compactes, chronologie groupée par jour.
+- **Documents** : liste compacte avec aperçu/téléchargement/déplacement/renommage/suppression directs ; prévisualisation native (PDF/image/vidéo/audio) grâce au passage en `content-disposition: inline` côté serveur ; « modèles de documents » et documents de fiche partagent le même style de lignes.
+- **Modèles de messages** : recherche (nom + contenu), lignes compactes (canal, aperçu, actions), rappels repliés.
+- **WhatsApp** : onglet = interface d'envoi seule (destinataires, insertion de modèle, IA, pièce jointe, document du CRM, envoi) + derniers messages reçus + journal + règles programmées compactes ; plus aucune conversation.
+- **Mobile ≤ 640 px** : modales plein écran (en-tête/pied ancrés), saisies 16 px anti-zoom iOS, tableaux défilants, KPI 2 colonnes, onglets défilants, actions en grille, popup notifications en feuille ; aucun débordement horizontal mesuré (Accueil, Contacts, fiche, Documents, Modèles, WhatsApp).
+- **Agenda (tests)** : la réservation vise le prochain jour de semaine — l'agenda étant fermé le week-end par défaut, l'ancien test échouait tous les vendredis.
+- **Tests** : 48, 46 réussis, 0 échec, 3 exécutions consécutives stables.
+
+---
+
 ## VERSION v5.30.2 (17 décembre 2026) — Clés VAPID d'environnement réellement utilisées
 
 - **Symptôme** : « Clés VAPID invalides » au test alors que `VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY` formaient une paire valide dans le conteneur ; et côté navigateur « Provided applicationServerKey does not match the key in the existing subscription ».

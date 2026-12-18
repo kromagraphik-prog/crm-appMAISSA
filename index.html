@@ -4435,6 +4435,152 @@ td.ced input {
 .waerr{color:var(--er);font-size:12.5px;padding:12px;display:flex;gap:8px;align-items:center}
 @media (max-width:980px){.wapage.hasconv .walist{display:none}.wapage:not(.hasconv) .waconv{display:none}.wapage.hasconv .waconv{max-height:none;height:70vh}.wabk{display:inline-grid}}
 </style>
+
+  <style>
+    /* ================= v5.31 : refonte UX/UI — densité Attio/Twenty, mobile complet ================= */
+    :root {
+      --r: 8px;
+      --r2: 12px;
+      --r3: 16px;
+      --sb: 236px;
+      --sh: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --sh2: 0 10px 30px -8px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.06);
+      --line: #e8eaf0;
+      --line2: #dde1ea;
+    }
+    /* — en-tête de page plus compact, contenu resserré — */
+    .top { padding: 18px 24px 12px; gap: 12px; }
+    .top h2 { font-size: 19px; font-weight: 700; letter-spacing: -0.015em; }
+    .top p { font-size: 12.5px; }
+    .pg { padding: 2px 24px 44px; }
+    /* — cartes : padding réduit, titres nets, hiérarchie claire — */
+    .card { padding: 15px 17px; gap: 8px; }
+    .card h3 { font-size: 14.5px; font-weight: 650; letter-spacing: -0.01em; }
+    .card .sub { font-size: 12px; }
+    .hd { margin-bottom: 6px; }
+    .hd h3 { margin: 0; }
+    .row { padding: 7px 0; gap: 10px; font-size: 13px; }
+    .card > .row:last-child { border-bottom: 0; }
+    .empty { font-size: 13px; }
+    /* — KPI compacts et lisibles — */
+    .kpis { gap: 10px; }
+    .kpi { padding: 12px 14px; gap: 10px; border-radius: var(--r2); }
+    .kpi b { font-size: 19px; letter-spacing: -0.02em; }
+    .kpi small { font-size: 11.5px; }
+    .kpi .ico { width: 34px; height: 34px; border-radius: 9px; }
+    /* — boutons homogènes — */
+    .s, .p, .g { padding: 7px 12px; border-radius: 8px; font-size: 13px; }
+    button { font-size: 13px; }
+    .tabs a { padding: 7px 12px; font-size: 12.5px; }
+    /* — tableaux : en-têtes discrets, lignes denses — */
+    table td, table th { padding: 8px 10px; }
+    /* — menus déroulants : lisibles et denses — */
+    .colpop { border-radius: 10px; padding: 7px; min-width: 230px; max-height: min(380px, 70vh); box-shadow: var(--sh2); }
+    .mpit { padding: 8px 9px; border-radius: 8px; }
+    .mpit small { white-space: normal; text-align: right; }
+    /* — popup notifications v5.31 — */
+    #bellpop { width: 400px; padding: 6px; border-radius: var(--r2); }
+    .nlist { display: flex; flex-direction: column; }
+    .nrow { display: flex; gap: 10px; padding: 9px 9px; border-radius: 9px; cursor: pointer; align-items: flex-start; }
+    .nrow:hover { background: var(--sf2); }
+    .nrow + .nrow { border-top: 1px solid var(--line); }
+    .nrow .nt { font-size: 13px; font-weight: 600; line-height: 1.35; }
+    .nrow .nm { font-size: 11.5px; color: var(--mu); margin-top: 1px; }
+    .nact { flex-shrink: 0; padding: 5px 7px; }
+    @media (hover: hover) { .nrow .nact { opacity: 0; } .nrow:hover .nact { opacity: 1; } }
+    /* — listes compactes (documents, modèles) — */
+    .v31list { display: flex; flex-direction: column; }
+    .v31row { display: flex; align-items: center; gap: 11px; padding: 8px 9px; border-bottom: 1px solid var(--line); border-radius: 9px; font-size: 13px; min-width: 0; }
+    .v31row:hover { background: var(--sf2); }
+    .v31row:last-child { border-bottom: 0; }
+    .v31row .g1 { flex: 1; min-width: 0; }
+    .v31row .g1 b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .v31row .g1 small { color: var(--mu); font-size: 11.5px; }
+    .v31row .va { display: inline-flex; gap: 4px; flex-shrink: 0; }
+    .v31row .va button, .v31row .va a { padding: 5px 7px; }
+    .v31ico { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; font-size: 9.5px; font-weight: 800; letter-spacing: 0.04em; flex-shrink: 0; }
+    /* — timeline compacte et chronologique — */
+    .tlv { position: relative; padding-left: 22px; }
+    .tlv::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: var(--line); border-radius: 2px; }
+    .tli { position: relative; padding: 6px 0 6px 6px; font-size: 13px; border-bottom: 1px solid var(--line); }
+    .tli:last-child { border-bottom: 0; }
+    .tli::before { content: ""; position: absolute; left: -19px; top: 13px; width: 8px; height: 8px; border-radius: 50%; background: var(--sf); border: 2px solid var(--mu2); }
+    .tli.er::before { border-color: var(--er); }
+    .tli.ok::before { border-color: var(--ok); }
+    .tli.in::before { border-color: var(--in); }
+    .tli.wa::before { border-color: var(--wa); }
+    .tli .td { font-size: 11px; color: var(--mu); white-space: nowrap; }
+    .tlday { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--mu); padding: 10px 0 2px; }
+    /* — prévisualisation de documents — */
+    .pvimg { max-width: 100%; max-height: 62vh; border-radius: 10px; display: block; margin: 0 auto; }
+    .pvframe { width: 100%; height: 62vh; border: 1px solid var(--line); border-radius: 10px; background: var(--sf2); }
+    /* — WhatsApp composer — */
+    .wacomp .wf { display: grid; gap: 10px; }
+    .wacomp label { font-size: 12px; font-weight: 600; color: var(--mu); }
+    /* — fiche contact : bandeau KPI cliquable (ouvre l'onglet correspondant) — */
+    .ckpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 4px 0 2px; }
+    .ckpi { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 9px 11px; background: var(--sf2); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; font: inherit; text-align: left; min-height: 0; }
+    .ckpi:hover { border-color: var(--ac); background: var(--ac2); }
+    .ckpi b { font-size: 17px; letter-spacing: -0.02em; color: var(--tx); }
+    .ckpi small { font-size: 10.5px; color: var(--mu); }
+    .ckpi.wa b { color: var(--wa); }
+    .ckpi.er b { color: var(--er); }
+    .ckpi.in b { color: var(--in); }
+    .ckpi.ok b { color: var(--ok); }
+    /* ================= MOBILE (iPhone / Android) ================= */
+    @media (max-width: 640px) {
+      .top { padding: 12px 12px 8px; flex-wrap: wrap; }
+      .top h2 { font-size: 17px; }
+      .top .act { flex-wrap: wrap; gap: 8px; width: 100%; }
+      .gs0 { flex: 1 1 100%; order: 3; }
+      .gs0 input { width: 100%; min-width: 0; }
+      .pg { padding: 0 12px 80px; }
+      .card { padding: 13px 14px; gap: 7px; }
+      .card h3 { font-size: 14px; }
+      .kpis { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+      .kpi { padding: 10px 12px; }
+      .kpi b { font-size: 16px; }
+      .g2, .grid { gap: 10px !important; }
+      /* saisies 16px : iOS ne zoome plus au focus */
+      input, select, textarea { font-size: 16px !important; }
+      button { min-height: 38px; }
+      .s, .p, .g { min-height: 38px; }
+      .tabs { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+      .tabs::-webkit-scrollbar { display: none; }
+      .tabs a { white-space: nowrap; flex-shrink: 0; }
+      /* tableaux : défilement horizontal dans la carte, jamais de débordement de page */
+      .card > .tw, .card .tw { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      .ctbl { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+      /* modales plein écran, en-tête et pied ancrés */
+      dialog#d, dialog#d.wide { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; margin: 0; inset: 0; }
+      #dc { border-radius: 0; border: 0; max-height: 100dvh; height: 100dvh; display: flex; flex-direction: column; }
+      #dc form { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+      .dhead { padding: 13px 14px; border-bottom: 1px solid var(--line); flex-shrink: 0; }
+      .dhead h3 { font-size: 15.5px; }
+      .dbody { padding: 13px 14px; overflow-y: auto; flex: 1; min-height: 0; }
+      .fa { padding: 11px 14px calc(11px + env(safe-area-inset-bottom)); flex-shrink: 0; margin-top: 0; background: var(--sf); }
+      .fa button { flex: 1; }
+      /* popup notifications : feuille pleine largeur */
+      #bellpop { left: 8px; right: 8px; width: auto; top: 54px; max-height: 76dvh; }
+      .nrow .nact { opacity: 1; }
+      /* fiche contact : actions empilées lisibles */
+      .cacts { flex-wrap: wrap; }
+      .cacts button { flex: 1 1 46%; justify-content: center; }
+      .idcard { flex-wrap: wrap; }
+      .two { flex-direction: column; }
+      .two > * { min-width: 0 !important; }
+      /* timeline */
+      .tlv { padding-left: 18px; }
+      .tli::before { left: -15px; }
+      /* WhatsApp : liste destinataires lisible */
+      .wapage .walist { display: block; }
+      .row { flex-wrap: wrap; }
+      .row button { flex-shrink: 0; }
+      .row > span { min-width: 0; }
+      .v31row { flex-wrap: wrap; }
+      .v31row .va { margin-left: auto; }
+    }
+  </style>
   </head>
   <body>
     <button class="menu-btn" onclick="sbM()" title="Ouvrir le menu">
@@ -4487,6 +4633,7 @@ td.ced input {
         sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
         moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/>',
         up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+        down: '<path d="M12 5v14M19 12l-7 7-7-7"/>',
         back: '<path d="m15 18-6-6 6-6"/>',
         mail: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-10 6L2 7"/>',
         list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
@@ -5046,11 +5193,53 @@ td.ced input {
         // le bouton + la liste déroulante ; V.menuPop ouvre/ferme (un seul menu ouvert à la fois).
         menuPop(ev, id) {
           ev.stopPropagation();
-          const p = document.getElementById(id);
+          let p = document.getElementById(id);
           if (!p) return;
           const was = p.classList.contains("open");
           document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
-          p.classList.toggle("open", !was);
+          if (was) return;
+          // v5.31 : le header .top porte un backdrop-filter qui devient le containing block des
+          // position:fixed — le menu était alors décalé de la largeur de la zone principale et son
+          // texte sortait de l'écran. On détache le menu vers <body> pendant l'ouverture : les
+          // coordonnées fixées sont réellement celles du viewport, puis on le repositionne et on
+          // le borne (bord droit, bord gauche, haut) — fini les menus décalés ou invisibles.
+          p._ddhost = p.closest(".coldd") || p.parentElement;
+          document.body.appendChild(p);
+          p.classList.add("open");
+          p.style.position = "fixed";
+          p.style.left = "0px";
+          p.style.right = "auto";
+          const b0 = ev.currentTarget || ev.target;
+          const r0 = b0.getBoundingClientRect();
+          const pw = Math.max(p.offsetWidth, 220),
+            ph = Math.max(p.offsetHeight, 160);
+          let x0 = Math.min(r0.right, window.innerWidth - 8) - pw; // aligné à droite du bouton, jamais au-delà du bord
+          if (x0 + pw > window.innerWidth - 8) x0 = window.innerWidth - 8 - pw;
+          if (x0 < 8) x0 = 8;
+          let y0 = r0.bottom + 6;
+          if (y0 + ph > window.innerHeight - 8) y0 = Math.max(8, r0.top - ph - 6);
+          if (y0 < 8) y0 = 8;
+          p.style.left = Math.round(x0) + "px";
+          p.style.top = Math.round(y0) + "px";
+          // seconde passe : si la géométrie mesurée était périmée (re-rendu en cours), re-clampe sur le viewport réel
+          requestAnimationFrame(() => {
+            if (!p.classList.contains("open")) return;
+            const r1 = p.getBoundingClientRect();
+            if (r1.left < 8 || r1.right > window.innerWidth - 8 || r1.top < 8) {
+              const x1 = Math.max(8, Math.min(window.innerWidth - 8 - r1.width, parseFloat(p.style.left) || x0));
+              const y1 = Math.max(8, Math.min(window.innerHeight - 8 - r1.height, parseFloat(p.style.top) || y0));
+              p.style.left = Math.round(x1) + "px";
+              p.style.top = Math.round(y1) + "px";
+            }
+          });
+          const off = () => {
+            p.classList.remove("open");
+            try { if (p._ddhost && p.isConnected) p._ddhost.appendChild(p); } catch {}
+            window.removeEventListener("scroll", off, true);
+            window.removeEventListener("resize", off);
+          };
+          window.addEventListener("scroll", off, true);
+          window.addEventListener("resize", off);
         },
         dd(id, label, icon, items, cls = "") {
           const its = items
@@ -5064,7 +5253,10 @@ td.ced input {
         },
         // v5.2 : referme tous les menus déroulants (utilisé au clic sur un élément de menu)
         ddClose() {
-          document.querySelectorAll(".colpop.open").forEach((x) => x.classList.remove("open"));
+          document.querySelectorAll(".colpop.open").forEach((x) => {
+            x.classList.remove("open");
+            try { if (x._ddhost && x.isConnected) x._ddhost.appendChild(x); } catch {}
+          });
         },
         // ===== Accueil =====
         // v5.1 : les 4 boutons de création sont regroupés dans un seul menu déroulant « Nouveau »
@@ -5108,19 +5300,21 @@ td.ced input {
                   : `<p><span class="pill er"><span class="dot er"></span>n8n en erreur</span></p><p class="late">${e(st.error || "")}</p>`
                 : `<p><span class="pill wa"><span class="dot wa"></span>n8n non configuré</span></p><p class="mut">Ajoute <code>N8N_URL</code> et <code>N8N_API_KEY</code> dans Coolify.</p>`
               : "";
-          M(greet(), V.ddNew(), `${kpiRow(s, TD, window._DKPI)}<div class="chips" style="margin:0 0 14px"><button class="s" onclick="V.dashEdit()">${ic("set")} Personnaliser les indicateurs</button></div>
-  <div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Tableau de bord — chiffres clés</h3><div class="sub">Chiffre d'affaires du mois, primes à encaisser, contrats qui expirent, taux de renouvellement, performance par commercial.</div></div></div><div class="kpis">${kpi("card", money(s.ca_mois || 0), "CA encaissé ce mois")}${kpi("alert", money(s.a_encaisser || 0), "Primes à encaisser", s.a_encaisser ? "wa" : "ok")}${kpi("shield", s.contrats_expirant_30j || 0, "Contrats expirant ≤ 30 j", s.contrats_expirant_30j ? "wa" : "ok")}${kpi("check", s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %", "Renouvellement (6 mois)")}</div>${(s.contrats_expirants || []).length ? `<div style="margin-top:8px">${s.contrats_expirants.map((x) => `<div class="row"><span><b>${e(x.name)}</b> ${cn(x.contact_id, x.contact_name)}</span><span class="bd wa">${e(x.expiry)}</span></div>`).join("")}</div>` : ""}${(s.par_commercial || []).length ? `<div style="margin-top:10px"><b style="font-size:13px">Performance par commercial</b><div class="tw"><table style="margin-top:6px"><thead><tr><th>Commercial</th><th class="num">Clients</th><th class="num">CA ce mois</th></tr></thead><tbody>${s.par_commercial.map((x) => `<tr><td>${e(x.owner)}</td><td class="num">${x.contacts}</td><td class="num">${money(x.ca_mois || 0)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}<div class="chips" style="margin-top:10px"><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester les rappels maintenant</button><a href="#tpl" style="text-decoration:none"><button class="s">${ic("copy")} Modèles de messages</button></a></div><div class="mut" style="margin-top:6px;font-size:12px">Rappels automatiques à J-30, J-15 et J-7 avant chaque échéance (contrat ou paiement) — email et/ou WhatsApp envoyés au client sans action manuelle.</div></div>
-  <div class="g2"><div class="card"><div class="hd" style="margin:-20px -20px 12px;border-bottom:1px solid var(--line)"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
-  <div><div class="card"><h3>À faire aujourd'hui</h3><div class="sub">${TD} tâche(s) à traiter ou en retard</div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="mut">Rien de prévu.</div>'}</div>
-  ${can("n8n") ? `<div class="card"><h3>Automatisation n8n</h3><div class="sub">État de la connexion</div>${n8nCard}<p><a href="#n8n" style="color:var(--ac);text-decoration:none;font-size:12.5px">Ouvrir le tableau de bord →</a></p></div>` : ""}
-  <div class="card"><h3>Activité récente</h3><div class="sub">Dernières actions dans le CRM</div>${
+          M(greet(), V.ddNew(), `${kpiRow(s, TD, window._DKPI)}<div class="chips" style="margin:0 0 14px"><button class="s" onclick="V.dashEdit()">${ic("set")} Personnaliser les indicateurs</button><button class="s" id="remrun" onclick="V.remRun()">${ic("send")} Tester les rappels</button><a href="#tpl" style="text-decoration:none"><button class="s">${ic("copy")} Modèles</button></a></div>
+  <div class="g2"><div>
+  <div class="card"><div class="hd" style="margin:0 0 6px;border-bottom:0"><div><h3>Alertes récentes</h3><div class="sub" style="margin:0">${s.alerts_unread} non lue(s)</div></div><a href="#alerts" style="text-decoration:none"><button class="s">Tout voir</button></a></div>${act.map(V.acard).join("") || '<div class="empty">Aucune alerte pour le moment.</div>'}</div>
+  <div class="card"><div class="hd" style="margin:0 0 6px;border-bottom:0"><div><h3>À faire aujourd\'hui</h3><div class="sub" style="margin:0">${TD} tâche(s) à traiter ou en retard</div></div><a href="#tasks" style="text-decoration:none"><button class="s">Toutes</button></a></div>${td.slice(0, 6).map(V.taskRow).join("") || '<div class="empty">Rien de prévu.</div>'}</div>
+  </div><div>
+  <div class="card"><div class="hd" style="margin:0 0 8px;border-bottom:0"><div><h3>Chiffres clés</h3><div class="sub" style="margin:0">CA du mois, primes, échéances, renouvellement, performance</div></div></div><div class="kpis" style="grid-template-columns:repeat(2,1fr)">${kpi("card", money(s.ca_mois || 0), "CA encaissé ce mois")}${kpi("alert", money(s.a_encaisser || 0), "Primes à encaisser", s.a_encaisser ? "wa" : "ok")}${kpi("shield", s.contrats_expirant_30j || 0, "Contrats expirant ≤ 30 j", s.contrats_expirant_30j ? "wa" : "ok")}${kpi("check", s.taux_renouvellement === null || s.taux_renouvellement === undefined ? "—" : s.taux_renouvellement + " %", "Renouvellement (6 mois)")}</div>${(s.contrats_expirants || []).length ? `<div style="margin-top:6px">${s.contrats_expirants.map((x) => `<div class="row"><span><b>${e(x.name)}</b> ${cn(x.contact_id, x.contact_name)}</span><span class="bd wa">${e(x.expiry)}</span></div>`).join("")}</div>` : ""}${(s.par_commercial || []).length ? `<div style="margin-top:8px"><b style="font-size:13px">Performance par commercial</b><div class="tw"><table style="margin-top:6px"><thead><tr><th>Commercial</th><th class="num">Clients</th><th class="num">CA ce mois</th></tr></thead><tbody>${s.par_commercial.map((x) => `<tr><td>${e(x.owner)}</td><td class="num">${x.contacts}</td><td class="num">${money(x.ca_mois || 0)}</td></tr>`).join("")}</tbody></table></div></div>` : ""}<div class="mut" style="margin-top:8px;font-size:12px">Rappels automatiques à J-30, J-15 et J-7 avant chaque échéance — email et/ou WhatsApp sans action manuelle.</div></div>
+  ${can("n8n") ? `<div class="card"><div class="hd" style="margin:0 0 6px;border-bottom:0"><div><h3>Automatisation n8n</h3><div class="sub" style="margin:0">État de la connexion</div></div><a href="#n8n" style="text-decoration:none"><button class="s">Ouvrir →</button></a></div>${n8nCard}</div>` : ""}
+  <div class="card"><div class="hd" style="margin:0 0 6px;border-bottom:0"><div><h3>Activité récente</h3><div class="sub" style="margin:0">Dernières actions dans le CRM</div></div></div>${
     auA
       .slice(0, 8)
       .map(
         (x) =>
-          `<div class="row"><span>${e(x.detail || x.action)}<br><small class="mut">${e(x.entity)} · ${e(x.action)}${x.contact_name ? " · " + e(x.contact_name) : ""}</small></span><small class="mut" style="flex-shrink:0">${ago(x.created)}</small></div>`,
+          `<div class="row"><span style="min-width:0">${e(x.detail || x.action)}<br><small class="mut">${e(x.entity)} · ${e(x.action)}${x.contact_name ? " · " + e(x.contact_name) : ""}</small></span><small class="mut" style="flex-shrink:0">${ago(x.created)}</small></div>`,
       )
-      .join("") || '<div class="mut">Aucune action enregistrée.</div>'
+      .join("") || '<div class="empty">Aucune action enregistrée.</div>'
   }</div></div></div>`,
             gsub(),
           );
@@ -5179,12 +5373,36 @@ td.ced input {
           V.bellPopRender();
           p.classList.add("open");
         },
-        bellPopRender() {
+        async bellPopRender() {
+          // v5.31 : données FRAÎCHES à chaque ouverture (le cache _NITEMS n'est plus la source de vérité) —
+          // le badge et la liste ne peuvent plus diverger ; rendu défensif : un item mal formé n'efface pas la liste.
+          const p = $("#bellpop");
+          if (!p) return;
+          const head = `<div class="bh"><span>Notifications</span><button class="s" onclick="$('#bellpop').classList.remove('open')" title="Fermer">${ic("x")}</button></div>`;
+          const foot = `<div class="bf"><button class="s" onclick="V.readAll()">${ic("check")} Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">${ic("alert")} Toutes les alertes</button></a></div>`;
+          p.innerHTML = head + '<div class="sk" style="height:110px;margin:10px"></div>';
+          let n = null;
+          try { n = await api("notifications"); } catch {}
+          if (!n || n.error) {
+            p.innerHTML = head + `<div class="empty">Impossible de charger les notifications${n && n.error ? " — " + e(n.error) : ""}.<br><button class="s" style="margin-top:8px" onclick="V.bellPopRender()">${ic("refresh")} Réessayer</button></div>` + foot;
+            return;
+          }
+          window._NITEMS = n.items || [];
+          if (window._NB !== (n.count || 0)) setBadge(n.count || 0);
           const items = window._NITEMS || [];
-          $("#bellpop").innerHTML =
-            `<div class="bh"><span>Notifications</span><button class="s" onclick="$('#bellpop').classList.remove('open')">${ic("x")}</button></div>
-  ${items.length ? items.map((a) => `<div style="padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><div style="display:flex;gap:10px;align-items:flex-start"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><b style="font-size:12.5px">${e(a.title)}</b><br><small class="mut">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</small></div></div></div>`).join("") : '<div class="empty">Aucune notification non lue.</div>'}
-  <div class="bf"><button class="s" onclick="V.readAll()">Tout marquer lu</button><a href="#alerts" onclick="$('#bellpop').classList.remove('open')" style="text-decoration:none"><button class="p s">Toutes les alertes</button></a></div>`;
+          const rows = items.map((a) => {
+            try {
+              return `<div class="nrow" onclick="location.hash='#alerts';$('#bellpop').classList.remove('open')"><span class="bd ${sevBd(a.severity)}">${e(sevLb(a.severity))}</span><div style="flex:1;min-width:0"><div class="nt">${e(a.title || "Notification")}</div><div class="nm">${e(typeLb(a.type))} · ${ago(a.created)}${a.contact_name ? " · " + e(a.contact_name) : ""}</div></div><button class="s nact" title="Marquer comme lu" onclick="event.stopPropagation();V.notifRead(${a.id})">${ic("check")}</button></div>`;
+            } catch { return ""; }
+          }).join("");
+          p.innerHTML = head + (items.length ? `<div class="nlist">${rows}</div>` : '<div class="empty">Aucune notification non lue.<br><small class="mut" style="font-size:12px">Les nouvelles alertes et réponses WhatsApp apparaissent ici en temps réel.</small></div>') + foot;
+        },
+        async notifRead(id) {
+          // v5.31 : « marquer lu » depuis la cloche, sans quitter la popup
+          const r = await api("alerts/" + id, "PUT", { status: "read" }).catch(() => ({ error: "serveur injoignable" }));
+          if (r && r.error) return toast("Erreur : " + r.error);
+          await V.bellPopRender();
+          pollN();
         },
         // ===== v4.9/v5.0 : rubrique Email — seuls les NOUVEAUX emails (arrivés après la connexion) sont
         // affichés ; les anciens messages de la boîte sont ignorés à la première vérification.
@@ -5501,17 +5719,33 @@ td.ced input {
         },
         // ===== v5.28 : personnalisation des indicateurs du tableau de bord =====
         async dashEdit() {
-          const sel = Array.isArray(window._DKPI) && window._DKPI.length ? window._DKPI.slice() : ["contacts", "taches", "alertes", "retards"];
+          // v5.31 : personnalisation complète — ajouter/retirer ET réordonner les indicateurs,
+          // conservé par compte (prefs/dash). Tout décocher = retour aux 4 indicateurs par défaut.
+          const def = ["contacts", "taches", "alertes", "retards"];
+          const base = Array.isArray(window._DKPI) && window._DKPI.length ? window._DKPI.slice() : def.slice();
+          window._DKL = base.concat(KPICAT.map((k0) => k0.id).filter((id0) => !base.includes(id0)));
+          window._DKC = new Set(base);
+          window._DKR = () => {
+            const el = $("#dklist");
+            if (!el) return;
+            const L = window._DKL, C = window._DKC;
+            el.innerHTML = L.map((id0, i) => {
+              const k0 = KPICAT.find((k1) => k1.id === id0);
+              if (!k0) return "";
+              return `<div class="v31row"><span class="va"><button type="button" class="s" title="Monter" onclick="V.dkMove(${i},-1)" ${i == 0 ? "disabled" : ""}>${ic("up")}</button><button type="button" class="s" title="Descendre" onclick="V.dkMove(${i},1)" ${i == L.length - 1 ? "disabled" : ""}>${ic("down")}</button></span><label style="display:flex;align-items:center;gap:9px;flex:1;min-width:0;cursor:pointer"><input type="checkbox" ${C.has(k0.id) ? "checked" : ""} onchange="V.dkCk('${k0.id}',this.checked)" style="width:auto"> ${ic(k0.ic)} <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${k0.lb}</span></label></div>`;
+            }).join("");
+          };
           dlg(
-            `<form id="dkf"><div class="dhead"><div><h3>Personnaliser le tableau de bord</h3><div class="sub">Cochez les indicateurs à afficher sur votre accueil — vos choix sont conservés pour votre compte.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
-  ${KPICAT.map((k0) => `<label style="display:flex;align-items:center;gap:9px;margin:6px 0;cursor:pointer"><input type="checkbox" name="dk" value="${k0.id}" style="width:auto" ${sel.includes(k0.id) ? "checked" : ""}> <span style="display:inline-flex;align-items:center;gap:7px">${ic(k0.ic)} ${k0.lb}</span></label>`).join("")}
-  <p class="mut" style="margin:10px 0 0">Décochez tout pour retrouver l'affichage par défaut (contacts, tâches, alertes, retards).</p>
-  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></form>`,
+            `<form id="dkf"><div class="dhead"><div><h3>Personnaliser le tableau de bord</h3><div class="sub">Cochez les indicateurs à afficher et déplacez-les avec les flèches — vos choix sont conservés pour votre compte.</div></div><button type="button" class="g d s" onclick="cl()" title="Fermer">${ic("x")}</button></div><div class="dbody">
+  <div class="v31list" id="dklist"></div>
+  <p class="mut" style="margin:10px 0 0">Tout décocher = retour à l'affichage par défaut (contacts, tâches, alertes, retards).</p>
+  </div><div class="fa"><button type="button" class="g" onclick="cl()">Annuler</button><button type="button" class="s" onclick="V.dkReset()">${ic("refresh")} Réinitialiser</button><button class="p" type="submit">${ic("check")} Enregistrer</button></div></form>`,
             1,
           );
+          window._DKR();
           $("#dkf").onsubmit = async (ev) => {
             ev.preventDefault();
-            const ch = Array.from(document.querySelectorAll('#dkf input[name="dk"]:checked')).map((x) => x.value);
+            const ch = (window._DKL || []).filter((id0) => window._DKC.has(id0));
             const r = await api("prefs/dash", "POST", { kpis: ch });
             if (r.error) return toast("Erreur : " + r.error);
             window._DKPI = r && Array.isArray(r.kpis) ? r.kpis : ch;
@@ -5519,6 +5753,27 @@ td.ced input {
             toast("Tableau de bord mis à jour");
             route();
           };
+        },
+        dkMove(i, d) {
+          const L = window._DKL || [];
+          const j = i + d;
+          if (j < 0 || j >= L.length) return;
+          const t0 = L[i];
+          L[i] = L[j];
+          L[j] = t0;
+          if (window._DKR) window._DKR();
+        },
+        dkCk(id, on) {
+          const C = window._DKC || new Set();
+          if (on) C.add(id);
+          else C.delete(id);
+          window._DKC = C;
+        },
+        dkReset() {
+          const def = ["contacts", "taches", "alertes", "retards"];
+          window._DKC = new Set(def);
+          window._DKL = def.concat(KPICAT.map((k0) => k0.id).filter((id0) => !def.includes(id0)));
+          if (window._DKR) window._DKR();
         },
         async mailSendGo() {
           const to = $("#mct").value.trim(), su = $("#mcs").value.trim();
@@ -5920,8 +6175,8 @@ td.ced input {
             { ic: "users", lb: "Nouveau contact", fn: "V.newC()", cls: "p" },
             { ic: "up", lb: "Importer (Google Sheets, CSV…)", fn: "V.impWiz()" },
             { ic: "dl", lb: "Exporter en CSV", fn: "V.cExport()" },
-            can("mail") ? { ic: "mail", lb: "Envoyer un email au groupe", fn: "V.bulkGo('email')", sub: "aux contacts cochés, sinon à tout le groupe" } : null,
-            can("wa") ? { ic: "wa", lb: "Message WhatsApp au groupe", fn: "V.bulkGo('wa')", sub: "aux contacts cochés, sinon à tout le groupe" } : null,
+            can("mail") ? { ic: "mail", lb: "Envoyer un email au groupe", fn: "V.bulkGo('email')" } : null,
+            can("wa") ? { ic: "wa", lb: "Message WhatsApp au groupe", fn: "V.bulkGo('wa')" } : null,
             // v5.22 : renommer / supprimer le dossier ouvert — option visible dans le menu aussi
             fol ? { ic: "edit", lb: "Renommer le dossier « " + e(fol.name) + " »", fn: "V.renFolder(" + fol.id + ")" } : null,
             fol ? { ic: "trash", lb: "Supprimer le dossier", fn: "V.delFolder(" + fol.id + ")", sub: "les contacts sont conservés" } : null,
@@ -6552,19 +6807,19 @@ td.ced input {
             e(c.name),
             A,
             `<div class="grid"><div>
-  <div class="card"><h3>En bref</h3><div class="two"><div class="kpi" style="padding:12px"><div class="ico wa">${ic("check")}</div><div><b>${H.tasks.length}</b><small>Tâches</small></div></div><div class="kpi" style="padding:12px"><div class="ico er">${ic("alert")}</div><div><b>${H.alerts.length}</b><small>Alertes</small></div></div><div class="kpi" style="padding:12px"><div class="ico in">${ic("shield")}</div><div><b>${H.contracts.length}</b><small>Contrats</small></div></div><div class="kpi" style="padding:12px"><div class="ico ok">${ic("card")}</div><div><b>${H.payments.length}</b><small>Paiements</small></div></div></div></div>
-  <div class="card"><div class="idcard"><div class="avatar">${e(V.initC(c))}</div><div><h3 style="font-size:16px">${e(c.name)}</h3><div class="chips" style="margin-top:5px">${c.source ? `<span class="tag">${e(c.source)}</span>` : ""}${(
+  <div class="card"><div class="idcard"><div class="avatar">${e(V.initC(c))}</div><div><h3 style="font-size:16px">${e(c.name)}</h3><div class="chips" style="margin-top:5px">${c.statut ? `<span class="bd in">${e(c.statut)}</span>` : ""}${c.source ? `<span class="tag">${e(c.source)}</span>` : ""}${(
     c.tags || ""
   )
     .split(",")
     .map((t) => (t.trim() ? `<span class="bd">${e(t)}</span>` : ""))
     .join("")}</div></div></div>
   ${V.cacts(c)}
+  <div class="ckpis"><button type="button" class="ckpi" title="Voir les tâches" onclick="V.ctab('tasks')"><b>${H.tasks.length}</b><small>Tâches</small></button><button type="button" class="ckpi ${H.alerts.length ? "er" : "ok"}" title="Voir les alertes" onclick="V.ctab('alerts')"><b>${H.alerts.length}</b><small>Alertes</small></button><button type="button" class="ckpi in" title="Voir les contrats" onclick="V.ctab('contracts')"><b>${H.contracts.length}</b><small>Contrats</small></button><button type="button" class="ckpi ok" title="Voir les paiements" onclick="V.ctab('payments')"><b>${H.payments.length}</b><small>Paiements</small></button></div>
   ${["prenom", "email", "phone", "whatsapp", "profile", "vous_etes", "company", "formation", "statut", "date_inscription", "envois", "commentaire"].map((k) => (c[k] !== undefined && c[k] !== null && c[k] !== "" ? `<div class="row"><span class="mut" style="min-width:120px">${{ prenom: "Prénom", email: "Adresse email", phone: "Téléphone", whatsapp: "Numéro WhatsApp", profile: "Profile", vous_etes: "Vous êtes", company: "Entreprise", formation: "Formation souhaitée", statut: "Statut", date_inscription: "Date d'inscription", envois: "Envois", commentaire: "Commentaire" }[k]}</span>${k == "statut" ? `<span class="bd in">${e(c[k])}</span>` : `<span>${e(c[k])}</span>`}</div>` : "")).join("")}
   ${ccols.map((col) => { const v = String(this.cdOf(c)[String(col.id)] ?? ""); return v === "" ? "" : `<div class="row"><span class="mut" style="min-width:120px">${e(col.name)}</span><span>${e(v)}</span></div>`; }).join("")}
   ${c.notes ? `<p class="mut" style="margin-top:6px">${e(c.notes)}</p>` : ""}<p class="mut" style="margin-top:6px">Client depuis le ${fd(c.created)}</p></div>
   <div class="card"><h3>Conversations IA</h3>${chats.map((x) => `<div class="row"><span>${e(V.nm(x.agent))} · ${x.n} msg</span><small class="mut">${fd(x.last)}</small><button class="s" onclick="location.hash='#memoire'">Voir</button></div>`).join("") || '<div class="mut">Aucune conversation.</div>'}</div></div>
-  ${(ap0 || []).length ? `<div class="card"><h3>Rendez-vous</h3>${ap0.slice(0, 5).sort((a, b) => (b.start || "") > (a.start || "") ? 1 : -1).map((x) => `<div class="row"><span><b>${e(String(x.start).slice(11))}</b> le ${e(String(x.start).slice(0, 10))} — ${e(x.title || "RDV")} <span class="bd ${x.status === "prévu" ? "in" : x.status === "fait" ? "ok" : "er"}">${e(x.status)}</span>${x.source === "chatbot" ? ' <span class="bd">chatbot</span>' : ""}</span></div>`).join("")}<div class="chips" style="margin-top:8px"><button class="s" onclick="V.appForm(null,null,null,${id})">${ic("plus")} Nouveau RDV</button><a href="#cal" style="text-decoration:none"><button class="s">${ic("clock")} Ouvrir l'agenda</button></a></div></div>` : ""}
+  <div class="card"><div class="hd" style="margin:0 0 4px;border-bottom:0"><div><h3>Rendez-vous</h3><div class="sub" style="margin:0">${(ap0 || []).length ? ap0.length + " RDV enregistré(s)" : "Aucun rendez-vous programmé"}</div></div><div class="act" style="display:flex;gap:6px"><button class="s" onclick="V.appForm(null,null,null,${id})">${ic("plus")} Nouveau</button><a href="#cal" style="text-decoration:none"><button class="s">${ic("clock")} Agenda</button></a></div></div>${(ap0 || []).length ? ap0.slice(0, 5).sort((a, b) => (b.start || "") > (a.start || "") ? 1 : -1).map((x) => `<div class="row"><span style="min-width:0"><b>${e(String(x.start).slice(11))}</b> · ${e(String(x.start).slice(0, 10))} — ${e(x.title || "RDV")} <span class="bd ${x.status === "prévu" ? "in" : x.status === "fait" ? "ok" : "er"}">${e(x.status)}</span>${x.source === "chatbot" ? ' <span class="bd">chatbot</span>' : ""}</span></div>`).join("") : '<div class="mut" style="font-size:12.5px">Programmez un RDV : il apparaît dans l\'agenda et sur cette fiche.</div>'}</div>
   ${c.optout_wa ? `<div class="card" style="border-color:#fecaca"><div class="row"><span><span class="bd er">WhatsApp désactivé</span> <span class="mut">ce client ne recevra plus aucun WhatsApp.</span></span><button class="s" onclick="V.optWa(${id},0)">${ic("refresh")} Ré-autoriser</button></div></div>` : ""}
   ${V.cFilesCard(c, cd0.docs || [])}
   <div class="card"><h3>${T("Devis & Factures")}</h3>
@@ -6651,16 +6906,19 @@ td.ced input {
               s: money(x.amount) + (x.due ? " · échéance " + x.due : "") + (x.status ? " · " + e(x.status) : ""),
             });
           T.sort((a, b) => String(b.d || "").localeCompare(String(a.d || "")));
-          return `<div class="card"><h3>Chronologie</h3>${
-            T.length
-              ? T.slice(0, 150)
-                  .map(
-                    (x) =>
-                      `<div style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)"><div class="kico k-${x.k}" style="margin:0">${ic(x.i)}</div><div style="flex:1;min-width:0"><div style="font-size:13px">${x.t}</div>${x.s ? `<div class="mut" style="font-size:12px;word-break:break-word">${x.s}</div>` : ""}</div><small class="mut" style="flex-shrink:0">${fd(x.d)}</small></div>`,
-                  )
-                  .join("")
-              : '<div class="empty">Aucune action enregistrée pour le moment.</div>'
-          }</div>`;
+          // v5.31 : chronologie compacte groupée par jour — lisible, chronologique, sans espaces perdus
+          let out = "", day = "";
+          const CL = { alert: "er", task: "wa", contract: "in", payment: "ok" };
+          for (const x of T.slice(0, 150)) {
+            const d0 = String(x.d || "").slice(0, 10);
+            if (d0 && d0 !== day) {
+              day = d0;
+              out += `<div class="tlday">${fd(d0)}</div>`;
+            }
+            const hh = String(x.d || "").length > 10 ? String(x.d).slice(11, 16) : "";
+            out += `<div class="tli ${CL[x.k] || ""}"><div style="display:flex;align-items:baseline;gap:8px;min-width:0"><b style="font-size:13px;min-width:0">${x.t}</b>${hh ? `<span class="td">${hh}</span>` : ""}</div>${x.s ? `<div class="mut" style="font-size:12px;word-break:break-word">${x.s}</div>` : ""}</div>`;
+          }
+          return `<div class="card"><h3>Chronologie</h3><div class="tlv">${out || '<div class="empty">Aucune action enregistrée pour le moment.</div>'}</div></div>`;
         },
         async editC(id) {
           const [fd, c] = await Promise.all([api("folders").catch(() => []), api("contacts/" + id)]);
@@ -7697,9 +7955,9 @@ td.ced input {
             if (/zip|compressed/i.test(m2 || "") || ["zip", "rar", "7z"].includes(ext)) return ["ZIP", "wa"];
             return ["FIC", ""];
           };
-          return `<div class="dgrid">` + rows.map((x) => {
-            const c = col(x.name, x.mime);
-            return `<div class="dcard"><div class="dico ${c[1]}">${c[0]}</div><div class="dnm" title="${e(x.name)}">${e(x.name)}</div><div class="dmeta">${hs(x.size)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div><div class="dacts"><a class="s" href="/api/docs/${x.id}/file" download="${e(x.name)}" title="Télécharger">${ic("dl")}</a><button class="s" title="Déplacer vers un dossier" onclick="V.docMove(${x.id})">${ic("folder")}</button><button class="s" title="Renommer" onclick="V.docsRename(${x.id})">${ic("edit")}</button><button class="g s" title="Supprimer" onclick="V.docsDel(${x.id})">${ic("trash")}</button></div></div>`;
+          return `<div class="v31list">` + rows.map((x) => {
+            const c = col(x.name, x.mime); // v5.31 : liste compacte façon Twenty — aperçu, envoi, déplacement et renommage directs
+            return `<div class="v31row"><span class="v31ico ${c[1]}">${c[0]}</span><div class="g1"><b title="${e(x.name)}">${e(x.name)}</b><small>${hs(x.size)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</small></div><span class="va"><button class="s" title="Prévisualiser" onclick="V.docPreview(${x.id})">${ic("search")}</button><a href="/api/docs/${x.id}/file?dl=1" download="${e(x.name)}" style="text-decoration:none" title="Télécharger"><button class="s">${ic("dl")}</button></a><button class="s" title="Déplacer vers un dossier" onclick="V.docMove(${x.id})">${ic("folder")}</button><button class="s" title="Renommer" onclick="V.docsRename(${x.id})">${ic("edit")}</button><button class="g d s" title="Supprimer" onclick="V.docsDel(${x.id})">${ic("trash")}</button></span></div>`;
           }).join("") + `</div>`;
         },
         docsSearch(q2) {
@@ -7741,6 +7999,80 @@ td.ced input {
           if (r && r.error) return toast("Erreur : " + r.error);
           toast("Document supprimé");
           route();
+        },
+        async docPreview(id) {
+          // v5.31 : aperçu directement dans le CRM — images, PDF, vidéo et audio ; les autres formats
+          // restent téléchargeables. Le serveur sert maintenant ces fichiers en « inline ».
+          const x = (window._DOCSL || []).find((r) => String(r.id) === String(id)) || {};
+          const m = String(x.mime || ""), ext = (String(x.name || "").split(".").pop() || "").toLowerCase();
+          const url = "/api/docs/" + id + "/file";
+          let body;
+          if (/^image\//.test(m) || ["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) body = `<img class="pvimg" src="${url}" alt="${e(x.name || "aperçu")}">`;
+          else if (/pdf/i.test(m) || ext === "pdf") body = `<iframe class="pvframe" src="${url}" title="Aperçu PDF"></iframe>`;
+          else if (/^video\//.test(m) || ["mp4", "webm"].includes(ext)) body = `<video class="pvimg" src="${url}" controls></video>`;
+          else if (/^audio\//.test(m)) body = `<audio controls src="${url}" style="width:100%"></audio>`;
+          else body = `<div class="empty">${ic("file")} Aperçu indisponible pour ce format — téléchargez le fichier pour l'ouvrir.</div>`;
+          dlg(`<div class="dhead"><div><h3>${e(x.name || "Document")}</h3><div class="sub">${hs(x.size || 0)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div></div><button type="button" class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">${body}</div><div class="fa"><button type="button" class="g" onclick="cl()">Fermer</button><a href="/api/docs/${id}/file?dl=1" download="${e(x.name || "")}" style="text-decoration:none"><button class="p">${ic("dl")} Télécharger</button></a></div>`, 1);
+        },
+        waDocSo() {
+          // v5.31 : envoyer un document du CRM depuis le composeur WhatsApp (destinataire unique)
+          const sel = $("#sobtarget");
+          const tgt = sel ? sel.value : "";
+          if (!tgt || !tgt.startsWith("c")) return toast("Choisissez d'abord UN contact dans « Destinataires »");
+          const chat0 = (window._SOC || {})[tgt] || "";
+          this.docPick((d0) => {
+            if (!confirm("Envoyer « " + d0.name + " » sur WhatsApp ?")) return;
+            const fd = new FormData();
+            fd.append("chat", chat0);
+            fd.append("doc_id", String(d0.id));
+            const ta = $("#sobtxt");
+            fd.append("caption", ta ? ta.value.trim().slice(0, 1000) : "");
+            const go = $("#sobgo");
+            if (go) go.disabled = true;
+            toast("Envoi du document…");
+            fetch("/api/waha/file", { method: "POST", body: fd, credentials: "same-origin" }).then((x) => x.json().catch(() => ({}))).then((j) => {
+              if (go) go.disabled = false;
+              if (j && j.error) return toast("Échec : " + j.error);
+              toast("Document envoyé");
+            }).catch((e3) => { if (go) go.disabled = false; toast("Erreur : " + e3.message); });
+          });
+        },
+        async docPreview(id) {
+          // v5.31 : aperçu directement dans le CRM — images, PDF, vidéo et audio ; les autres formats
+          // restent téléchargeables. Le serveur sert maintenant ces fichiers en « inline ».
+          const x = (window._DOCSL || []).find((r) => String(r.id) === String(id)) || {};
+          const m = String(x.mime || ""), ext = (String(x.name || "").split(".").pop() || "").toLowerCase();
+          const url = "/api/docs/" + id + "/file";
+          let body;
+          if (/^image\//.test(m) || ["png", "jpg", "jpeg", "gif", "webp", "svg"].includes(ext)) body = `<img class="pvimg" src="${url}" alt="${e(x.name || "aperçu")}">`;
+          else if (/pdf/i.test(m) || ext === "pdf") body = `<iframe class="pvframe" src="${url}" title="Aperçu PDF"></iframe>`;
+          else if (/^video\//.test(m) || ["mp4", "webm"].includes(ext)) body = `<video class="pvimg" src="${url}" controls></video>`;
+          else if (/^audio\//.test(m)) body = `<audio controls src="${url}" style="width:100%"></audio>`;
+          else body = `<div class="empty">${ic("file")} Aperçu indisponible pour ce format — téléchargez le fichier pour l'ouvrir.</div>`;
+          dlg(`<div class="dhead"><div><h3>${e(x.name || "Document")}</h3><div class="sub">${hs(x.size || 0)} · ${ago(x.created)}${x.uploaded_by ? " · " + e(x.uploaded_by) : ""}</div></div><button type="button" class="g d s" onclick="cl()">${ic("x")}</button></div><div class="dbody">${body}</div><div class="fa"><button type="button" class="g" onclick="cl()">Fermer</button><a href="/api/docs/${id}/file?dl=1" download="${e(x.name || "")}" style="text-decoration:none"><button class="p">${ic("dl")} Télécharger</button></a></div>`, 1);
+        },
+        waDocSo() {
+          // v5.31 : envoyer un document du CRM depuis le composeur WhatsApp (destinataire unique)
+          const sel = $("#sobtarget");
+          const tgt = sel ? sel.value : "";
+          if (!tgt || !tgt.startsWith("c")) return toast("Choisissez d'abord UN contact dans « Destinataires »");
+          const chat0 = (window._SOC || {})[tgt] || "";
+          this.docPick((d0) => {
+            if (!confirm("Envoyer « " + d0.name + " » sur WhatsApp ?")) return;
+            const fd = new FormData();
+            fd.append("chat", chat0);
+            fd.append("doc_id", String(d0.id));
+            const ta = $("#sobtxt");
+            fd.append("caption", ta ? ta.value.trim().slice(0, 1000) : "");
+            const go = $("#sobgo");
+            if (go) go.disabled = true;
+            toast("Envoi du document…");
+            fetch("/api/waha/file", { method: "POST", body: fd, credentials: "same-origin" }).then((x) => x.json().catch(() => ({}))).then((j) => {
+              if (go) go.disabled = false;
+              if (j && j.error) return toast("Échec : " + j.error);
+              toast("Document envoyé");
+            }).catch((e3) => { if (go) go.disabled = false; toast("Erreur : " + e3.message); });
+          });
         },
         // ===== v5.16 : WhatsApp (WAHA) =====
         async wa(chat) {
@@ -8223,6 +8555,8 @@ td.ced input {
         // ===== v5.25 : page Modèles de messages =====
         async tpl() {
           const [l, rc] = await Promise.all([apiList("templates"), api("reminders").catch(() => null)]);
+          window._TPLIST = Array.isArray(l) ? l : []; // v5.31 : cache pour la recherche
+          window._TPLQ = "";
           const KIND = { relance: "Relance", bienvenue: "Bienvenue", renouvellement: "Renouvellement", autre: "Autre" };
           const remc = rc && !rc.error
             ? `<div class="card" style="margin-bottom:14px"><div class="hd" style="border:0;padding:0 0 4px"><div><h3>Rappels automatiques d'échéances</h3><div class="sub">À J-30, J-15 et J-7 avant l'expiration d'un contrat ou d'un paiement : email et/ou WhatsApp au client, sans action manuelle.</div></div><label style="display:flex;align-items:center;gap:8px;font-size:13px"><input id="remon" type="checkbox" style="width:auto"${rc.on ? " checked" : ""}> Activés</label></div>
@@ -8237,12 +8571,7 @@ td.ced input {
             '<button class="p" onclick="V.tplForm()">' + ic("plus") + " Nouveau modèle</button>",
             (remc ? `<details class="doc" style="margin-bottom:14px"><summary>Rappels automatiques d'échéances (réglages avancés)</summary><div class="dc">${remc}</div></details>` : "") +
               (l.length
-                ? l
-                    .map(
-                      (x) =>
-                        `<div class="card" style="margin-bottom:12px"><div class="hd" style="border-bottom:0;padding-bottom:6px;flex-wrap:wrap"><div style="min-width:0"><h3 style="margin:0">${e(x.name)} <span class="bd in">${x.channel === "email" ? "Email" : x.channel === "whatsapp" ? "WhatsApp" : "Email + WhatsApp"}</span></h3></div><div class="act"><button class="s" onclick="V.tplForm(${x.id})">${ic("edit")} Modifier</button><button class="g d s" onclick="V.tplDel(${x.id})">${ic("trash")}</button></div></div><div style="white-space:pre-wrap;font-size:13.5px;margin-top:2px">${e(String(x.body || "").slice(0, 180))}${String(x.body || "").length > 180 ? "…" : ""}</div></div>`,
-                    )
-                    .join("")
+                ? `<div class="card"><div class="hd" style="border-bottom:0;padding-bottom:4px"><div><h3 style="margin:0">Mes modèles <span class="bd in">${l.length}</span></h3><div class="sub" style="margin:0">Un clic sur ✎ pour modifier — la recherche filtre nom et contenu.</div></div><div class="srch" style="max-width:250px;margin-left:auto">${ic("search")}<input id="tplq" placeholder="Rechercher un modèle…" oninput="V.tplSearch(this.value)"></div></div><div class="v31list" id="tpllist">${V.tplRows(l)}</div></div>`
                 : alertBox("Aucun modèle", "Créez un modèle simple : un nom et un message. Les variables {prenom}, {echeance}, {montant}… sont remplacées automatiquement à l'envoi.", "in")),
             "Variables disponibles : {prenom} {nom} {echeance} {montant} {contrat} {entreprise} — elles sont remplacées automatiquement à l'envoi.",
           );
@@ -8271,6 +8600,18 @@ td.ced input {
             toast("Modèle enregistré");
             route();
           };
+        },
+        tplRows(list, q2 = "") {
+          // v5.31 : lignes compactes des modèles — canal visible, aperçu du texte, actions directes
+          const q3 = String(q2 || "").trim().toLowerCase();
+          const rows = (list || []).filter((x) => !q3 || String(x.name || "").toLowerCase().includes(q3) || String(x.body || "").toLowerCase().includes(q3));
+          if (!rows.length) return '<div class="mut" style="padding:8px 4px;font-size:12.5px">Aucun modèle ne correspond à la recherche.</div>';
+          return rows.map((x) => `<div class="v31row"><span class="v31ico ${x.channel === "whatsapp" ? "ok" : x.channel === "email" ? "in" : ""}">${x.channel === "whatsapp" ? ic("wa") : ic("mail")}</span><div class="g1"><b>${e(x.name)} <span class="bd">${x.channel === "email" ? "Email" : x.channel === "whatsapp" ? "WhatsApp" : "Email + WhatsApp"}</span></b><small>${e(String(x.body || "").replace(/\s+/g, " ").slice(0, 110))}${String(x.body || "").length > 110 ? "…" : ""}</small></div><span class="va"><button class="s" title="Modifier" onclick="V.tplForm(${x.id})">${ic("edit")}</button><button class="g d s" title="Supprimer" onclick="V.tplDel(${x.id})">${ic("trash")}</button></span></div>`).join("");
+        },
+        tplSearch(q2) {
+          window._TPLQ = q2 || "";
+          const el = $("#tpllist");
+          if (el) el.innerHTML = this.tplRows(window._TPLIST || [], window._TPLQ);
         },
         tplVar(v0) {
           const ta = $("#tff-b");
@@ -8460,10 +8801,11 @@ td.ced input {
           const au0 = docs.filter((x) => String(x.mime || "").startsWith("audio/"));
           const fl = docs.filter((x) => !String(x.mime || "").startsWith("audio/"));
           const canRec = typeof MediaRecorder !== "undefined" && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
-          return `<div class="card"><h3>Notes vocales & fichiers du client</h3><div class="sub">Notes vocales et fichiers de ce client.</div><div class="chips">${canRec ? `<button class="s" id="crecb" onclick="V.cRec(${c.id})">${ic("mic")} Note vocale</button>` : ""}<button class="s" onclick="document.getElementById('cff2').click()">${ic("clip")} Joindre un fichier</button><input id="cff2" type="file" hidden onchange="V.cFileUp2(this.files[0],${c.id})"><button class="s" onclick="V.cDocLink(${c.id})">${ic("folder")} Lier un document du CRM</button></div>
-  ${au0.length ? au0.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b><br><small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><span style="display:inline-flex;gap:6px;align-items:center"><audio controls preload="metadata" src="/api/docs/${x.id}/file" style="height:36px;max-width:220px"></audio><a href="/api/docs/${x.id}/file?dl=1" download style="text-decoration:none" title="Télécharger la note vocale"><button class="s">${ic("dl")}</button></a></span></div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucune note vocale.</div>'}
-  ${fl.length ? fl.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.name)}</b> <small class="mut">${hs(x.size)} · ${ago(x.created)}</small></span><span style="display:inline-flex;gap:6px"><a href="/api/docs/${x.id}/file" target="_blank" rel="noopener" style="text-decoration:none"><button class="s">${ic("dl")}</button></a><button class="g d s" title="Détacher de la fiche (le document reste dans Documents)" onclick="V.cDocDetach(${x.id},'${jsq(x.name)}',${c.id})">${ic("x")}</button></span></div>`).join("") : (au0.length ? "" : '<div class="mut" style="font-size:12.5px">Aucun fichier joint — joignez-en un ou liez un document existant.</div>')}
-  </div>`;
+          return `<div class="card"><div class="hd" style="margin:0 0 4px;border-bottom:0"><div><h3>Notes vocales & fichiers</h3><div class="sub" style="margin:0">${au0.length ? au0.length + " note(s) vocale(s) · " : ""}${fl.length} fichier(s)</div></div><div class="act" style="display:flex;gap:6px;flex-wrap:wrap">${canRec ? `<button class="s" id="crecb" onclick="V.cRec(${c.id})">${ic("mic")} Note vocale</button>` : ""}<button class="s" onclick="document.getElementById('cff2').click()">${ic("clip")} Joindre</button><button class="s" onclick="V.cDocLink(${c.id})">${ic("folder")} Lier</button></div></div><input id="cff2" type="file" hidden onchange="V.cFileUp2(this.files[0],${c.id})"><div class="v31list">
+  ${au0.length ? au0.map((x) => `<div class="v31row"><span class="v31ico in">${ic("mic")}</span><div class="g1"><b>${e(x.name)}</b><small>${hs(x.size)} · ${ago(x.created)}</small></div><audio controls preload="metadata" src="/api/docs/${x.id}/file" style="height:34px;max-width:190px"></audio><span class="va"><a href="/api/docs/${x.id}/file?dl=1" download style="text-decoration:none" title="Télécharger la note vocale"><button class="s">${ic("dl")}</button></a></span></div>`).join("") : ''}
+  ${fl.length ? fl.map((x) => `<div class="v31row"><span class="v31ico">${ic("file")}</span><div class="g1"><b>${e(x.name)}</b><small>${hs(x.size)} · ${ago(x.created)}</small></div><span class="va"><a href="/api/docs/${x.id}/file" target="_blank" rel="noopener" style="text-decoration:none"><button class="s" title="Ouvrir">${ic("search")}</button></a><a href="/api/docs/${x.id}/file?dl=1" download style="text-decoration:none" title="Télécharger"><button class="s">${ic("dl")}</button></a><button class="g d s" title="Détacher de la fiche (le document reste dans Documents)" onclick="V.cDocDetach(${x.id},'${jsq(x.name)}',${c.id})">${ic("x")}</button></span></div>`).join("") : ''}
+  ${!au0.length && !fl.length ? '<div class="mut" style="font-size:12.5px;padding:4px 2px">Aucune note vocale ni fichier joint — enregistrez une note ou joignez un fichier.</div>' : ''}
+  </div></div>`;
         },
         async cRec(id) {
           if (window._REC && window._REC.rec) {
@@ -8755,7 +9097,7 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
         // ===== v5.26 : écran « Envois WhatsApp » (mode WA_SEND_ONLY) =====
         async waSendOnly() {
           M(
-            T("Envois WhatsApp"),
+            T("WhatsApp — envoi de messages"),
             `<button class="p" onclick="V.waRuleForm()">${ic("plus")} Règle automatique</button>`,
             `<div class="wastat" id="wastat">${SK}</div><div id="wasobody"><div class="sk" style="height:120px"></div></div>`,
             "Mode envoi seul : aucune lecture des conversations WhatsApp — le CRM envoie, il n'écoute pas. Fonctionne avec WAHA (moteur NOWEB recommandé) ou avec l'API officielle WhatsApp Cloud.",
@@ -8767,7 +9109,7 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
           }, 60000);
         },
         async waSoRender() {
-          const [st, log, rules, queue, cts, fds, lin] = await Promise.all([
+          const [st, log, rules, queue, cts, fds, lin, tpls] = await Promise.all([
             api("waha/status").catch(() => null),
             api("wa/log").catch(() => []),
             api("wa/rules").catch(() => null),
@@ -8775,7 +9117,10 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
             apiList("contacts").catch(() => []),
             api("folders").catch(() => []),
             api("waha/lastin").catch(() => []), // v5.28 : derniers messages reçus
+            apiList("templates").catch(() => []), // v5.31 : modèles insérables dans le composeur
           ]);
+          window._SOTPLS = (Array.isArray(tpls) ? tpls : []).filter((t) => t.channel !== "email");
+          const tplO = (window._SOTPLS || []).map((t) => `<option value="${t.id}">${e(t.name)}</option>`).join("");
           const w = $("#wastat");
           if (w && st) {
             const pill = !st.configured ? ["wa", "WhatsApp non configuré — ajoutez <code>WAHA_URL</code> (ou le canal cloud) dans Coolify"] : st.ok ? ["ok", st.channel === "cloud" ? "WhatsApp Cloud connecté" : "WhatsApp connecté — session " + e(st.session || "") + " " + e(st.sessionStatus || "")] : ["er", "Connexion en échec — vérifiez WAHA_URL, le QR scanné ou les jetons cloud"];
@@ -8788,10 +9133,14 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
           if (!body) return;
           const stc = st && st.configured && st.ok;
           body.innerHTML = `
-  <div class="card"><h3>Envoyer un message WhatsApp</h3><div class="sub">À un contact, un dossier entier ou tous les contacts — les clients « Ne plus contacter par WhatsApp » sont ignorés automatiquement (état « ignoré : désinscrit »).</div>
-  <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px"><div style="flex:1;min-width:220px"><label>Destinataires</label><select id="sobtarget"><option value="">— Choisir —</option></select></div><div style="flex:2;min-width:260px"><label>Message — {prenom} et {nom} sont remplacés par le client</label><textarea id="sobtxt" rows="4" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea></div></div>
-  <div class="chips" style="margin-top:10px"><button type="button" class="s" onclick="V.waSoAI()">${ic("spark")} Générer avec l'IA</button><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer maintenant</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div></div>
-  <div class="card" id="solast" style="margin-top:14px"><div class="sk" style="height:60px"></div></div>
+  <div class="card wacomp"><div class="hd" style="border-bottom:0;padding-bottom:2px"><div><h3>Nouveau message WhatsApp</h3><div class="sub" style="margin:0">À un contact, un dossier entier ou tous les contacts — les clients « Ne plus contacter par WhatsApp » sont ignorés automatiquement.</div></div></div>
+  <div class="wf">
+    <div style="display:flex;gap:10px;flex-wrap:wrap"><div style="flex:2;min-width:230px"><label>Destinataires</label><select id="sobtarget"><option value="">— Choisir —</option></select></div><div style="flex:1;min-width:210px"><label>Insérer un modèle</label><select id="sotpl" onchange="V.waTplIns(this.value)"><option value="">— Modèles —</option>${tplO}</select></div></div>
+    <div><label>Message — {prenom} et {nom} sont remplacés par le client</label><textarea id="sobtxt" rows="5" style="width:100%;resize:vertical" placeholder="Bonjour {prenom}, …"></textarea></div>
+    <div class="wachip" id="wapend" style="display:none"></div>
+    <div class="chips" style="margin:0"><button type="button" class="s" onclick="V.waSoAI()">${ic("spark")} Générer avec l'IA</button><button type="button" class="s" onclick="V.waPick()" title="Joindre un fichier de votre appareil (contact seul)">${ic("clip")} Pièce jointe</button><button type="button" class="s" onclick="V.waDocSo()" title="Envoyer un document stocké dans le CRM (contact seul)">${ic("file")} Document du CRM</button><button class="p" id="sobgo" onclick="V.waSoSend()">${ic("send")} Envoyer</button>${stc ? "" : '<span class="bd wa">connexion requise pour envoyer</span>'}</div>
+  </div><input id="waf" type="file" hidden onchange="V.waFile(this.files[0])"></div>
+    <div class="card" id="solast" style="margin-top:14px"><div class="sk" style="height:60px"></div></div>
   <div class="g2"><div>
   <div class="card"><h3>Journal des envois</h3><div class="sub">Contact · date · texte · état (envoyé / échec / ignoré, avec la raison).</div>${(log || []).length ? log.slice(0, 30).map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><small class="mut">${e(String(x.body || "").slice(0, 90))}</small></span><span class="bd ${x.state === "envoyé" ? "ok" : "er"}">${e(x.state)}${x.err ? " · " + e(String(x.err).slice(0, 50)) : ""}</span></div>`).join("") : '<div class="mut">Aucun envoi pour le moment.</div>'}</div>
   </div><div>
@@ -8814,16 +9163,39 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
             li0.innerHTML = `<div class="hd" style="border-bottom:0;padding-bottom:6px"><div><h3>Derniers messages reçus</h3><div class="sub" style="margin:0">Le dernier message reçu sur WhatsApp, contact par contact — répondez avec l'envoi ci-dessus, sans ouvrir de discussion.</div></div></div>` + (arr.length ? arr.map((x) => `<div class="row"><span style="min-width:0"><b>${e(x.contact_name || x.chat)}</b> <small class="mut">${ago(x.created)}</small><br><span style="font-size:13px">${e(String(x.body || "").slice(0, 140))}</span></span>${x.contact_id ? `<a href="#contact/${x.contact_id}" style="text-decoration:none"><button class="s">${ic("users")} Fiche</button></a>` : ""}</div>`).join("") : '<div class="mut" style="font-size:12.5px">Aucun message reçu pour le moment — les réponses de vos clients apparaîtront ici.</div>');
           }
         },
+        waTplIns(id) {
+          // v5.31 : insère le corps d'un modèle dans le composeur WhatsApp
+          if (!id) return;
+          const t = (window._SOTPLS || []).find((x) => String(x.id) === String(id));
+          const ta = $("#sobtxt");
+          if (t && ta && t.body) {
+            ta.value = t.body;
+            ta.focus();
+            toast("Modèle « " + t.name + " » inséré — {prenom} et {nom} restent à remplacer à l'envoi");
+          }
+        },
         async waSoSend() {
           const sel = $("#sobtarget"), ta = $("#sobtxt"), btn = $("#sobgo");
           const txt = (ta || {}).value || "";
           const tgt = (sel || {}).value || "";
-          if (!tgt || !txt.trim()) return toast("Choisissez des destinataires et écrivez le message");
+          if (!tgt || (!txt.trim() && !V._WAFILE)) return toast("Choisissez des destinataires et écrivez le message");
+          const f0 = V._WAFILE;
+          if (f0 && !tgt.startsWith("c")) { toast("La pièce jointe n'est possible que pour UN contact à la fois"); return; }
           if (btn) btn.disabled = true;
           try {
             let r;
-            if (tgt.startsWith("c")) r = await api("waha/send", "POST", { chat: (window._SOC || {})[tgt] || "", text: txt });
-            else {
+            if (tgt.startsWith("c")) {
+              const chat0 = (window._SOC || {})[tgt] || "";
+              if (f0) {
+                // v5.31 : pièce jointe (multipart) avec légende = texte du composeur
+                const fd = new FormData();
+                fd.append("chat", chat0);
+                fd.append("caption", txt);
+                fd.append("file", f0);
+                toast("Envoi du fichier…");
+                r = await fetch("/api/waha/file", { method: "POST", body: fd, credentials: "same-origin" }).then((x) => x.json().catch(() => ({}))).catch((e3) => ({ error: e3.message }));
+              } else r = await api("waha/send", "POST", { chat: chat0, text: txt });
+            } else {
               const cts = await apiList("contacts").catch(() => []);
               const ids = tgt === "all" ? cts.filter((x) => x.whatsapp || x.phone).map((x) => x.id) : cts.filter((x) => String(x.folder_id) === tgt.slice(1) && (x.whatsapp || x.phone)).map((x) => x.id);
               if (!ids.length) {
@@ -8836,6 +9208,7 @@ POST { "action": "book", "date": "2026-12-18", "time": "10:00",
             if (r && r.error) return toast("Erreur : " + r.error);
             if (r && r.sent !== undefined) toast(r.sent + " envoyé(s) · " + (r.failed || 0) + " échec(s) · " + (r.skipped || 0) + " ignoré(s)");
             else toast("Message envoyé");
+            V.waFileClr();
             V.waSoRender();
           } catch (e0) {
             if (btn) btn.disabled = false;

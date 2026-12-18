@@ -11,7 +11,7 @@ const env = process.env;
 // v5.24 : identifiants jamais par défaut — KEY et ADMIN_PASS sont résolus dans resolveSecrets()
 // (appelée après l'ouverture de la base, avant la création des comptes et le démarrage du serveur).
 // Tant qu'ils ne sont pas résolus, ils restent vides : aucune requête n'est servie avant (listen est après).
-const VERSION = '5.30.2';
+const VERSION = '5.31.0';
 let KEY = env.API_KEY && env.API_KEY !== 'change-me' ? env.API_KEY : ''; // complétée par resolveSecrets() si vide
 let ADMIN_PASS = env.ADMIN_PASS && env.ADMIN_PASS !== 'admin' ? env.ADMIN_PASS : ''; // idem — « admin » refusé
 const HOOK = env.N8N_WEBHOOK_URL;
@@ -3145,7 +3145,8 @@ http.createServer(async (req, res) => {
         const fn = String(drow.name || 'document').replace(/["\r\n]/g, '_');
         const dl = q.get('dl') === '1';
         const isAu = String(drow.mime || '').startsWith('audio/');
-        const cd = (dl || !isAu ? 'attachment' : 'inline') + '; filename="' + fn + '"; filename*=UTF-8\'\'' + encodeURIComponent(fn);
+        const inl = isAu || /^(application\/pdf|image\/|video\/|text\/plain)/i.test(String(drow.mime || '')) || /\.(pdf|png|jpe?g|gif|webp|svg|mp4|webm|txt)$/i.test(fn); // v5.31 : prévisualisable directement dans le CRM
+        const cd = ((dl || !inl) ? 'attachment' : 'inline') + '; filename="' + fn + '"; filename*=UTF-8\'\'' + encodeURIComponent(fn);
         const m0 = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || ''));
         if (isAu && m0 && (m0[1] !== '' || m0[2] !== '')) {
           let a0 = m0[1] === '' ? 0 : parseInt(m0[1], 10), b0 = m0[2] === '' ? f2.length - 1 : parseInt(m0[2], 10);
