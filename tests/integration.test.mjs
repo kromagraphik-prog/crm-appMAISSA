@@ -477,8 +477,10 @@ test('v5.26 disjoncteur : 5 échecs consécutifs → file en pause + alerte jour
 test('v5.26 agenda : créneaux libres, RDV manuel, chatbot (hook slots/book) et MCP cal', async () => {
   // créneaux du jour : journée de semaine ouverte 9h-17h
   const d0 = new Date(Date.now() + 864e5);
+  // robuste : l'agenda est fermé le week-end par défaut — la réservation vise toujours un jour de semaine
+  while ((d0.getDay() + 6) % 7 + 1 > 5) d0.setDate(d0.getDate() + 1);
   const dow = (d0.getDay() + 6) % 7 + 1;
-  const ds = d0.toISOString().slice(0, 10);
+  const ds = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
   const slots = await jf(await fetch(BASE + '/api/cal/slots?date=' + ds, { headers: { authorization: 'Bearer ' + KEY } }));
   assert.ok(Array.isArray(slots.slots), 'liste de créneaux');
   if (dow <= 5) assert.ok(slots.slots.includes('09:00'), 'créneau 09:00 ouvert un jour de semaine');
@@ -603,7 +605,7 @@ test('MCP v5.29 : tools/list (43 outils, 19 nouveaux), tools/call devis/factures
   };
   // initialize : listChanged + version incrémentée
   const init = await mcp('initialize', {});
-  assert.ok(['5.29.0', '5.30.0', '5.30.1', '5.30.2'].includes(init.serverInfo.version), 'version MCP incrémentée');
+  assert.ok(['5.29.0', '5.30.0', '5.30.1', '5.30.2', '5.31.0'].includes(init.serverInfo.version), 'version MCP incrémentée');
   assert.equal(init.capabilities.tools.listChanged, true);
   // tools/list : les 24 anciens + 19 nouveaux
   const tools = await mcp('tools/list', {});
@@ -686,7 +688,7 @@ test('MCP v5.30 contrôle total : 72 outils, suppressions avec confirm, utilisat
     return (await r.json()).result;
   };
   const init = await mcp('initialize', {});
-  assert.equal(init.serverInfo.version, '5.30.2');
+  assert.equal(init.serverInfo.version, '5.31.0');
   const names = (await mcp('tools/list', {})).tools.map(t => t.name);
   const NEW = ['delete_contact', 'delete_task', 'delete_contract', 'delete_payment', 'delete_invoice', 'delete_folder', 'delete_template', 'delete_segment', 'delete_appointment', 'delete_doc', 'list_appointments', 'update_appointment', 'update_alert', 'list_docs', 'list_wa_rules', 'create_wa_rule', 'update_wa_rule', 'delete_wa_rule', 'list_wa_queue', 'run_wa_queue', 'set_wa_paused', 'list_users', 'create_user', 'update_user', 'delete_user', 'get_settings', 'update_settings', 'get_contact_history', 'search_all'];
   for (const n of NEW) assert.ok(names.includes(n), 'nouvel outil v5.30 : ' + n);
