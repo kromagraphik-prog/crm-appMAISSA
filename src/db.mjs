@@ -74,6 +74,14 @@ CREATE INDEX IF NOT EXISTS idx_appt ON appointments(start);
 CREATE TABLE IF NOT EXISTS wa_rules(id ${ID}, name TEXT, kind TEXT DEFAULT 'contract', days INTEGER DEFAULT 0, hour INTEGER DEFAULT 9, wdays TEXT DEFAULT '1,2,3,4,5', template TEXT, active INTEGER DEFAULT 1, created ${TS});
 CREATE TABLE IF NOT EXISTS wa_queue(id ${ID}, rule_id INTEGER, kind TEXT, ref_id INTEGER, contact_id INTEGER, chat TEXT, text TEXT, due TEXT, status TEXT DEFAULT 'en attente', error TEXT, created ${TS}, sent_at TEXT);
 CREATE INDEX IF NOT EXISTS idx_waq ON wa_queue(status, due);
+-- v5.33 : module Élèves (école de formation) — formations cataloguées, élèves, inscriptions
+-- (paiement complet OU par tranches) et échéancier de tranches (une ligne par échéance).
+CREATE TABLE IF NOT EXISTS formations(id ${ID}, name TEXT, price ${R} DEFAULT 0, duration TEXT, description TEXT, active INTEGER DEFAULT 1, created ${TS});
+CREATE TABLE IF NOT EXISTS students(id ${ID}, name TEXT, prenom TEXT, email TEXT, phone TEXT, whatsapp TEXT, status TEXT DEFAULT 'actif', notes TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS enrollments(id ${ID}, student_id INTEGER, formation_id INTEGER, mode TEXT DEFAULT 'complet', total ${R} DEFAULT 0, status TEXT DEFAULT 'en cours', start TEXT, notes TEXT, created ${TS});
+CREATE TABLE IF NOT EXISTS installments(id ${ID}, enrollment_id INTEGER, seq INTEGER DEFAULT 1, amount ${R} DEFAULT 0, due TEXT, paid INTEGER DEFAULT 0, paid_at TEXT, method TEXT, created ${TS});
+CREATE INDEX IF NOT EXISTS idx_inst ON installments(enrollment_id, seq);
+CREATE INDEX IF NOT EXISTS idx_enr ON enrollments(student_id, id);
 `;
 if (pool) {
   for (const st of DDL_COMMON('pg', 'TIMESTAMPTZ DEFAULT now()', 'SERIAL PRIMARY KEY', 'DOUBLE PRECISION').split(';').filter(s => s.trim())) await pool.query(st);
@@ -186,6 +194,11 @@ const F = {
   doc_folders: ['name'], // v5.26 : dossiers de documents
   appointments: ['contact_id', 'title', 'start', 'duration', 'note', 'status', 'source', 'by'], // v5.26 : agenda RDV
   wa_rules: ['name', 'kind', 'days', 'hour', 'wdays', 'template', 'active'], // v5.26 : messages WhatsApp automatiques
+  // v5.33 : module Élèves — formations, élèves, inscriptions, échéancier de tranches
+  formations: ['name', 'price', 'duration', 'description', 'active'],
+  students: ['name', 'prenom', 'email', 'phone', 'whatsapp', 'status', 'notes'],
+  enrollments: ['student_id', 'formation_id', 'mode', 'total', 'status', 'start', 'notes'],
+  installments: ['enrollment_id', 'seq', 'amount', 'due', 'paid', 'paid_at', 'method'],
 };
 const FA = { ...F, alerts: ['contact_id', 'source', 'type', 'severity', 'title', 'message', 'meta', 'dedupe', 'status'] };
 const HAS = ['activities', 'tasks', 'contracts', 'payments', 'invoices']; // v5.24 : listes filtrées par contact
